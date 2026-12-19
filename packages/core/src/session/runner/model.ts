@@ -11,6 +11,7 @@ import { Integration } from "../../integration.js"
 import { ModelResolver } from "../../model-resolver.js"
 import { PluginHooks } from "../../plugin/hooks.js"
 import { Provider } from "../../provider.js"
+import { SessionAccount } from "../account.js"
 import { SessionSchema } from "../schema.js"
 import { SessionStore } from "../store.js"
 
@@ -137,10 +138,11 @@ const layer = Layer.effect(
           kind: request.kind,
           model: ref,
         })).model
+        const accounts = SessionAccount.pinned(session.metadata)
         if (model.providerID === ref.providerID && model.id === ref.id && model.variant === ref.variant)
-          return yield* resolver.resolveModel(selected.info, selected.variant)
+          return yield* resolver.resolveModel(selected.info, selected.variant, accounts)
         // Same provider only: the model may be hidden from the picker, and its credentials and hooks stay the selection's.
-        const resolved = model.providerID === ref.providerID ? yield* resolver.resolve(model) : undefined
+        const resolved = model.providerID === ref.providerID ? yield* resolver.resolve(model, accounts) : undefined
         if (resolved) return resolved
         return yield* new ModelUnavailableError({ providerID: model.providerID, modelID: model.id })
       }),

@@ -153,11 +153,14 @@ export type MediaError =
   | UnresolvedProviderVariablesError
   | Integration.AuthorizationError
 
+/** Fork (see FORK.md): the stored credential to use per integration ID; an integration left out uses its active one. */
+export type Accounts = Readonly<Record<string, Credential.ID>>
+
 export interface Interface {
-  readonly resolve: (requested?: Ref) => Effect.Effect<Resolved | undefined, Error>
+  readonly resolve: (requested?: Ref, accounts?: Accounts) => Effect.Effect<Resolved | undefined, Error>
   /** The model used when nothing is selected: the configured default, or the first available text model. */
   readonly fallback: () => Effect.Effect<Info | undefined>
-  readonly resolveModel: (model: Info, variant?: VariantID) => Effect.Effect<Resolved, Error>
+  readonly resolveModel: (model: Info, variant?: VariantID, accounts?: Accounts) => Effect.Effect<Resolved, Error>
   /** An enabled image model by ref, or undefined when no image model has that ref. */
   readonly resolveImage: (ref: Ref) => Effect.Effect<ImageModel | undefined, MediaError>
   /** An enabled video model by ref, or undefined when no video model has that ref. */
@@ -590,7 +593,29 @@ export const layer = Layer.effect(
       loadPackage: (specifier) => Provider.loadPackage(specifier, npm),
       loadAISDK: (model) => aisdk.model(model),
     }
-    const prepare = Effect.fn("ModelResolver.prepare")(function* (selected: Info, variant?: VariantID) {
+    // Fork (see FORK.md): a Session may pin one of the integration's stored credentials; otherwise the active one
+    // serves the call. A pinned credential that was removed falls back to the active one rather than failing.
+    const selectConnection = Effect.fn("ModelResolver.selectConnection")(function* (
+      integrationID: Integration.ID,
+      preferred: Credential.ID | undefined,
+    ) {
+      if (preferred !== undefined) {
+        const pinned = (yield* integrations.get(integrationID))?.connections.find(
+          (connection) => connection.type === "credential" && connection.id === preferred,
+        )
+        if (pinned) return pinned
+        yield* Effect.logWarning("pinned credential unavailable, using the active one", {
+          integrationID,
+          credentialID: preferred,
+        })
+      }
+      return yield* integrations.connection.active(integrationID)
+    })
+    const prepare = Effect.fn("ModelResolver.prepare")(function* (
+      selected: Info,
+      variant?: VariantID,
+      accounts?: Accounts,
+    ) {
       const provider = yield* providers.get(selected.providerID)
       // Read on every resolve, not when config loads, so each request carries the identity's current token.
       const authorized = <A>(effect: Effect.Effect<A, Identity.Error>) =>
@@ -600,10 +625,8 @@ export const layer = Layer.effect(
       const token = named === undefined ? undefined : yield* authorized(identities.token(named))
       // Fork extension point (see FORK.md): this is where the account serving a call is chosen. Other account
       // selection strategies (for example automatic rotation when a quota is reached) could be added here later.
-      const connection =
-        token === undefined
-          ? yield* integrations.connection.active(provider?.integrationID ?? Integration.ID.make(selected.providerID))
-          : undefined
+      const integrationID = provider?.integrationID ?? Integration.ID.make(selected.providerID)
+      const connection = token === undefined ? yield* selectConnection(integrationID, accounts?.[integrationID]) : undefined
       const credential = connection ? yield* integrations.connection.resolve(connection) : undefined
       const selectedVariant = yield* withVariant(selected, variant)
       const headers = yield* authorized(identities.headers(selectedVariant.headers))
@@ -633,8 +656,12 @@ export const layer = Layer.effect(
         runtimeInfo,
       }
     })
-    const load = Effect.fn("ModelResolver.resolveModel")(function* (selected: Info, variant?: VariantID) {
-      const { provider, credential, credentialID, runtimeInfo } = yield* prepare(selected, variant)
+    const load = Effect.fn("ModelResolver.resolveModel")(function* (
+      selected: Info,
+      variant?: VariantID,
+      accounts?: Accounts,
+    ) {
+      const { provider, credential, credentialID, runtimeInfo } = yield* prepare(selected, variant, accounts)
       // An enabled provider without a key is a keyless host: the package gets `apiKey: false` and builds no auth. AI SDK
       // packages read their own environment, so they keep their settings.
       const keyless =
@@ -696,10 +723,10 @@ export const layer = Layer.effect(
       return (yield* models.available()).find((model) => hasPackage(model) && Model.supportsText(model))
     })
     return Service.of({
-      resolve: Effect.fn("ModelResolver.resolve")(function* (requested) {
+      resolve: Effect.fn("ModelResolver.resolve")(function* (requested, accounts) {
         const selected = requested ? yield* models.get(requested.providerID, requested.id) : yield* fallback()
         if (!selected) return undefined
-        return yield* load(selected, requested?.variant)
+        return yield* load(selected, requested?.variant, accounts)
       }),
       fallback,
       resolveModel: load,
