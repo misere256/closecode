@@ -42,50 +42,66 @@ Note : le fournisseur « Claude Agent » d'OpenCode contient déjà, en amont, u
 `claude` à l'autre en cas d'erreur (`claude-agent/claude/accounts.ts`). Ce code vient d'OpenCode, il n'a pas été
 écrit pour ce fork ; il est laissé tel quel.
 
-## Ce qu'il reste à construire
+## Ce que le fork ajoute
 
-Le point central : aujourd'hui, l'identifiant utilisé est **l'identifiant actif global de l'intégration**
-(`ModelResolver.prepare` → `integrations.connection.active(...)`). Changer de compte change donc le compte de
-toutes les sessions. Il faut un choix de compte **par session / par prompt**.
+En amont, l'identifiant utilisé est **l'identifiant actif global de l'intégration** : changer de compte change le
+compte de toutes les sessions. Le fork ajoute un choix de compte **par session**, modifiable avant chaque prompt.
 
-### Phase 1 : choix du compte par prompt (cœur, TypeScript)
+### Moteur (TypeScript)
 
-- Ajouter un `credentialID` optionnel à la sélection de modèle d'une session (à côté de `Model.Ref`) et au prompt.
-  Changement de schéma additif uniquement (règle SQLite de `packages/core/AGENTS.md`).
-- `ModelResolver.prepare` : si un `credentialID` est fourni, résoudre cet identifiant (en vérifiant qu'il
-  appartient bien à l'intégration du modèle) au lieu de l'actif global ; sinon comportement actuel.
-- Le `credentialID` est déjà enregistré dans chaque étape (`Step.Started`) : l'historique sait qui a produit quoi,
-  et le rejeu inter-comptes est déjà correct. Pas de travail supplémentaire sur la cohérence des sessions.
-- API : exposer le choix du compte dans le protocole / serveur (route expérimentale d'abord, voir `AGENTS.md`),
-  puis `bun run generate` dans `packages/client` (régénère aussi le client Rust).
-- Libellés de comptes : utiliser le champ `label` existant (« Perso », « Pro », adresse e-mail…) ; permettre
-  plusieurs connexions ChatGPT sans écraser la précédente (`activate: false` à la création).
+- `packages/core/src/session/account.ts` : une session épingle un compte par intégration dans ses métadonnées,
+  sous la clé `opencode_fork.accounts` (`{ [integrationID]: credentialID }`). Aucune migration de base : les
+  métadonnées existent déjà, sont durables et sont héritées par les sous-sessions (sous-agents) et les forks.
+- `packages/core/src/model-resolver.ts` (`selectConnection`) : à chaque étape, le compte épinglé sert l'appel ;
+  une intégration non épinglée utilise son compte actif ; un compte épinglé supprimé retombe sur le compte actif.
+- `packages/core/src/session/runner/model.ts` : passe les comptes épinglés de la session au résolveur.
+- Le compte de chaque étape est déjà enregistré (`session.step.started`), et le rejeu entre comptes est déjà
+  correct en amont : raisonnement chiffré et signatures ne sont renvoyés qu'au compte qui les a produits.
+- API : aucune nouvelle route. Le client lit les comptes avec `GET /api/integration` (sans secrets) et écrit
+  l'épinglage avec `PATCH /api/session/:id` (`metadata`). Le renommage passe par `PATCH /api/credential/:id`.
+- Test : `packages/core/test/session-account.test.ts`.
 
-### Phase 2 : interface (Rust / Rune, `packages/desktop`)
+### Application de bureau (plugin `packages/desktop/plugins/accounts`)
 
-- Sélecteur de compte dans le compositeur, à côté du sélecteur de modèle (`crates/opencode-pickers`,
-  `apps/desktop/src/session/composer`). Liste virtualisée et recherche, pour rester utilisable avec des centaines
-  de comptes.
-- Écran de gestion des comptes (ajout, renommage, suppression, état de connexion) dans `features/settings` /
-  `features/connect`.
-- Compte par défaut par session ; le compte de chaque réponse visible dans la timeline.
+- Une pastille au-dessus du champ de saisie affiche le compte qui servira le prochain prompt, pour le fournisseur
+  du modèle de la session. Son menu liste tous les comptes de ce fournisseur (liste défilante, recherche au-delà
+  de 6 comptes), permet d'en épingler un, de revenir au compte par défaut, de renommer le compte en cours et
+  d'ouvrir l'ajout de compte (`provider.connect`).
+- Limites : quand une étape échoue sur une limite (HTTP 429 ou message de quota), le compte qui l'a servie est
+  marqué « limité jusqu'à HH:MM » (heure donnée par le fournisseur, sinon 1 h) et une notification le signale.
+  Le changement de compte reste un choix de l'utilisateur.
+- Commande « Changer de compte » dans la palette.
 
-### Phase 3 : gestion des limites
+### Distribution Windows
 
-- Classer les erreurs de quota (HTTP 429, quota d'abonnement épuisé) et extraire l'heure de réinitialisation
-  quand le fournisseur la donne (`packages/core/src/model-retry.ts`, `usage-limits.ts`).
-- Afficher l'état « limité jusqu'à HH:MM » sur le compte dans le sélecteur ; bouton « relancer avec un autre
-  compte » qui relance le dernier prompt avec le compte choisi par l'utilisateur.
+- Mises à jour automatiques désactivées (`packages/desktop/features/updater/src/config.rs`) : le service de mise
+  à jour d'OpenCode installerait l'application officielle à la place du fork.
+- `script/fork/build-windows.ps1` : compile le serveur du fork (`packages/cli`) et l'embarque comme
+  `opencode-cli.exe` (option `OPENCODE_FORK_CLI` ajoutée à `apps/installer/scripts/package.ps1`), puis produit
+  l'installeur sous un nom, un identifiant et un schéma d'URL propres (`opencode_fork`,
+  `dev.opencodefork.desktop`, `opencode-fork`) : il s'installe à côté d'un OpenCode officiel, pas par-dessus.
+- `.github/workflows/fork-windows.yml` : build de l'installeur à la demande ou sur un tag `v*`. Les workflows
+  d'OpenCode sont retirés (ils publiaient vers leurs services et tournaient à chaque push).
 
-### Phase 4 : build Windows et CI
+### Compiler en local
 
-- Build local : `cd packages/desktop && cargo run -p opencode-desktop` (prérequis : Rust via `rustup`, Bun,
-  Visual Studio Build Tools avec C++).
-- Installeur : `packages/desktop/apps/installer`.
-- GitHub Actions : build Windows sur `main`, artefact d'installeur. Désactiver les workflows d'OpenCode qui
-  publient vers leurs propres services.
-- Renommer l'application (nom, icône, identifiant d'application, canal de mise à jour) pour ne pas entrer en
-  conflit avec une installation d'OpenCode officielle ni pointer vers leurs serveurs de mise à jour.
+Les chemins du dépôt dépassent la limite de 260 caractères de Windows quand il est cloné dans un dossier profond :
+cloner dans un chemin court (par exemple `C:\src\opencode_fork`), ou `subst O: <dossier du dépôt>` puis travailler
+depuis `O:\`.
+
+```powershell
+bun install
+cd packages/desktop; cargo run -p opencode-desktop       # app de développement
+powershell -ExecutionPolicy Bypass -File script/fork/build-windows.ps1   # installeur, dans dist/fork
+```
+
+En développement, `OPENCODE_DESKTOP_CLI_DEV=<dépôt>\packages\cli` fait lancer le serveur du dépôt par l'app.
+
+### Synchroniser avec OpenCode
+
+`git fetch upstream; git merge upstream/dev`. Les modifications du fork sont localisées (fichiers ajoutés,
+quelques lignes commentées « Fork (see FORK.md) ») pour limiter les conflits. Si la fusion réintroduit des
+workflows dans `.github/workflows`, les retirer à nouveau (`git rm`), sauf `fork-windows.yml`.
 
 ## Points d'extension (sans code)
 

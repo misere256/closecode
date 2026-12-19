@@ -237,7 +237,14 @@ if ($Payload) {
         }
         if ($reported -ne "opencode-rune $version ($channel)") { throw "opencode-desktop --version reported '$reported', expected 'opencode-rune $version ($channel)'" }
     }
-    if ($env:OPENCODE_RUNE_BUNDLE_CLI -ne '0') {
+    if ($env:OPENCODE_FORK_CLI) {
+        # Fork (see FORK.md): ship the server built from this repository's packages/cli, which
+        # carries the fork's core changes, instead of fetching OpenCode's published CLI.
+        if (-not (Test-Path -LiteralPath $env:OPENCODE_FORK_CLI -PathType Leaf)) { throw "OPENCODE_FORK_CLI not found: $env:OPENCODE_FORK_CLI" }
+        if (-not $env:OPENCODE_FORK_CLI_VERSION) { throw 'Set OPENCODE_FORK_CLI_VERSION with OPENCODE_FORK_CLI.' }
+        Copy-Item -LiteralPath $env:OPENCODE_FORK_CLI (Join-Path $stage 'opencode-cli.exe')
+        [System.IO.File]::WriteAllText((Join-Path $stage 'opencode-cli.version'), $env:OPENCODE_FORK_CLI_VERSION)
+    } elseif ($env:OPENCODE_RUNE_BUNDLE_CLI -ne '0') {
         $js = if (Get-Command bun -ErrorAction SilentlyContinue) { 'bun' } elseif (Get-Command node -ErrorAction SilentlyContinue) { 'node' } else { throw 'Need bun or node on PATH to fetch bundled opencode-cli.' }
         & $js (Join-Path $root 'scripts/fetch-cli.mjs') --target "windows-$Arch" --dest $stage --channel $channel
         if ($LASTEXITCODE -ne 0) { throw 'fetching bundled opencode-cli failed' }
