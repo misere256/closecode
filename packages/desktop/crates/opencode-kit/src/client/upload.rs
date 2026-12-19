@@ -88,8 +88,6 @@ impl Server {
     }
 
     async fn upload_inner(&self, directory: &str, name: &str, body: &mut (dyn Read + Send), size: u64, sent: &mut (dyn FnMut(u64) -> bool + Send)) -> Result<String, UploadError> {
-        // What Desktop's request rejects with (`destination.ts:60-64`): its status, or nothing more.
-        let failed = |status: Option<u16>| UploadError::failed(status.map_or_else(|| "Upload failed".to_owned(), |n| format!("Upload failed with status {n}")));
         let info = self.get("/api/info").await.map_err(|e| match e.kind {
             WireKind::Status { status: status @ (401 | 403), .. } => UploadError::Unauthorized(status),
             WireKind::Redirected { status, .. } => UploadError::Redirected(status),
@@ -98,10 +96,24 @@ impl Server {
         })?;
         let tmp = info["paths"]["tmp"].as_str().ok_or_else(|| UploadError::failed("GET /api/info: no paths.tmp"))?;
         let target = format!("{}/uploads/{}/{name}", tmp.trim_end_matches('/'), message_id());
+        self.write_inner(directory, &target, body, size, sent).await
+    }
+
+    /// CloseCode (see FORK.md): replaces the file at `path` (absolute, or relative to `directory`)
+    /// with `bytes` through `experimental.fs.write`, for the side panel's file editor. Returns the
+    /// absolute path the server wrote.
+    pub async fn write_file(&self, directory: &str, path: &str, bytes: &[u8]) -> Result<String, UploadError> {
+        let mut body = std::io::Cursor::new(bytes);
+        self.write_inner(directory, path, &mut body, bytes.len() as u64, &mut |_| true).await
+    }
+
+    async fn write_inner(&self, directory: &str, target: &str, body: &mut (dyn Read + Send), size: u64, sent: &mut (dyn FnMut(u64) -> bool + Send)) -> Result<String, UploadError> {
+        // What Desktop's request rejects with (`destination.ts:60-64`): its status, or nothing more.
+        let failed = |status: Option<u16>| UploadError::failed(status.map_or_else(|| "Upload failed".to_owned(), |n| format!("Upload failed with status {n}")));
         let path = format!(
             "/api/experimental/fs/write?location%5Bdirectory%5D={}&path={}",
             encode_component(directory),
-            encode_component(&target)
+            encode_component(target)
         );
         let agent = self.agent();
         #[cfg(target_arch = "wasm32")]
@@ -183,7 +195,7 @@ impl Server {
         let text = read_response_bounded(resp.body_mut(), reader.sent, reader.report)?;
         let v: Value = crate::json::from_str(&text).map_err(|_| failed(None))?;
         let written = v["data"]["path"].as_str().map(str::to_owned).ok_or_else(|| failed(None))?;
-        crate::servers::fs::invalidate_file(&self.base, directory, &target);
+        crate::servers::fs::invalidate_file(&self.base, directory, target);
         if written != target {
             crate::servers::fs::invalidate_file(&self.base, directory, &written);
         }

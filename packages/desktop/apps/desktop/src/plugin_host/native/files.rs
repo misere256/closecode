@@ -662,6 +662,8 @@ pub(crate) fn doc_version_impl(app: &App, session: &str, path: &str) -> u64 {
     let files = app.kernel.slots.get(&crate::files::FILES);
     files.read_width.hash(&mut h);
     if let Some(w) = matching_session(app, files, session) {
+        // CloseCode (see FORK.md): the side panel's file editor, its text, caret and save.
+        w.edits.get(path).map(|e| (&e.text, e.saving, &e.error)).hash(&mut h);
         if let Some(d) = w.docs.get(path) {
             hash_doc_state(w, path, d, &mut h);
             crate::files::markdown::doc_math_version(w, session, path, d).hash(&mut h);

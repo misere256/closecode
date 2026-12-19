@@ -116,6 +116,12 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
   les catalogues des plugins. Gardent le nom OpenCode : Console, Go, Zen, modèles gratuits, appairage, versions
   du serveur et de la CLI (WSL, SSH), import depuis OpenCode Desktop, marque déposée et commandes `opencode`.
   Après une fusion d'OpenCode : prendre leur version des catalogues de plugins, puis relancer le script. La clé de métadonnées `opencode_fork.accounts` garde son nom pour les sessions existantes.
+- Édition de fichiers dans le panneau latéral : `packages/desktop/features/files/src/edit.rs`. Le crayon de la
+  barre du fichier remplace la vue de code par un champ de texte ; ✓ (ou Ctrl+S) enregistre via
+  `experimental.fs.write` (`Server::write_file`, `crates/opencode-kit/src/client/upload.rs`) puis relit le fichier,
+  ✕ (ou Échap) annule. Fichiers texte jusqu'à 2 Mo. Branché dans `viewer/inner.rs`, `viewer/toolbar.rs`,
+  `ops.rs`, `host.rs` (`FilesJob::WriteFile`) et le hash de version de `plugin_host/native/files.rs`. Textes dans la
+  couche de traductions `locales/fork` (clés `closecode.*`). Scène de test : `--scene "Files/Editing"`.
 - `.github/workflows/fork-windows.yml` : build de l'installeur à la demande ou sur un tag `v*`. Les workflows
   d'OpenCode sont retirés (ils publiaient vers leurs services et tournaient à chaque push).
 

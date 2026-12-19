@@ -23,6 +23,7 @@ pub async fn execute_job(server: &Server, job: FilesJob) -> FilesReply {
             let target = code_paths::execute_resolve_code_link(server, &directory, &path).await;
             FilesReply::CodeLinkResolved { session_id, server_base, directory, code, lines, target }
         }
+        job @ FilesJob::WriteFile { .. } => crate::edit::execute(server, job).await,
     }
 }
 
@@ -35,6 +36,7 @@ pub fn apply_reply(host: &mut dyn FilesHost, reply: FilesReply, tx: &mut Tx) {
         FilesReply::CodeLinkResolved { session_id, server_base, directory, code, lines, target } => {
             code_paths::apply_code_link_resolved(host, &session_id, &server_base, &directory, &code, lines, target, tx);
         }
+        reply @ FilesReply::FileWritten { .. } => crate::edit::apply(host, reply, tx),
     }
 }
 

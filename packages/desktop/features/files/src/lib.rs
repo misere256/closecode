@@ -6,6 +6,8 @@
 
 mod cache_budget;
 mod download;
+/// CloseCode (see FORK.md): editing a text file from the side panel.
+pub mod edit;
 mod search;
 mod sweep;
 pub mod code_paths;
@@ -141,6 +143,8 @@ pub struct SessionFiles {
     pub docs_rev: u64,
     /// What the narrow window's Files view shows (`narrow`).
     pub narrow: narrow::NarrowFiles,
+    /// CloseCode (see FORK.md): files being edited in the side panel, by path.
+    pub edits: HashMap<String, edit::FileEdit>,
 }
 
 type VisibleTreeCache = (u64, usize, std::rc::Rc<[usize]>, u64);
@@ -206,6 +210,7 @@ impl Default for SessionFiles {
             tree_rev: 0,
             docs_rev: 0,
             narrow: narrow::NarrowFiles::default(),
+            edits: HashMap::new(),
         }
     }
 }
@@ -511,6 +516,8 @@ pub struct FilesPane {
     /// Shared empty session returned when a session is absent or its binding changed.
     empty_session: SessionFiles,
     pub filter: TextEdit,
+    /// Takes a closed file editor's last keys (`edit::view`).
+    pub spare_edit: TextEdit,
     pub wrap: markdown::WrapPrefs,
     /// How wide rendered Markdown and HTML run, the same for every file.
     pub read_width: markdown::ReadWidth,
@@ -594,6 +601,7 @@ impl Default for FilesPane {
             empty_doc: CodeDocState::default(),
             empty_session: SessionFiles::default(),
             filter: TextEdit::new(""),
+            spare_edit: TextEdit::new(""),
             wrap: markdown::WrapPrefs::default(),
             read_width: markdown::ReadWidth::default(),
             reads: Default::default(),

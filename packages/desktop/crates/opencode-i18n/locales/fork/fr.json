@@ -1,0 +1,9 @@
+{
+  "closecode.files.edit.cancel": "Annuler les modifications",
+  "closecode.files.edit.label": "Contenu du fichier",
+  "closecode.files.edit.offline": "Aucun serveur connecté",
+  "closecode.files.edit.save": "Enregistrer",
+  "closecode.files.edit.saved": "Fichier enregistré",
+  "closecode.files.edit.saving": "Enregistrement…",
+  "closecode.files.edit.start": "Modifier le fichier"
+}

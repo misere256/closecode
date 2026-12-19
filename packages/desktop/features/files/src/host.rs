@@ -83,6 +83,14 @@ pub enum FilesJob {
         code: String,
         lines: Option<(u32, u32)>,
     },
+    /// CloseCode (see FORK.md): writes an edited file `path` in `directory`.
+    WriteFile {
+        session_id: String,
+        server_base: String,
+        directory: String,
+        path: String,
+        content: String,
+    },
 }
 
 /// Resolved target of [`FilesJob::ResolveCodeLink`].
@@ -111,6 +119,13 @@ pub enum FilesReply {
         code: String,
         lines: Option<(u32, u32)>,
         target: Option<ResolvedCodeLink>,
+    },
+    /// CloseCode (see FORK.md): an edited file was written, or `error` says why not.
+    FileWritten {
+        session_id: String,
+        server_base: String,
+        path: String,
+        error: Option<String>,
     },
 }
 

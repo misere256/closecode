@@ -273,16 +273,57 @@ pub(super) fn artifact_toolbar<H: FilesHost + PopupHost + 'static>(
     menu_open: bool,
     meta: Option<Vec<String>>,
     width: Option<markdown::ReadWidth>,
+    editing: crate::edit::EditState,
 ) -> El {
-    const NAME: TextStyle = UI_MED;
     let name = opencode_kit::path::basename(path).to_owned();
-    let dir = artifact_directory(root, path).map(str::to_owned);
     let mode_label = if rendered {
         opencode_i18n::t!("plugin.file.view.viewSource")
     } else {
         opencode_i18n::t!("plugin.file.view.viewPreview")
     };
     let mut actions = row().key("files-artifact-actions").gap(8.0).center_y();
+    // CloseCode (see FORK.md): the pencil edits the file; while editing, save and cancel.
+    match editing {
+        crate::edit::EditState::None => {}
+        crate::edit::EditState::Can => {
+            let (sid, at) = (session_id.to_owned(), path.to_owned());
+            actions = actions.child(action::<H>(
+                p,
+                "files-edit-btn",
+                &ic::PENCIL_LINE,
+                opencode_i18n::t!("closecode.files.edit.start"),
+                move |s: &mut H, tx: &mut Tx| crate::edit::start(s, &sid, &at, tx),
+            ));
+        }
+        crate::edit::EditState::Editing { saving } => {
+            let (sid, at) = (session_id.to_owned(), path.to_owned());
+            let (sid2, at2) = (session_id.to_owned(), path.to_owned());
+            let save_label = if saving {
+                opencode_i18n::t!("closecode.files.edit.saving")
+            } else {
+                opencode_i18n::t!("closecode.files.edit.save")
+            };
+            actions = actions
+                .child(action::<H>(
+                    p,
+                    "files-edit-cancel",
+                    &ic::CLOSE,
+                    opencode_i18n::t!("closecode.files.edit.cancel"),
+                    move |s: &mut H, tx: &mut Tx| crate::edit::cancel(s, &sid, &at, tx),
+                ))
+                .child(
+                    action::<H>(
+                        p,
+                        "files-edit-save",
+                        &ic::CHECK,
+                        save_label,
+                        move |s: &mut H, tx: &mut Tx| crate::edit::save(s, &sid2, &at2, tx),
+                    )
+                    .help_keys(["Ctrl".to_owned(), "S".to_owned()]),
+                );
+            return toolbar_frame(p, path, root, source, previewable, meta, actions);
+        }
+    }
     if previewable {
         let (sid, at) = (session_id.to_owned(), path.to_owned());
         actions = actions.child(action::<H>(
@@ -328,6 +369,14 @@ pub(super) fn artifact_toolbar<H: FilesHost + PopupHost + 'static>(
         )
         .fill(if menu_open { p.pressed } else { Color::TRANSPARENT }),
     );
+    toolbar_frame(p, path, root, source, previewable, meta, actions)
+}
+
+/// The toolbar's row: the file's folder and name, then `meta` and `actions` at the end.
+fn toolbar_frame(p: &Pal, path: &str, root: &str, source: bool, previewable: bool, meta: Option<Vec<String>>, actions: El) -> El {
+    const NAME: TextStyle = UI_MED;
+    let name = opencode_kit::path::basename(path).to_owned();
+    let dir = artifact_directory(root, path).map(str::to_owned);
     let trailing = row()
         .key("files-artifact-trailing")
         .gap(12.0)

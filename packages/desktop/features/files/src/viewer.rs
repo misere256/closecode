@@ -271,7 +271,7 @@ fn code_area_on<H: FilesHost + PopupHost + 'static>(
         route,
         &CodeAreaHooks {
             menu_open: &|| s.popup().open_at("files-artifact-menu"),
-            artifact_toolbar: &|root, rendered, previewable, source, open, meta| {
+            artifact_toolbar: &|root, rendered, previewable, source, open, meta, editing| {
                 artifact_toolbar::<H>(
                     p,
                     session_id,
@@ -283,8 +283,10 @@ fn code_area_on<H: FilesHost + PopupHost + 'static>(
                     open,
                     meta,
                     widenable(ws, path, rendered).then_some(s.files().read_width),
+                    editing,
                 )
             },
+            editor: &|e| crate::edit::view::<H>(p, session_id, path, e, s.spellcheck()),
             find_bar: &|edit, total, active, spellcheck| {
                 let bar = FindBar {
                     key: "files-find-bar",

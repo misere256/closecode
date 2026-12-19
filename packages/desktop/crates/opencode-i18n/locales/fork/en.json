@@ -1,0 +1,9 @@
+{
+  "closecode.files.edit.cancel": "Cancel editing",
+  "closecode.files.edit.label": "File content",
+  "closecode.files.edit.offline": "Not connected to a server",
+  "closecode.files.edit.save": "Save",
+  "closecode.files.edit.saved": "File saved",
+  "closecode.files.edit.saving": "Saving…",
+  "closecode.files.edit.start": "Edit file"
+}

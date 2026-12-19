@@ -110,6 +110,14 @@ pub fn init_files(s: &mut App) {
     }
 }
 
+fn init_editing(s: &mut App) {
+    *s.fixture_run.variant = 0;
+    init_files(s);
+    let Some(sid) = s.active_session_id().map(str::to_owned) else { return };
+    let mut tx = rune::Tx::default();
+    crate::files::edit::start(s, &sid, "src/net/stream.ts", &mut tx);
+}
+
 fn setup_files(s: &mut App, _play: &mut Play<'_, App>) {
     init_files(s);
 }
@@ -153,6 +161,17 @@ rune_register::register!(crate::stories::STORY_LIST: Story = [
         knobs: &[],
         keys: FILES_KEYS,
         variants: FILES_VARIANTS,
+    },
+    // CloseCode (see FORK.md): a file open in the side panel, being edited.
+    Story {
+        path: "Files/Editing",
+        scene: |s| {
+            init_editing(s);
+            stage(s, view_files_card);
+        },
+        knobs: &[],
+        keys: &[],
+        variants: &[],
     },
     Story {
         path: "Files/Quick open (⌘P)",

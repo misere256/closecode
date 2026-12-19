@@ -12,7 +12,7 @@ use rune::present::RetainedLayerId;
 use rune::{Anim, El, Icon, TextEdit, TextStyle, col, el, icon, row, text};
 
 use super::toolbar::{META_MIN_W, picture_meta};
-use crate::markdown;
+use crate::{edit, markdown};
 use crate::{
     FilesHost, SessionFiles, delimited, html, image, label_find, links, mermaid, pdf, video,
 };
@@ -214,10 +214,14 @@ pub(super) fn files_main_frame(
         .child(content)
 }
 
+/// The artifact toolbar: root, rendered, previewable, source, menu open, details, edit state.
+pub(super) type ArtifactToolbar<'a> = dyn Fn(&str, bool, bool, bool, bool, Option<Vec<String>>, edit::EditState) -> El + 'a;
+
 pub(super) struct CodeAreaHooks<'a> {
     pub(super) menu_open: &'a dyn Fn() -> bool,
-    pub(super) artifact_toolbar:
-        &'a dyn Fn(&str, bool, bool, bool, bool, Option<Vec<String>>) -> El,
+    pub(super) artifact_toolbar: &'a ArtifactToolbar<'a>,
+    /// CloseCode (see FORK.md): the field of a file being edited.
+    pub(super) editor: &'a dyn Fn(&edit::FileEdit) -> El,
     pub(super) find_bar: &'a dyn Fn(&TextEdit, usize, usize, bool) -> El,
     pub(super) html: &'a dyn Fn(
         &Arc<html::Page>,
@@ -293,16 +297,21 @@ pub(super) fn code_area_inner(
         let meta = media_meta(s, ws, path);
         let menu_open = (hooks.menu_open)();
         let root = s.session_directory(session_id).unwrap_or("");
+        let editing = edit::state(ws, path);
         let tb_hash = artifact_toolbar_hash(
             p,
             (session_id, root, path),
             [rendered, previewable, source, menu_open],
             &meta,
             s.files().read_width,
+            editing,
         );
         out = out.child(rune::memo("files-artifact-toolbar", tb_hash, || {
-            (hooks.artifact_toolbar)(root, rendered, previewable, source, menu_open, meta)
+            (hooks.artifact_toolbar)(root, rendered, previewable, source, menu_open, meta, editing)
         }));
+    }
+    if artifact && let Some(e) = ws.edits.get(path) {
+        return out.child((hooks.editor)(e));
     }
     // Pierre's bar floats over the view it searches, rendered or source.
     let bar = doc.filter(|d| d.find_open()).map(|d| {
@@ -410,6 +419,7 @@ fn artifact_toolbar_hash(
     flags: [bool; 4],
     meta: &Option<Vec<String>>,
     width: crate::markdown::ReadWidth,
+    editing: edit::EditState,
 ) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = std::hash::DefaultHasher::new();
@@ -420,6 +430,7 @@ fn artifact_toolbar_hash(
         flags,
         meta,
         width,
+        editing,
     )
         .hash(&mut h);
     h.finish()
