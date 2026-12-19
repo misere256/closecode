@@ -1,4 +1,4 @@
-# Fork (see FORK.md): builds the fork's Windows installer.
+# CloseCode (see FORK.md): builds the Windows installer.
 #
 #   powershell -ExecutionPolicy Bypass -File script/fork/build-windows.ps1 [-Out dist/fork] [-Version 0.1.0]
 #
@@ -15,9 +15,9 @@
 param(
     [string] $Out = 'dist/fork',
     [string] $Version = '0.1.0',
-    [string] $Name = 'opencode_fork',
-    [string] $BundleId = 'dev.opencodefork.desktop',
-    [string] $UrlScheme = 'opencode-fork'
+    [string] $Name = 'CloseCode',
+    [string] $BundleId = 'dev.closecode.desktop',
+    [string] $UrlScheme = 'closecode'
 )
 
 $ErrorActionPreference = 'Stop'

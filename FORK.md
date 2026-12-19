@@ -1,7 +1,8 @@
-# opencode_fork : plan du fork
+# CloseCode : plan du fork
 
 Fork d'[OpenCode](https://github.com/anomalyco/opencode) (licence MIT) visant une application de bureau Windows
-multi-comptes (ChatGPT et Claude), avec des sessions universelles partagées par tous les comptes.
+multi-comptes (ChatGPT, Claude et DeepSeek), avec des sessions universelles partagées par tous les comptes.
+L'application s'appelle **CloseCode** ; le dépôt GitHub garde son nom d'origine.
 
 ## Objectifs
 
@@ -101,8 +102,13 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
   à jour d'OpenCode installerait l'application officielle à la place du fork.
 - `script/fork/build-windows.ps1` : compile le serveur du fork (`packages/cli`) et l'embarque comme
   `opencode-cli.exe` (option `OPENCODE_FORK_CLI` ajoutée à `apps/installer/scripts/package.ps1`), puis produit
-  l'installeur sous un nom, un identifiant et un schéma d'URL propres (`opencode_fork`,
-  `dev.opencodefork.desktop`, `opencode-fork`) : il s'installe à côté d'un OpenCode officiel, pas par-dessus.
+  l'installeur sous un nom, un identifiant et un schéma d'URL propres (`CloseCode`,
+  `dev.closecode.desktop`, `closecode`) : il s'installe à côté d'un OpenCode officiel, pas par-dessus.
+- Icône : un C carré refermé par un loquet, sur tuile sombre. Source unique
+  `packages/desktop/apps/desktop/assets/icon/logo.svg` ; toutes les tailles (`.ico`, `.icns`, PNG Linux et web,
+  `icon-dev` et `icon-prod`) en sont rendues. Le logotype « opencode » dessiné dans l'app (écran de démarrage,
+  nouvelle session, écran de connexion) n'est pas remplacé : il est défini en coordonnées dans plusieurs fichiers
+  d'OpenCode. La clé de métadonnées `opencode_fork.accounts` garde son nom pour les sessions existantes.
 - `.github/workflows/fork-windows.yml` : build de l'installeur à la demande ou sur un tag `v*`. Les workflows
   d'OpenCode sont retirés (ils publiaient vers leurs services et tournaient à chaque push).
 
