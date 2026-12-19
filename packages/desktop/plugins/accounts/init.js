@@ -96,6 +96,8 @@ module.exports = plugin.defineWindow((ctx) => {
         for (const effect of effects) {
             if (effect.type === "redraw") {
                 changed.Fire();
+            } else if (effect.type === "schedule") {
+                setTimeout(() => dispatch(effect.event), effect.ms);
             } else if (effect.type === "fetch-integrations") {
                 const path = `/api/integration?location%5Bdirectory%5D=${Server.EncodeUri(effect.directory)}`;
                 request(effect.attempt, () => Server.RequestAsync("GET", path), (res) => ({
@@ -258,6 +260,11 @@ module.exports = plugin.defineWindow((ctx) => {
         }
         const server = currentServer();
         const list = machine.integrations(state, server, props.directory);
+        if (list && !list[integration]) {
+            // Schedules a later read only; it neither redraws nor writes now.
+            dispatch({ type: "integrations.missing", server, directory: props.directory, integration });
+            return null;
+        }
         const current = list ? machine.current(state, server, props.sessionId, integration, list) : null;
         if (!current) {
             return null;

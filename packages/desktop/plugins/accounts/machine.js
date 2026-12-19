@@ -4,7 +4,8 @@
 //
 // - `integrations`: per server and folder, the integration list the server reports
 //   (`GET /api/integration`), with each integration's stored credentials in the order the
-//   server gives them: the integration's active credential first.
+//   server gives them: the integration's active credential first. States: loading, ready,
+//   failed, and waiting (a read again is scheduled because the list lacked an integration).
 // - `sessions`: per server and session, the accounts the session pins
 //   (`opencode_fork.accounts` in its metadata, `packages/core/src/session/account.ts`).
 // - `served`: per server and session, the credential that served its last step.
@@ -17,6 +18,9 @@ machine.METADATA_KEY = "opencode_fork.accounts";
 machine.REQUEST_TIMEOUT = 15;
 // A limit the provider gave no reset time for is assumed to last this long.
 machine.DEFAULT_LIMIT_MS = 60 * 60 * 1000;
+// A list that lacks the session's integration is read again this often, this many times.
+machine.MISSING_RETRY_MS = 3000;
+machine.MISSING_RETRIES = 10;
 
 machine.new = function () {
     return { integrations: {}, sessions: {}, served: {}, limited: {}, attempt: 0 };
@@ -138,7 +142,8 @@ machine.step = function (state, event) {
         case "integrations.fetch": {
             const key = machine.key(event.server, event.directory);
             const entry = state.integrations[key];
-            // A render asks on every frame: only a forced read (reconnect, opening the menu) retries.
+            // A render asks on every frame: only a forced read (reconnect, opening the menu, a
+            // scheduled retry) reads again.
             if (entry && (entry.kind === "loading" || !event.force)) {
                 break;
             }
@@ -147,6 +152,7 @@ machine.step = function (state, event) {
                 kind: "loading",
                 attempt,
                 list: entry && entry.list ? entry.list : null,
+                tries: entry && entry.tries ? entry.tries : 0,
                 server: event.server,
                 directory: event.directory,
             };
@@ -159,11 +165,33 @@ machine.step = function (state, event) {
             if (!entry || entry.kind !== "loading" || entry.attempt !== event.attempt) {
                 break;
             }
-            const where = { server: entry.server, directory: entry.directory };
+            const where = { server: entry.server, directory: entry.directory, tries: entry.tries };
             state.integrations[key] = event.list
                 ? Object.assign({ kind: "ready", list: event.list }, where)
                 : Object.assign({ kind: "failed", list: entry.list }, where);
             effects.push({ type: "redraw" });
+            break;
+        }
+        case "integrations.missing": {
+            // The list lacks the session's integration: a server that just started may still be
+            // loading its catalog. Read again a little later, a bounded number of times.
+            const key = machine.key(event.server, event.directory);
+            const entry = state.integrations[key];
+            if (!entry || entry.kind !== "ready" || entry.list[event.integration] || entry.tries >= machine.MISSING_RETRIES) {
+                break;
+            }
+            state.integrations[key] = {
+                kind: "waiting",
+                list: entry.list,
+                tries: entry.tries + 1,
+                server: entry.server,
+                directory: entry.directory,
+            };
+            effects.push({
+                type: "schedule",
+                ms: machine.MISSING_RETRY_MS,
+                event: { type: "integrations.fetch", server: entry.server, directory: entry.directory, force: true },
+            });
             break;
         }
         case "integrations.invalidate": {
@@ -175,7 +203,7 @@ machine.step = function (state, event) {
                     continue;
                 }
                 const attempt = ++state.attempt;
-                state.integrations[key] = { kind: "loading", attempt, list: entry.list, server: entry.server, directory: entry.directory };
+                state.integrations[key] = { kind: "loading", attempt, list: entry.list, tries: 0, server: entry.server, directory: entry.directory };
                 effects.push({ type: "fetch-integrations", attempt, server: entry.server, directory: entry.directory });
             }
             break;
