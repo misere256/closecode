@@ -107,11 +107,15 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
 - Icône : un C carré refermé par un loquet, sur tuile sombre. Source unique
   `packages/desktop/apps/desktop/assets/icon/logo.svg` ; toutes les tailles (`.ico`, `.icns`, PNG Linux et web,
   `icon-dev` et `icon-prod`) en sont rendues. Le logotype dessiné dans l'app (écran de démarrage, nouvelle session,
-  écran de connexion, easter egg) affiche « closecode » dans le style en blocs d'OpenCode, dans la même boîte de
+  écran de connexion, page À propos, easter egg) affiche « closecode » dans le style en blocs d'OpenCode, dans la même boîte de
   234×42 unités : lettres de 21 unités au lieu de 24, le « l » sur 12. Il est recopié dans `splash.rs`,
-  `surfaces/egg.rs`, `connect_screen/view.rs` et `features/egg` (`view.rs`, `draw.rs`, grille de
+  `surfaces/egg.rs`, `connect_screen/view.rs`, `features/settings/src/pages/about.rs` et `features/egg` (`view.rs`, `draw.rs`, grille de
   `pins/mod.rs`, pivots de `lodger/mod.rs`) : en cas de conflit avec OpenCode, garder notre version. Les textes
-  de l'interface qui nomment OpenCode (serveur, Console) ne sont pas renommés. La clé de métadonnées `opencode_fork.accounts` garde son nom pour les sessions existantes.
+  de l'interface disent CloseCode dans toutes les langues : `script/fork/brand-locales.mjs` écrit la couche
+  de traductions `locales/closecode` (dernière de `locales.json`, elle l'emporte sur celles d'OpenCode) et renomme
+  les catalogues des plugins. Gardent le nom OpenCode : Console, Go, Zen, modèles gratuits, appairage, versions
+  du serveur et de la CLI (WSL, SSH), import depuis OpenCode Desktop, marque déposée et commandes `opencode`.
+  Après une fusion d'OpenCode : prendre leur version des catalogues de plugins, puis relancer le script. La clé de métadonnées `opencode_fork.accounts` garde son nom pour les sessions existantes.
 - `.github/workflows/fork-windows.yml` : build de l'installeur à la demande ou sur un tag `v*`. Les workflows
   d'OpenCode sont retirés (ils publiaient vers leurs services et tournaient à chaque push).
 
