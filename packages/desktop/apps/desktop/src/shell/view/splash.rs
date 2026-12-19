@@ -39,22 +39,23 @@ const DRAW_STEP_INTERVAL: Duration = Duration::from_millis(16);
 const WORDMARK_VIEW_W: f32 = 234.0;
 const WORDMARK_VIEW_H: f32 = 42.0;
 
-/// Exact 8-path `234×42` OpenCode wordmark outline (`packages/app/src/new-session/wordmark.tsx:16-67`),
+/// CloseCode (see FORK.md): the 9-path `234×42` closecode wordmark outline, in OpenCode's block style. Was the exact 8-path OpenCode outline (`packages/app/src/new-session/wordmark.tsx:16-67`),
 /// matching `features/egg/src/view.rs::logo_at`'s integer `78×14` pitch grid vertex-for-vertex so the
 /// splash outline and New Session wordmark overlap with zero sub-pixel shift.
-const WORDMARK_PATHS: [&str; 8] = [
-    "M18 12H6V30H18V12ZM24 36H0V6H24V36Z",
-    "M36 30H48V12H36V30ZM54 36H36V42H30V6H54V36Z",
-    "M84 24H66V30H84V36H60V6H84V24ZM66 18H78V12H66V18Z",
-    "M108 12H96V36H90V6H108V12ZM114 36H108V12H114V36Z",
-    "M144 12H126V30H144V36H120V6H144V12Z",
-    "M168 12H156V30H168V12ZM174 36H150V6H174V36Z",
-    "M198 12H186V30H198V12ZM204 36H180V6H198V0H204V36Z",
-    "M216 12V18H228V12H216ZM234 24H216V30H234V36H210V6H234V24Z",
+const WORDMARK_PATHS: [&str; 9] = [
+    "M3 6V36H24V30H9V12H24V6Z",
+    "M30 0V36H42V30H36V0Z",
+    "M48 6V36H69V6ZM54 12H63V30H54Z",
+    "M75 6V24H90V30H75V36H96V18H81V12H96V6Z",
+    "M102 6V36H123V30H108V24H123V6ZM108 12H117V18H108Z",
+    "M129 6V36H150V30H135V12H150V6Z",
+    "M156 6V36H177V6ZM162 12H171V30H162Z",
+    "M183 6V36H204V0H198V6ZM189 12H198V30H189Z",
+    "M210 6V36H231V30H216V24H231V6ZM216 12H225V18H216Z",
 ];
 
-fn wordmark_paths() -> &'static [Path; 8] {
-    static PARSED: OnceLock<[Path; 8]> = OnceLock::new();
+fn wordmark_paths() -> &'static [Path; 9] {
+    static PARSED: OnceLock<[Path; 9]> = OnceLock::new();
     PARSED.get_or_init(|| std::array::from_fn(|i| Path::from_svg(WORDMARK_PATHS[i])))
 }
 

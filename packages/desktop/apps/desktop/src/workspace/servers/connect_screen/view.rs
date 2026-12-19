@@ -31,24 +31,25 @@ fn scan_error_words(e: ScanError) -> &'static str {
     }
 }
 
-/// 160 pt OpenCode wordmark matching `@opencode/ui/wordmark` (`screen.css:19-23`).
+/// 160 pt CloseCode wordmark (OpenCode's block style) matching `@opencode/ui/wordmark` (`screen.css:19-23`).
 fn brand_wordmark(p: &Pal) -> El {
-    const RECTS: [(f32, f32, f32, f32, bool); 40] = [
-        (0., 6., 24., 6., false), (0., 12., 6., 24., false), (18., 12., 6., 24., false), (6., 30., 12., 6., false), (6., 18., 12., 12., true),
-        (30., 6., 24., 6., false), (30., 12., 6., 30., false), (48., 12., 6., 24., false), (36., 30., 12., 6., false), (36., 18., 12., 12., true),
-        (60., 6., 24., 6., false), (60., 12., 6., 24., false), (78., 12., 6., 12., false), (66., 18., 12., 6., false), (66., 30., 18., 6., false), (66., 24., 18., 6., true),
-        (90., 6., 18., 6., false), (90., 12., 6., 24., false), (108., 12., 6., 24., false), (96., 18., 12., 18., true),
-        (120., 6., 24., 6., false), (120., 12., 6., 18., false), (120., 30., 24., 6., false), (126., 18., 18., 12., true),
-        (150., 6., 24., 6., false), (150., 12., 6., 24., false), (168., 12., 6., 24., false), (156., 30., 12., 6., false), (156., 18., 12., 12., true),
-        (180., 6., 18., 6., false), (198., 0., 6., 36., false), (180., 12., 6., 24., false), (186., 30., 12., 6., false), (186., 18., 12., 12., true),
-        (210., 6., 24., 6., false), (210., 12., 6., 24., false), (228., 12., 6., 12., false), (216., 18., 12., 6., false), (216., 30., 18., 6., false), (216., 24., 18., 6., true),
+    const RECTS: [(f32, f32, f32, f32, bool); 43] = [
+        (3., 6., 21., 6., false), (3., 12., 6., 18., false), (3., 30., 21., 6., false), (9., 18., 15., 12., true),
+        (30., 0., 6., 36., false), (36., 30., 6., 6., false),
+        (48., 6., 21., 6., false), (48., 12., 6., 24., false), (63., 12., 6., 24., false), (54., 30., 9., 6., false), (54., 18., 9., 12., true),
+        (75., 6., 21., 6., false), (75., 12., 6., 6., false), (75., 18., 21., 6., false), (90., 24., 6., 6., false), (75., 30., 21., 6., false), (75., 24., 15., 6., true),
+        (102., 6., 21., 6., false), (102., 12., 6., 24., false), (117., 12., 6., 12., false), (108., 18., 9., 6., false), (108., 30., 15., 6., false), (108., 24., 15., 6., true),
+        (129., 6., 21., 6., false), (129., 12., 6., 18., false), (129., 30., 21., 6., false), (135., 18., 15., 12., true),
+        (156., 6., 21., 6., false), (156., 12., 6., 24., false), (171., 12., 6., 24., false), (162., 30., 9., 6., false), (162., 18., 9., 12., true),
+        (183., 6., 15., 6., false), (198., 0., 6., 36., false), (183., 12., 6., 24., false), (189., 30., 9., 6., false), (189., 18., 9., 12., true),
+        (210., 6., 21., 6., false), (210., 12., 6., 24., false), (225., 12., 6., 12., false), (216., 18., 9., 6., false), (216., 30., 15., 6., false), (216., 24., 15., 6., true),
     ];
     let w = 160.0_f32;
     let k = w / 234.0;
     let h = 42.0 * k;
     let stem: Color = p.text.alpha(if p.dark { 0.28 } else { 0.22 });
     let weak: Color = p.text.alpha(if p.dark { 0.12 } else { 0.08 });
-    let mut logo = el().key("server-connect-brand").role("img").label("OpenCode").size(w, h).dir(Direction::Ltr);
+    let mut logo = el().key("server-connect-brand").role("img").label("CloseCode").size(w, h).dir(Direction::Ltr);
     for (x, y, rw, rh, counter) in RECTS {
         logo = logo.child(el().absolute(x * k, y * k).size(rw * k, rh * k).fill(if counter { weak } else { stem }));
     }

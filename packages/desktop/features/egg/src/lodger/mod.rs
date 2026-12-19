@@ -23,8 +23,8 @@ const HOLE_MAGNET: f64 = 24.0;
 /// A blink (`blinkOnce`): the eyes close to a tenth and open again over 160 ms, eased in and out.
 pub const BLINK: f64 = 0.16;
 
-/// Each letter's bottom-centre pivot.
-pub const LETTER_CX: [f64; 8] = [12.0, 42.0, 72.0, 102.0, 132.0, 162.0, 192.0, 222.0];
+/// Each letter's bottom-centre pivot (CloseCode: "cl" shares the first slot).
+pub const LETTER_CX: [f64; 8] = [22.5, 58.5, 85.5, 112.5, 139.5, 166.5, 193.5, 220.5];
 
 /// Everything the lodger draws, as `render` writes it (`c` in Desktop).
 #[derive(Clone, Copy, Debug)]
