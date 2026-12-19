@@ -1,0 +1,21 @@
+{
+  "requestFailed": "La requête a échoué",
+  "pillDefault": "{{account}} (par défaut)",
+  "pillTitle": "Compte {{provider}}",
+  "menuTitle": "Comptes {{provider}} ({{count}})",
+  "search": "Rechercher un compte",
+  "noMatch": "Aucun compte ne correspond",
+  "defaultAccount": "Par défaut",
+  "methodOauth": "Connexion par abonnement",
+  "methodKey": "Clé API",
+  "limitedUntil": "Limité jusqu'à {{time}}",
+  "limitTitle": "{{account}} a atteint une limite",
+  "limitDescription": "Choisissez un autre compte dans la pastille de compte au-dessus du champ de saisie, puis renvoyez votre message.",
+  "rename": "Renommer ce compte",
+  "renamePlaceholder": "Renommer {{account}}, puis Entrée",
+  "add": "Ajouter un compte",
+  "useDefault": "Utiliser le compte par défaut",
+  "pickCommand": "Changer de compte",
+  "pickDescription": "Choisir quel compte du fournisseur du modèle cette session utilise",
+  "pickHint": "Utilisez la pastille de compte au-dessus du champ de saisie pour choisir un compte."
+}

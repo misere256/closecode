@@ -1,0 +1,21 @@
+{
+  "requestFailed": "Request failed",
+  "pillDefault": "{{account}} (default)",
+  "pillTitle": "{{provider}} account",
+  "menuTitle": "{{provider}} accounts ({{count}})",
+  "search": "Search accounts",
+  "noMatch": "No account matches",
+  "defaultAccount": "Default",
+  "methodOauth": "Subscription sign-in",
+  "methodKey": "API key",
+  "limitedUntil": "Limited until {{time}}",
+  "limitTitle": "{{account}} reached a limit",
+  "limitDescription": "Pick another account from the account pill above the composer, then send your prompt again.",
+  "rename": "Rename this account",
+  "renamePlaceholder": "Rename {{account}}, then press Enter",
+  "add": "Add account",
+  "useDefault": "Use default account",
+  "pickCommand": "Switch account",
+  "pickDescription": "Choose which account of the model's provider this session uses",
+  "pickHint": "Use the account pill above the composer to choose an account."
+}

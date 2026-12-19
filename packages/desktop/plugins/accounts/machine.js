@@ -1,0 +1,290 @@
+// Fork (see FORK.md): the Accounts plugin's state, kept apart from its view. Every change goes
+// through `step(state, event)`, which returns the effects (requests, redraws) for `init.js` to
+// run; requests settle as events. Nothing here touches a service.
+//
+// - `integrations`: per server and folder, the integration list the server reports
+//   (`GET /api/integration`), with each integration's stored credentials in the order the
+//   server gives them: the integration's active credential first.
+// - `sessions`: per server and session, the accounts the session pins
+//   (`opencode_fork.accounts` in its metadata, `packages/core/src/session/account.ts`).
+// - `served`: per server and session, the credential that served its last step.
+// - `limited`: per server and credential, when a provider refused it for a limit.
+
+const machine = {};
+
+// Must match `SessionAccount.METADATA_KEY` in `packages/core/src/session/account.ts`.
+machine.METADATA_KEY = "opencode_fork.accounts";
+machine.REQUEST_TIMEOUT = 15;
+// A limit the provider gave no reset time for is assumed to last this long.
+machine.DEFAULT_LIMIT_MS = 60 * 60 * 1000;
+
+machine.new = function () {
+    return { integrations: {}, sessions: {}, served: {}, limited: {}, attempt: 0 };
+};
+
+machine.key = function (server, id) {
+    return `${server}\n${id}`;
+};
+
+// The integration entries a server answers with, keeping only what the picker needs.
+machine.parseIntegrations = function (raw) {
+    const list = raw && typeof raw === "object" && !Array.isArray(raw) ? raw.data : raw;
+    if (!Array.isArray(list)) {
+        return null;
+    }
+    const out = {};
+    for (const item of list) {
+        if (!item || typeof item !== "object" || typeof item.id !== "string") {
+            continue;
+        }
+        const accounts = [];
+        for (const c of Array.isArray(item.connections) ? item.connections : []) {
+            if (c && c.type === "credential" && typeof c.id === "string") {
+                accounts.push({
+                    id: c.id,
+                    label: typeof c.label === "string" && c.label !== "" ? c.label : c.id,
+                    method: typeof c.method === "string" ? c.method : "",
+                });
+            }
+        }
+        out[item.id] = { id: item.id, name: typeof item.name === "string" ? item.name : item.id, accounts };
+    }
+    return out;
+};
+
+// The pinned map of a session's metadata; malformed entries are dropped, as core drops them.
+machine.parsePinned = function (metadata) {
+    const out = {};
+    const map = metadata && typeof metadata === "object" ? metadata[machine.METADATA_KEY] : null;
+    if (!map || typeof map !== "object" || Array.isArray(map)) {
+        return out;
+    }
+    for (const integration of Object.keys(map)) {
+        const id = map[integration];
+        if (typeof id === "string" && id !== "") {
+            out[integration] = id;
+        }
+    }
+    return out;
+};
+
+// The metadata to write so `integration` pins `credential` (or nothing, for `null`), keeping
+// every other key of the session's current metadata as it is.
+machine.withPin = function (metadata, integration, credential) {
+    const next = Object.assign({}, metadata && typeof metadata === "object" ? metadata : {});
+    const pinned = machine.parsePinned(next);
+    if (credential == null) {
+        delete pinned[integration];
+    } else {
+        pinned[integration] = credential;
+    }
+    if (Object.keys(pinned).length === 0) {
+        delete next[machine.METADATA_KEY];
+    } else {
+        next[machine.METADATA_KEY] = pinned;
+    }
+    return next;
+};
+
+// Whether an error looks like a provider limit: HTTP 429, or a message naming a quota.
+machine.isLimit = function (error) {
+    if (!error || typeof error !== "object") {
+        return false;
+    }
+    if (error.status === 429) {
+        return true;
+    }
+    const text = `${error.type || ""} ${error.message || ""}`.toLowerCase();
+    return /rate.?limit|usage.?limit|quota|too many requests|limit reached|insufficient_quota/.test(text);
+};
+
+machine.integrations = function (state, server, directory) {
+    const entry = state.integrations[machine.key(server, directory)];
+    return entry && entry.kind === "ready" ? entry.list : null;
+};
+
+machine.pinned = function (state, server, session) {
+    const entry = state.sessions[machine.key(server, session)];
+    return entry && entry.kind === "ready" ? entry.pinned : null;
+};
+
+machine.busy = function (state, server, session) {
+    const entry = state.sessions[machine.key(server, session)];
+    return entry != null && entry.kind === "saving";
+};
+
+// The account that serves the session's next step on `integration`: the pinned one while the
+// server still lists it, else the integration's active one (listed first).
+machine.current = function (state, server, session, integration, list) {
+    const accounts = list && list[integration] ? list[integration].accounts : [];
+    if (accounts.length === 0) {
+        return null;
+    }
+    const pinned = machine.pinned(state, server, session) || {};
+    const chosen = pinned[integration];
+    const found = chosen ? accounts.find((a) => a.id === chosen) : null;
+    return { account: found || accounts[0], pinned: found != null };
+};
+
+// When the credential's limit lifts, in ms since the epoch, or null when it is not limited.
+machine.limitedUntil = function (state, server, credential, now) {
+    const entry = state.limited[machine.key(server, credential)];
+    return entry && entry.until > now ? entry.until : null;
+};
+
+machine.step = function (state, event) {
+    const effects = [];
+    switch (event.type) {
+        case "integrations.fetch": {
+            const key = machine.key(event.server, event.directory);
+            const entry = state.integrations[key];
+            // A render asks on every frame: only a forced read (reconnect, opening the menu) retries.
+            if (entry && (entry.kind === "loading" || !event.force)) {
+                break;
+            }
+            const attempt = ++state.attempt;
+            state.integrations[key] = {
+                kind: "loading",
+                attempt,
+                list: entry && entry.list ? entry.list : null,
+                server: event.server,
+                directory: event.directory,
+            };
+            effects.push({ type: "fetch-integrations", attempt, server: event.server, directory: event.directory });
+            break;
+        }
+        case "integrations.loaded": {
+            const key = machine.key(event.server, event.directory);
+            const entry = state.integrations[key];
+            if (!entry || entry.kind !== "loading" || entry.attempt !== event.attempt) {
+                break;
+            }
+            const where = { server: entry.server, directory: entry.directory };
+            state.integrations[key] = event.list
+                ? Object.assign({ kind: "ready", list: event.list }, where)
+                : Object.assign({ kind: "failed", list: entry.list }, where);
+            effects.push({ type: "redraw" });
+            break;
+        }
+        case "integrations.invalidate": {
+            // Credentials changed on the server: read every folder's list of it again, keeping
+            // the old list on screen until the new one lands.
+            for (const key of Object.keys(state.integrations)) {
+                const entry = state.integrations[key];
+                if (entry.server !== event.server || entry.kind === "loading") {
+                    continue;
+                }
+                const attempt = ++state.attempt;
+                state.integrations[key] = { kind: "loading", attempt, list: entry.list, server: entry.server, directory: entry.directory };
+                effects.push({ type: "fetch-integrations", attempt, server: entry.server, directory: entry.directory });
+            }
+            break;
+        }
+        case "session.fetch": {
+            const key = machine.key(event.server, event.session);
+            const entry = state.sessions[key];
+            if (entry && (entry.kind === "loading" || entry.kind === "saving" || !event.force)) {
+                break;
+            }
+            const attempt = ++state.attempt;
+            state.sessions[key] = { kind: "loading", attempt };
+            effects.push({ type: "fetch-session", attempt, server: event.server, session: event.session });
+            break;
+        }
+        case "session.loaded": {
+            const key = machine.key(event.server, event.session);
+            const entry = state.sessions[key];
+            if (!entry || entry.kind !== "loading" || entry.attempt !== event.attempt) {
+                break;
+            }
+            state.sessions[key] = event.metadata === undefined
+                ? { kind: "failed" }
+                : { kind: "ready", metadata: event.metadata, pinned: machine.parsePinned(event.metadata) };
+            effects.push({ type: "redraw" });
+            break;
+        }
+        case "pin": {
+            const key = machine.key(event.server, event.session);
+            const entry = state.sessions[key];
+            if (!entry || entry.kind !== "ready") {
+                break;
+            }
+            const attempt = ++state.attempt;
+            state.sessions[key] = { kind: "saving", attempt, previous: entry };
+            effects.push({
+                type: "save-pin",
+                attempt,
+                server: event.server,
+                session: event.session,
+                integration: event.integration,
+                credential: event.credential,
+            });
+            effects.push({ type: "redraw" });
+            break;
+        }
+        case "pin.saved": {
+            const key = machine.key(event.server, event.session);
+            const entry = state.sessions[key];
+            if (!entry || entry.kind !== "saving" || entry.attempt !== event.attempt) {
+                break;
+            }
+            state.sessions[key] = event.metadata === undefined
+                ? entry.previous
+                : { kind: "ready", metadata: event.metadata, pinned: machine.parsePinned(event.metadata) };
+            if (event.metadata === undefined) {
+                effects.push({ type: "toast-error", message: event.error || "" });
+            }
+            effects.push({ type: "redraw" });
+            break;
+        }
+        case "session.changed": {
+            // Another client changed the metadata: read it again unless a save of ours is running.
+            const key = machine.key(event.server, event.session);
+            const entry = state.sessions[key];
+            if (entry && entry.kind === "ready") {
+                const attempt = ++state.attempt;
+                state.sessions[key] = { kind: "loading", attempt };
+                effects.push({ type: "fetch-session", attempt, server: event.server, session: event.session });
+            }
+            break;
+        }
+        case "step.started": {
+            if (typeof event.credential === "string" && event.credential !== "") {
+                state.served[machine.key(event.server, event.session)] = event.credential;
+            }
+            break;
+        }
+        case "step.failed": {
+            if (!machine.isLimit(event.error)) {
+                break;
+            }
+            const credential = state.served[machine.key(event.server, event.session)];
+            if (!credential) {
+                break;
+            }
+            const wait = typeof event.error.retryAfterMs === "number" ? event.error.retryAfterMs : machine.DEFAULT_LIMIT_MS;
+            const ckey = machine.key(event.server, credential);
+            const known = state.limited[ckey];
+            state.limited[ckey] = { until: event.now + wait };
+            if (!known || known.until <= event.now) {
+                effects.push({ type: "toast-limit", server: event.server, session: event.session, credential });
+            }
+            effects.push({ type: "redraw" });
+            break;
+        }
+        case "server.reset": {
+            for (const map of [state.integrations, state.sessions, state.served]) {
+                for (const key of Object.keys(map)) {
+                    if (key.startsWith(`${event.server}\n`)) {
+                        delete map[key];
+                    }
+                }
+            }
+            effects.push({ type: "redraw" });
+            break;
+        }
+    }
+    return effects;
+};
+
+module.exports = machine;

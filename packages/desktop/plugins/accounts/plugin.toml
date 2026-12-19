@@ -1,0 +1,7 @@
+#:schema ../plugin.schema.json
+id = "accounts"
+name = "Accounts"
+version = "0.1.0"
+contract = "1.6"
+description = "Fork (see FORK.md): pick which stored account of the model's provider a session uses, from a pill above its composer"
+entry = "init.js"

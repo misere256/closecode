@@ -1,0 +1,425 @@
+// Fork (see FORK.md): the Accounts pill above a session's composer. It names the stored account
+// of the session's model provider that serves the next step, and its popover lists every account
+// of that provider, with a search field, so the user can pin another one for this session before
+// sending a prompt. A pin is written to the session's metadata (`opencode_fork.accounts`), which
+// core reads when it resolves the model (`packages/core/src/session/account.ts`). An account a
+// provider refused for a limit is marked until its reset time; switching stays the user's choice.
+
+const plugin = require("@opencode/plugin");
+const ui = require("@opencode/ui");
+const machine = require("./machine");
+
+// Above this many accounts the popover shows a search field.
+const SEARCH_FROM = 6;
+const LIST_MAX_H = 280;
+const ROW = Object.freeze({ size: 13, lineHeight: 18, color: "text-strong" });
+const DETAIL = Object.freeze({ size: 12, lineHeight: 16, color: "text-weak" });
+const HEAD = Object.freeze({ size: 12, lineHeight: 16, color: "text-weak", tracking: 0.05 });
+
+module.exports = plugin.defineWindow((ctx) => {
+    const I18n = ctx.GetService("I18n");
+    const Sessions = ctx.GetService("Sessions");
+    const Models = ctx.GetService("Models");
+    const Server = ctx.GetService("Server");
+    const Servers = ctx.GetService("Servers");
+    const Toast = ctx.GetService("Toast");
+    const Popover = ctx.GetService("Popover");
+    const Commands = ctx.GetService("Commands");
+    const state = machine.new();
+    const changed = ctx.CreateSignal();
+    const search = ctx.CreateEditor("");
+    const rename = ctx.CreateEditor("");
+    const timers = new Map();
+    let disposed = false;
+
+    ctx.Disposing.Connect(() => {
+        disposed = true;
+        for (const handle of timers.values()) {
+            task.cancel(handle);
+        }
+        timers.clear();
+    });
+
+    function currentServer() {
+        return Servers && typeof Servers.Current === "function" ? Servers.Current() || "" : "";
+    }
+
+    function dispatch(event) {
+        if (disposed) {
+            return;
+        }
+        run(machine.step(state, event));
+    }
+
+    // Runs one request and settles it once, with its answer or after the timeout.
+    function request(attempt, call, done) {
+        let settled = false;
+        timers.set(attempt, task.delay(machine.REQUEST_TIMEOUT, () => {
+            timers.delete(attempt);
+            if (!settled) {
+                settled = true;
+                dispatch(done({ ok: false, status: 0, json: null, error: "timeout" }));
+            }
+        }));
+        task.spawn(async () => {
+            let res;
+            try {
+                res = (await call()) || { ok: false, status: 0, json: null, error: "" };
+            } catch (err) {
+                res = { ok: false, status: 0, json: null, error: String(err) };
+            }
+            const handle = timers.get(attempt);
+            if (handle != null) {
+                task.cancel(handle);
+                timers.delete(attempt);
+            }
+            if (!settled) {
+                settled = true;
+                dispatch(done(res));
+            }
+        });
+    }
+
+    function sessionPath(session) {
+        return `/api/session/${Server.EncodeUri(session)}`;
+    }
+
+    function metadataOf(res) {
+        const data = res && res.json && typeof res.json === "object" ? res.json.data || res.json : null;
+        if (!data || typeof data !== "object") {
+            return undefined;
+        }
+        return data.metadata && typeof data.metadata === "object" ? data.metadata : {};
+    }
+
+    function run(effects) {
+        for (const effect of effects) {
+            if (effect.type === "redraw") {
+                changed.Fire();
+            } else if (effect.type === "fetch-integrations") {
+                const path = `/api/integration?location%5Bdirectory%5D=${Server.EncodeUri(effect.directory)}`;
+                request(effect.attempt, () => Server.RequestAsync("GET", path), (res) => ({
+                    type: "integrations.loaded",
+                    attempt: effect.attempt,
+                    server: effect.server,
+                    directory: effect.directory,
+                    list: res.ok ? machine.parseIntegrations(res.json) : null,
+                }));
+            } else if (effect.type === "fetch-session") {
+                request(effect.attempt, () => Server.RequestAsync("GET", sessionPath(effect.session)), (res) => ({
+                    type: "session.loaded",
+                    attempt: effect.attempt,
+                    server: effect.server,
+                    session: effect.session,
+                    metadata: res.ok ? metadataOf(res) : undefined,
+                }));
+            } else if (effect.type === "save-pin") {
+                // Read the metadata again right before writing it, so a key another client set
+                // since this window last read it is kept.
+                request(effect.attempt, async () => {
+                    const current = await Server.RequestAsync("GET", sessionPath(effect.session));
+                    const metadata = current && current.ok ? metadataOf(current) : undefined;
+                    if (metadata === undefined) {
+                        return { ok: false, status: current ? current.status : 0, json: null, error: current ? current.error : "" };
+                    }
+                    const next = machine.withPin(metadata, effect.integration, effect.credential);
+                    const saved = await Server.RequestAsync("PATCH", sessionPath(effect.session), { metadata: next });
+                    return saved && saved.ok ? { ok: true, json: { metadata: next } } : saved;
+                }, (res) => ({
+                    type: "pin.saved",
+                    attempt: effect.attempt,
+                    server: effect.server,
+                    session: effect.session,
+                    metadata: res && res.ok ? res.json.metadata : undefined,
+                    error: res ? res.error || "" : "",
+                }));
+            } else if (effect.type === "toast-error") {
+                Toast.Error(I18n.T("requestFailed"), effect.message);
+            } else if (effect.type === "toast-limit") {
+                const label = accountLabel(effect.server, effect.credential);
+                Toast.Show({
+                    title: I18n.T("limitTitle", { account: label }),
+                    description: I18n.T("limitDescription"),
+                    variant: "default",
+                    icon: "warning",
+                });
+            }
+        }
+    }
+
+    function accountLabel(server, credential) {
+        for (const key of Object.keys(state.integrations)) {
+            const entry = state.integrations[key];
+            if (entry.server !== server || !entry.list) {
+                continue;
+            }
+            for (const id of Object.keys(entry.list)) {
+                const found = entry.list[id].accounts.find((a) => a.id === credential);
+                if (found) {
+                    return found.label;
+                }
+            }
+        }
+        return credential;
+    }
+
+    // The integration whose accounts serve the session's model: the catalog's integration for
+    // its provider, or the provider id itself, which is the integration id of most providers.
+    function integrationFor(session) {
+        const providerId = session && session.providerId;
+        if (!providerId) {
+            return null;
+        }
+        const entry = Models.List().find((m) => m.providerId === providerId && m.integration);
+        return entry ? entry.integration : providerId;
+    }
+
+    function attach(session) {
+        if (!session || session.id === "") {
+            return;
+        }
+        const server = currentServer();
+        dispatch({ type: "integrations.fetch", server, directory: session.directory, force: false });
+        dispatch({ type: "session.fetch", server, session: session.id, force: false });
+    }
+
+    function payloadOf(event) {
+        const payload = event && event.data;
+        return payload && typeof payload === "object" && payload.sessionID == null ? payload.data : payload;
+    }
+
+    function serverOf(event) {
+        return typeof event.serverId === "string" ? event.serverId : currentServer();
+    }
+
+    Sessions.RoutedChanged.Connect(attach);
+    attach(Sessions.Routed());
+
+    if (Server.Connected != null) {
+        Server.Connected.Connect((up) => {
+            if (!up) {
+                return;
+            }
+            const server = currentServer();
+            dispatch({ type: "server.reset", server });
+            attach(Sessions.Routed());
+        });
+    }
+
+    const invalidate = (event) => dispatch({ type: "integrations.invalidate", server: serverOf(event) });
+    Server.OnEvent("credential.updated").Connect(invalidate);
+    Server.OnEvent("credential.switched").Connect(invalidate);
+    Server.OnEvent("integration.updated").Connect(invalidate);
+
+    Server.OnEvent("session.metadata.updated").Connect((event) => {
+        const data = payloadOf(event);
+        if (data && typeof data.sessionID === "string") {
+            dispatch({ type: "session.changed", server: serverOf(event), session: data.sessionID });
+        }
+    });
+    Server.OnEvent("session.step.started").Connect((event) => {
+        const data = payloadOf(event);
+        if (data && typeof data.sessionID === "string") {
+            dispatch({ type: "step.started", server: serverOf(event), session: data.sessionID, credential: data.credentialID });
+        }
+    });
+    const failed = (event) => {
+        const data = payloadOf(event);
+        if (data && typeof data.sessionID === "string" && data.error) {
+            dispatch({ type: "step.failed", server: serverOf(event), session: data.sessionID, error: data.error, now: Date.now() });
+        }
+    };
+    Server.OnEvent("session.step.failed").Connect(failed);
+    Server.OnEvent("session.retry.scheduled").Connect(failed);
+    Server.OnEvent("session.execution.failed").Connect(failed);
+
+    function untilText(until) {
+        const d = new Date(until);
+        const hh = String(d.getHours()).padStart(2, "0");
+        const mm = String(d.getMinutes()).padStart(2, "0");
+        return I18n.T("limitedUntil", { time: `${hh}:${mm}` });
+    }
+
+    function methodText(method) {
+        if (method === "oauth") {
+            return I18n.T("methodOauth");
+        }
+        if (method === "key") {
+            return I18n.T("methodKey");
+        }
+        return method;
+    }
+
+    function view(props) {
+        const session = Sessions.Get(props.sessionId);
+        const integration = integrationFor(session);
+        if (!integration) {
+            return null;
+        }
+        const server = currentServer();
+        const list = machine.integrations(state, server, props.directory);
+        const current = list ? machine.current(state, server, props.sessionId, integration, list) : null;
+        if (!current) {
+            return null;
+        }
+        return { server, integration, list, current, session };
+    }
+
+    function pin(props, integration, credential) {
+        Popover.Close();
+        dispatch({ type: "pin", server: currentServer(), session: props.sessionId, integration, credential });
+    }
+
+    ctx.AddComposerPill({
+        id: "account",
+        order: 10,
+        show(props) {
+            changed.Version();
+            const v = view(props);
+            if (v == null) {
+                return null;
+            }
+            const now = Date.now();
+            const limited = machine.limitedUntil(state, v.server, v.current.account.id, now) != null;
+            const label = v.current.pinned ? v.current.account.label : I18n.T("pillDefault", { account: v.current.account.label });
+            return {
+                label,
+                icon: limited ? "warning" : "user",
+                tone: limited ? "warning" : undefined,
+                title: I18n.T("pillTitle", { provider: v.list[v.integration].name }),
+            };
+        },
+        renderMenu(viewHandle, props) {
+            const server = currentServer();
+            return viewHandle.Memo(
+                `accounts-menu-${props.sessionId}`,
+                `${changed.Version()}:${search.Version()}:${rename.Version()}:${I18n.Locale().id}:${server}`,
+                () => {
+                    const v = view(props);
+                    if (v == null) {
+                        return null;
+                    }
+                    const entry = v.list[v.integration];
+                    const busy = machine.busy(state, server, props.sessionId);
+                    const now = Date.now();
+                    const query = search.Text().trim().toLowerCase();
+                    const shown = query === ""
+                        ? entry.accounts
+                        : entry.accounts.filter((a) => a.label.toLowerCase().includes(query) || a.id.toLowerCase().includes(query));
+                    const children = [
+                        ui.text(I18n.T("menuTitle", { provider: entry.name, count: entry.accounts.length }), HEAD, { key: "accounts-head" }),
+                    ];
+                    if (entry.accounts.length > SEARCH_FROM) {
+                        children.push(ui.field({
+                            key: "accounts-search",
+                            editor: search,
+                            placeholder: I18n.T("search"),
+                            label: I18n.T("search"),
+                            icon: "magnifying-glass",
+                            clearable: true,
+                            size: "small",
+                            w: "full",
+                        }));
+                    }
+                    const rows = shown.map((account, index) => {
+                        const selected = account.id === v.current.account.id;
+                        const until = machine.limitedUntil(state, server, account.id, now);
+                        const detail = [
+                            index === 0 && query === "" ? I18n.T("defaultAccount") : null,
+                            methodText(account.method),
+                            until != null ? untilText(until) : null,
+                        ].filter((part) => part).join(" · ");
+                        return ui.option({
+                            key: `accounts-row-${account.id}`,
+                            w: "full",
+                            selected,
+                            disabled: busy,
+                            gap: 8,
+                            align: "center",
+                            px: 8,
+                            py: 6,
+                            radius: 6,
+                            onPress: () => pin(props, v.integration, account.id),
+                        }, [
+                            ui.icon(until != null ? "warning" : selected ? "check" : "user", {
+                                size: 14,
+                                color: until != null ? "status-warning" : selected ? "text-interactive" : "icon-weak",
+                            }),
+                            ui.col({ grow: 1, gap: 2 }, [
+                                ui.text(account.label, ROW),
+                                detail ? ui.text(detail, DETAIL) : null,
+                            ]),
+                        ]);
+                    });
+                    children.push(ui.listbox({ key: "accounts-list", w: "full", maxH: LIST_MAX_H, scrollY: true, gap: 2, label: I18n.T("menuTitle", { provider: entry.name, count: entry.accounts.length }) }, rows.length > 0 ? rows : [ui.text(I18n.T("noMatch"), DETAIL, { key: "accounts-empty", px: 8, py: 6 })]));
+                    // Renaming the account in use: enter a new name, then Enter.
+                    children.push(ui.field({
+                        key: "accounts-rename",
+                        editor: rename,
+                        placeholder: I18n.T("renamePlaceholder", { account: v.current.account.label }),
+                        label: I18n.T("rename"),
+                        size: "small",
+                        w: "full",
+                        disabled: busy,
+                        onSubmit: () => {
+                            const label = rename.Text().trim();
+                            if (label === "") {
+                                return;
+                            }
+                            const credential = v.current.account.id;
+                            rename.SetText("");
+                            task.spawn(async () => {
+                                const res = await Server.RequestAsync("PATCH", `/api/credential/${Server.EncodeUri(credential)}`, { label });
+                                if (!res || !res.ok) {
+                                    Toast.Error(I18n.T("requestFailed"), res ? res.error || "" : "");
+                                }
+                            });
+                        },
+                    }));
+                    const actions = [
+                        ui.button({
+                            key: "accounts-add",
+                            text: I18n.T("add"),
+                            size: "small",
+                            onPress: () => {
+                                Popover.Close();
+                                Commands.Run("provider.connect");
+                            },
+                        }),
+                    ];
+                    if (v.current.pinned) {
+                        actions.push(ui.button({
+                            key: "accounts-unpin",
+                            text: I18n.T("useDefault"),
+                            size: "small",
+                            variant: "ghost",
+                            disabled: busy,
+                            onPress: () => pin(props, v.integration, null),
+                        }));
+                    }
+                    children.push(ui.row({ key: "accounts-actions", w: "full", gap: 8, wrap: true, pt: 4 }, actions));
+                    return ui.col({ key: "accounts-panel", w: "full", gap: 8, pt: 4, px: 8, pb: 8 }, children);
+                },
+            );
+        },
+    });
+
+    ctx.AddCommand({
+        id: "pick",
+        title: I18n.T("pickCommand"),
+        description: I18n.T("pickDescription"),
+        keywords: "account accounts switch credential login compte",
+        section: "model",
+        requiresSession: true,
+        run: () => {
+            const session = Sessions.Routed();
+            if (session == null) {
+                return false;
+            }
+            // The pill's popover is the picker; re-reading the list keeps it current.
+            dispatch({ type: "integrations.fetch", server: currentServer(), directory: session.directory, force: true });
+            Toast.Info(I18n.T("pickHint"));
+            return null;
+        },
+    });
+});
