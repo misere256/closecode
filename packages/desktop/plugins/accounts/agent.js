@@ -4,8 +4,8 @@
 
 const ui = require("@opencode/ui");
 
-const MUTED = Object.freeze({ size: 12, lineHeight: 16, color: "text-weak" });
-const CODE = Object.freeze({ size: 12, lineHeight: 16, color: "text-strong", mono: true, selectable: true });
+const MUTED = Object.freeze({ size: 12, lineHeight: 16, color: "text-weak", w: "full", wrap: true });
+const CODE = Object.freeze({ size: 12, lineHeight: 16, color: "text-strong", mono: true, selectable: true, w: "full", wrap: true });
 
 module.exports = function install(env) {
     const { ctx, I18n } = env;

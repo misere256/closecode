@@ -375,10 +375,13 @@ module.exports = plugin.defineWindow((ctx) => {
                             until != null ? untilText(until) : null,
                         ].filter((part) => part).join(" · ");
                         return ui.option({
+                            direction: "row",
                             key: `accounts-row-${account.id}`,
+                            label: account.label,
                             w: "full",
                             selected,
                             disabled: busy,
+                            hover: "surface-hover",
                             gap: 8,
                             align: "center",
                             px: 8,
@@ -390,7 +393,7 @@ module.exports = plugin.defineWindow((ctx) => {
                                 size: 14,
                                 color: until != null ? "status-warning" : selected ? "text-interactive" : "icon-weak",
                             }),
-                            ui.col({ grow: 1, gap: 2 }, [
+                            ui.col({ grow: 1, shrink: true, minW: 0, gap: 2 }, [
                                 ui.text(account.label, ROW),
                                 detail ? ui.text(detail, DETAIL) : null,
                             ]),
@@ -428,7 +431,7 @@ module.exports = plugin.defineWindow((ctx) => {
                             size: "small",
                             onPress: () => {
                                 Popover.Close();
-                                Commands.Run("provider.connect");
+                                Commands.Run("closecode.accounts.connect");
                             },
                         }),
                     ];

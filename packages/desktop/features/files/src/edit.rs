@@ -8,6 +8,9 @@ use rune::{El, KeyEvent, TextEdit, Tx, col, text};
 
 use crate::{FilesHost, FilesJob, FilesReply, SessionFiles};
 
+/// The clickable space under the text that focuses it.
+const EDIT_TAIL_H: f32 = 320.0;
+
 /// The largest file the panel edits: a text field holds the whole file.
 pub const MAX_EDIT_BYTES: usize = 2 << 20;
 
@@ -44,6 +47,12 @@ pub fn start(host: &mut dyn FilesHost, sid: &str, path: &str, tx: &mut Tx) {
     let Some(current) = ws.docs.get(path).map(|d| d.text().to_owned()) else { return };
     tx.instant();
     ws.edits.insert(path.to_owned(), FileEdit { text: TextEdit::new(&current), saving: false, error: None });
+    // Typing starts at once, without first clicking into the text.
+    tx.focus(field_key(sid, path), false);
+}
+
+fn field_key(sid: &str, path: &str) -> String {
+    format!("files-edit-field-{sid}-{path}")
 }
 
 pub fn cancel(host: &mut dyn FilesHost, sid: &str, path: &str, tx: &mut Tx) {
@@ -143,7 +152,7 @@ pub fn view<H: FilesHost + 'static>(p: &Pal, sid: &str, path: &str, edit: &FileE
     let (sid_e, path_e) = (sid.to_owned(), path.to_owned());
     let (sid_k, path_k) = (sid.to_owned(), path.to_owned());
     let field = opencode_ui::style::field(&edit.text, CODE)
-        .key(format!("files-edit-field-{sid}-{path}"))
+        .key(field_key(sid, path))
         .label_static(opencode_i18n::t!("closecode.files.edit.label"))
         .color(p.text)
         .w_full()
@@ -157,7 +166,14 @@ pub fn view<H: FilesHost + 'static>(p: &Pal, sid: &str, path: &str, edit: &FileE
             sessions.get_mut(&sid_e).and_then(|w| w.edits.get_mut(&path_e)).map_or(spare_edit, |e| &mut e.text)
         })
         .on_input_key(move |s: &mut H, ev: &KeyEvent, tx: &mut Tx| on_key(s, &sid_k, &path_k, ev, tx));
-    let body = col().w_full().px(20.0).py(12.0).child(field);
+    // Below a short file, a click on the empty space still lands in the text, as in an editor.
+    let focus_key = field_key(sid, path);
+    let tail = col()
+        .key("files-edit-tail")
+        .w_full()
+        .min_h(EDIT_TAIL_H)
+        .on_press(move |_: &mut H, tx: &mut Tx| tx.focus(focus_key.clone(), false));
+    let body = col().w_full().px(20.0).py(12.0).child(field).child(tail);
     let scroll = opencode_ui::scroller::scroller(format!("files-edit-scroll-{sid}-{path}"))
         .build::<H>(p, col().w_full().grow(1.0).min_h(0.0), body);
     let mut out = col().key("files-edit").w_full().grow(1.0).min_h(0.0).fill(p.code_bg);

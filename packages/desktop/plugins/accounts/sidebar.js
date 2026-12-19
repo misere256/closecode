@@ -14,6 +14,8 @@ const SMALL = Object.freeze({ size: 11, lineHeight: 14, color: "text-weak", trun
 const FIGURE = Object.freeze({ size: 11, lineHeight: 14, color: "text-weak", tabular: true });
 const BODY = Object.freeze({ size: 13, lineHeight: 18, color: "text-strong" });
 const MUTED = Object.freeze({ size: 12, lineHeight: 16, color: "text-weak" });
+// Paragraphs in the account dialog: full width so they wrap inside it instead of running past it.
+const PARA = Object.freeze(Object.assign({}, MUTED, { w: "full", wrap: true }));
 // A meter turns to the warning color past this share, and to the danger color when full.
 const WARN_FROM = 80;
 
@@ -175,7 +177,7 @@ module.exports = function install(env) {
                             variant: "ghost-muted",
                             label: I18n.T("add"),
                             help: I18n.T("add"),
-                            onPress: () => Commands.Run("provider.connect"),
+                            onPress: () => Commands.Run("closecode.accounts.connect"),
                         }),
                     ]);
                     const body = rows.length > 0
@@ -242,7 +244,7 @@ module.exports = function install(env) {
                     disabled: busy,
                     onPress: () => {
                         Dialog.Close();
-                        Commands.Run("provider.connect");
+                        Commands.Run("closecode.accounts.connect");
                     },
                 })
             ),
@@ -272,15 +274,17 @@ module.exports = function install(env) {
             balanceText(usage) != null ? ui.text(balanceText(usage), BODY) : null,
             meters.length > 0
                 ? ui.col({ w: "full", gap: 10 }, meters.map((w, i) => meter(w, now, `account-usage-m${i}`)))
-                : balanceText(usage) != null ? null : ui.text(I18n.T("usageUnknownLong"), MUTED),
-            usage && usage.source === "observed" ? ui.text(I18n.T("usageObserved"), MUTED) : null,
+                : balanceText(usage) != null ? null : ui.text(I18n.T("usageUnknownLong"), PARA),
+            usage && usage.source === "observed" ? ui.text(I18n.T("usageObserved"), PARA) : null,
         ]);
 
         const removal = d.phase === "confirm" || (busy && d.action === "remove")
-            ? ui.row({ key: "account-remove-confirm", w: "full", gap: 8, align: "center", wrap: true }, [
-                ui.text(I18n.T("removeConfirm", { account: account.label }), Object.assign({}, BODY, { grow: 1, shrink: true, minW: 0 })),
+            ? ui.col({ key: "account-remove-confirm", w: "full", gap: 8 }, [
+                ui.text(I18n.T("removeConfirm", { account: account.label }), Object.assign({}, BODY, { w: "full", wrap: true })),
+                ui.row({ key: "account-remove-actions", w: "full", gap: 8, justify: "end" }, [
                 ui.button({ key: "account-remove-cancel", text: I18n.T("cancel"), size: "small", variant: "ghost", disabled: busy, onPress: () => dispatch({ type: "dialog.cancel" }) }),
                 ui.button({ key: "account-remove-yes", text: I18n.T("remove"), size: "small", variant: "danger", disabled: busy, onPress: () => dispatch({ type: "dialog.remove" }) }),
+                ]),
             ])
             : ui.row({ key: "account-remove", w: "full" }, [
                 ui.button({ key: "account-remove-ask", text: I18n.T("remove"), size: "small", variant: "ghost", disabled: busy, onPress: () => dispatch({ type: "dialog.remove" }) }),
@@ -291,7 +295,7 @@ module.exports = function install(env) {
             ui.col({ key: "account-settings-body", w: "full", px: 12, pb: 16, gap: 20 }, [
                 ui.settingsList({ key: "account-settings-list" }, rows),
                 usageSection,
-                ui.text(I18n.T("sharedNote"), MUTED),
+                ui.text(I18n.T("sharedNote"), PARA),
                 removal,
             ]),
         ]);

@@ -79,7 +79,7 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
 - Une pastille au-dessus du champ de saisie affiche le compte qui servira le prochain prompt, pour le fournisseur
   du modèle de la session. Son menu liste tous les comptes de ce fournisseur (liste défilante, recherche au-delà
   de 6 comptes), permet d'en épingler un, de revenir au compte par défaut, de renommer le compte en cours et
-  d'ouvrir l'ajout de compte (`provider.connect`).
+  d'ouvrir l'ajout de compte (`closecode.accounts.connect`, une commande cachée qui ouvre le dialogue de connexion depuis toute page, y compris l'Accueil et les Paramètres, où `provider.connect` est désactivée faute de zone de saisie).
 - Limites : quand une étape échoue sur une limite (HTTP 429 ou message de quota), le compte qui l'a servie est
   marqué « limité jusqu'à HH:MM » (heure donnée par le fournisseur, sinon 1 h) et une notification le signale.
   Le changement de compte reste un choix de l'utilisateur.

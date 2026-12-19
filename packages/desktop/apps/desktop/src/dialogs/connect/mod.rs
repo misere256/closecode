@@ -539,6 +539,21 @@ impl Feature<App> for ConnectFeature {
             .slash("connect")
             .when(App::has_composer),
         );
+        // CloseCode (see FORK.md): the accounts plugin's "+" opens the dialog from any page, Home
+        // included, where `provider.connect` is off for want of a composer: there it signs in at
+        // the server's default location, as Settings does.
+        builder.add_command(
+            CommandEntry::<App>::from_key(
+                "closecode.accounts.connect",
+                opencode_i18n::key!("command.provider.connect"),
+                crate::commands::order::PROVIDER_CONNECT,
+                |s, tx| {
+                    let from_settings = !s.has_composer();
+                    s.open_connect(None, from_settings, tx);
+                },
+            )
+            .hidden(),
+        );
         builder.register_overlay(
             dialog_overlay!(OVERLAY_ID, crate::message_nav::JUMP_OVERLAY_ID, SplitOverlay::Connect)
                 .with_key(|s, ev, tx| split::key_connect(s, ev, tx)),
