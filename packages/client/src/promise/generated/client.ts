@@ -400,6 +400,8 @@ import type {
   WebsearchQueryOutput,
   ExperimentalUsageLimitsInput,
   ExperimentalUsageLimitsOutput,
+  ExperimentalUsageAccountsInput,
+  ExperimentalUsageAccountsOutput,
   ExperimentalFlagGetInput,
   ExperimentalFlagGetOutput,
   ConfigGetInput,
@@ -2441,6 +2443,18 @@ export function make(options: ClientOptions) {
             },
             requestOptions,
           ),
+        accounts: (input?: ExperimentalUsageAccountsInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalUsageAccountsOutput>(
+            {
+              method: "GET",
+              path: `/api/experimental/usage/accounts`,
+              query: { location: input?.["location"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404],
+              empty: false,
+            },
+            requestOptions,
+          ),
       },
       flag: {
         get: (input?: ExperimentalFlagGetInput, requestOptions?: RequestOptions) =>
@@ -3504,6 +3518,8 @@ export function make(options: ClientOptions) {
     usage: {
       /** @deprecated Use `client.experimental.usage.limits`. Removed in the next minor. */
       limits: client.experimental.usage.limits,
+      /** @deprecated Use `client.experimental.usage.accounts`. Removed in the next minor. */
+      accounts: client.experimental.usage.accounts,
     },
     config: {
       ...client.config,

@@ -19742,6 +19742,97 @@
         "summary": "Get usage limits"
       }
     },
+    "/api/experimental/usage/accounts": {
+      "get": {
+        "tags": ["usage"],
+        "operationId": "experimental.usage.accounts",
+        "parameters": [
+          {
+            "name": "location",
+            "in": "query",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "directory": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Absolute path of the directory."
+                }
+              },
+              "additionalProperties": false
+            },
+            "required": false,
+            "style": "deepObject",
+            "explode": true,
+            "description": "Location to run the request in, sent as location[directory]. Omit to use the server's default location."
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "location": {
+                      "$ref": "#/components/schemas/Location.PublicRef"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AccountUsage.Entry"
+                      }
+                    }
+                  },
+                  "required": ["location", "data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "LocationNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationNotFoundErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Return what each stored account has used of its provider's limits: ChatGPT accounts from their usage endpoint, other accounts from the rate-limit headers of their last call. Accounts nothing is known of are left out.",
+        "summary": "Get account usage"
+      }
+    },
     "/api/experimental/flag": {
       "get": {
         "tags": ["flag"],
@@ -20029,6 +20120,58 @@
     "schemas": {
       "AbsolutePath": {
         "type": "string"
+      },
+      "AccountUsage.Entry": {
+        "type": "object",
+        "properties": {
+          "credentialID": {
+            "$ref": "#/components/schemas/Credential.ID"
+          },
+          "integrationID": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": ["subscription", "observed"]
+          },
+          "plan": {
+            "type": "string"
+          },
+          "windows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountUsage.Window"
+            }
+          },
+          "updatedAt": {
+            "type": "number",
+            "description": "Milliseconds since the Unix epoch"
+          }
+        },
+        "required": ["credentialID", "integrationID", "source", "windows", "updatedAt"],
+        "additionalProperties": false
+      },
+      "AccountUsage.Window": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "usedPercent": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "windowMinutes": {
+            "type": "number"
+          },
+          "resetsAt": {
+            "type": "number",
+            "description": "Milliseconds since the Unix epoch"
+          }
+        },
+        "required": ["kind", "usedPercent"],
+        "additionalProperties": false
       },
       "Agent.Color": {
         "type": "string"

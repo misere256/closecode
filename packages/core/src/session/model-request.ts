@@ -44,6 +44,7 @@ import { SessionAffinity } from "./affinity.js"
 import { SessionHookMessage } from "./hook-message.js"
 import { MediaLimit } from "./media-limit.js"
 import { SessionModelTransport } from "./model-transport.js"
+import { AccountUsage } from "../account-usage.js"
 import { SessionRunnerModel } from "./runner/model.js"
 import { SessionSchema } from "./schema.js"
 import { SessionSystemPrompt } from "./system-prompt.js"
@@ -472,6 +473,7 @@ export const layer = Layer.effect(
     const app = yield* App.Service
     const flags = Option.getOrUndefined(yield* Effect.serviceOption(Flag.Service))
     const mediaLimits = Option.getOrUndefined(yield* Effect.serviceOption(MediaLimit.Service))
+    const accountUsage = Option.getOrUndefined(yield* Effect.serviceOption(AccountUsage.Service))
     const prepare = Effect.fn("SessionModelRequest.prepare")(function* <
       S extends SessionRequest & { tools?: Definitions },
     >(kind: SessionRequestKind, input: Input, shape: (draft: SessionRequest, tools: Definitions) => Effect.Effect<S>) {
@@ -586,7 +588,7 @@ export const layer = Layer.effect(
       const hasHttpHooks =
         (yield* hooks.has("session", "http.request", model.ref.providerID)) ||
         (yield* hooks.has("session", "http.response", model.ref.providerID))
-      const http: StreamOptions["http"] = hasHttpHooks
+      const httpHooks: StreamOptions["http"] = hasHttpHooks
         ? (req, handler) =>
             Effect.gen(function* () {
               const request = yield* HttpClientRequest.toWeb(req)
@@ -616,6 +618,15 @@ export const layer = Layer.effect(
               return yield* reply(sent, response)
             })
         : undefined
+      // Fork (see FORK.md): the rate-limit headers of a call tell the sidebar what its account has left.
+      const credentialID = model.credentialID
+      const http: StreamOptions["http"] =
+        accountUsage === undefined || credentialID === undefined
+          ? httpHooks
+          : (req, handler) =>
+              (httpHooks ? httpHooks(req, handler) : handler(req)).pipe(
+                Effect.tap((response) => accountUsage.observe(credentialID, response.headers)),
+              )
       // HTTP hooks wrap every HTTP request, including the WebSocket fallback path. The route decides
       // which transport actually carries the request, so both hook families are always offered.
       const interceptor: SessionModelTransport.Interceptor | undefined =
@@ -695,5 +706,5 @@ export const layer = Layer.effect(
 export const node = makeLocationNode({
   service: Service,
   layer,
-  deps: [PluginHooks.node, SessionModelTransport.node, App.node, Flag.node, MediaLimit.node],
+  deps: [PluginHooks.node, SessionModelTransport.node, App.node, Flag.node, MediaLimit.node, AccountUsage.node],
 })

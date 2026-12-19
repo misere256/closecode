@@ -3338,8 +3338,32 @@ export type ExperimentalUsageLimitsOperation<E = never> = (
   input?: ExperimentalUsageLimitsInput,
 ) => Effect.Effect<ExperimentalUsageLimitsOutput, E>
 
+export type ExperimentalUsageAccountsInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+export type ExperimentalUsageAccountsOutput = {
+  readonly location: Location.PublicRef
+  readonly data: ReadonlyArray<{
+    readonly credentialID: Credential.ID
+    readonly integrationID: string
+    readonly source: "subscription" | "observed"
+    readonly plan?: string | undefined
+    readonly windows: ReadonlyArray<{
+      readonly kind: string
+      readonly usedPercent: number
+      readonly windowMinutes?: number | undefined
+      readonly resetsAt?: number | undefined
+    }>
+    readonly updatedAt: number
+  }>
+}
+export type ExperimentalUsageAccountsOperation<E = never> = (
+  input?: ExperimentalUsageAccountsInput,
+) => Effect.Effect<ExperimentalUsageAccountsOutput, E>
+
 export interface ExperimentalUsageApi<E = never> {
   readonly limits: ExperimentalUsageLimitsOperation<E>
+  readonly accounts: ExperimentalUsageAccountsOperation<E>
 }
 
 export type ExperimentalFlagGetInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
@@ -3600,6 +3624,15 @@ export type UsageLimitsOutput = ExperimentalUsageLimitsOutput
 /** @deprecated Use `ExperimentalUsageLimitsOperation`. Removed in the next minor. */
 export type UsageLimitsOperation<E = never> = ExperimentalUsageLimitsOperation<E>
 
+/** @deprecated Use `ExperimentalUsageAccountsInput`. Removed in the next minor. */
+export type UsageAccountsInput = ExperimentalUsageAccountsInput
+
+/** @deprecated Use `ExperimentalUsageAccountsOutput`. Removed in the next minor. */
+export type UsageAccountsOutput = ExperimentalUsageAccountsOutput
+
+/** @deprecated Use `ExperimentalUsageAccountsOperation`. Removed in the next minor. */
+export type UsageAccountsOperation<E = never> = ExperimentalUsageAccountsOperation<E>
+
 /** @deprecated Use `ExperimentalConfigUpdateInput`. Removed in the next minor. */
 export type ConfigUpdateInput = ExperimentalConfigUpdateInput
 
@@ -3696,5 +3729,8 @@ export interface AppApi<E = never> {
   readonly usage: {
     /** @deprecated Use `client.experimental.usage.limits`. Removed in the next minor. */
     readonly limits: ExperimentalUsageLimitsOperation<E>
+
+    /** @deprecated Use `client.experimental.usage.accounts`. Removed in the next minor. */
+    readonly accounts: ExperimentalUsageAccountsOperation<E>
   }
 }

@@ -527,6 +527,8 @@ export type WebSearchResult = { url: string; title?: string; content?: string; t
 
 export type UsageLimitsMeter = { percent: number; limited: boolean; resetsAt: number }
 
+export type AccountUsageWindow = { kind: string; usedPercent: number; windowMinutes?: number; resetsAt?: number }
+
 export type ConfigModelShort = string
 
 export type McpProtocol = "legacy" | "auto" | "2026-07-28"
@@ -1362,6 +1364,15 @@ export type VcsInfo = { provider?: string; branch: VcsBranch }
 export type WebSearchProvider = { id: WebSearchID; name: string }
 
 export type UsageLimitsGo = { rolling: UsageLimitsMeter; weekly: UsageLimitsMeter; monthly: UsageLimitsMeter }
+
+export type AccountUsageEntry = {
+  credentialID: CredentialID
+  integrationID: string
+  source: "subscription" | "observed"
+  plan?: string
+  windows: Array<AccountUsageWindow>
+  updatedAt: number
+}
 
 export type ConfigModelCapabilities = {
   tools?: boolean
@@ -5935,6 +5946,12 @@ export type ExperimentalUsageLimitsInput = {
 
 export type ExperimentalUsageLimitsOutput = { location: LocationPublicRef; data: UsageLimitsInfo | null }
 
+export type ExperimentalUsageAccountsInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ExperimentalUsageAccountsOutput = { location: LocationPublicRef; data: Array<AccountUsageEntry> }
+
 export type ExperimentalFlagGetInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 
 export type ExperimentalFlagGetOutput = { location: LocationPublicRef; data: { [x: string]: boolean } }
@@ -6096,6 +6113,12 @@ export type UsageLimitsInput = ExperimentalUsageLimitsInput
 
 /** @deprecated Use `ExperimentalUsageLimitsOutput`. Removed in the next minor. */
 export type UsageLimitsOutput = ExperimentalUsageLimitsOutput
+
+/** @deprecated Use `ExperimentalUsageAccountsInput`. Removed in the next minor. */
+export type UsageAccountsInput = ExperimentalUsageAccountsInput
+
+/** @deprecated Use `ExperimentalUsageAccountsOutput`. Removed in the next minor. */
+export type UsageAccountsOutput = ExperimentalUsageAccountsOutput
 
 /** @deprecated Use `ExperimentalConfigUpdateInput`. Removed in the next minor. */
 export type ConfigUpdateInput = ExperimentalConfigUpdateInput

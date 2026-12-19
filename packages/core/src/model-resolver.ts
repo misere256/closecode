@@ -579,6 +579,22 @@ export const resolveModel = (
 
 export const hasPackage = (model: Info) => Boolean(model.package)
 
+/**
+ * Fork (see FORK.md): a provider plugin sets account headers from the integration's active credential (the ChatGPT
+ * account a token belongs to, `chatgpt-account-id`). A call a Session pinned to another credential sends that
+ * credential's token, so it must name that credential's account too.
+ */
+export const accountHeaders = (
+  headers: Readonly<Record<string, string>> | undefined,
+  credential: Credential.Value | undefined,
+): Readonly<Record<string, string>> | undefined => {
+  if (headers === undefined || credential?.type !== "oauth") return headers
+  const accountID = credential.metadata?.accountID
+  if (typeof accountID !== "string" || accountID === "") return headers
+  const key = Object.keys(headers).find((name) => name.toLowerCase() === "chatgpt-account-id")
+  return key === undefined ? headers : { ...headers, [key]: accountID }
+}
+
 /** Resolves catalog selections into runtime models for the current Location. */
 export const layer = Layer.effect(
   Service,
@@ -629,7 +645,7 @@ export const layer = Layer.effect(
       const connection = token === undefined ? yield* selectConnection(integrationID, accounts?.[integrationID]) : undefined
       const credential = connection ? yield* integrations.connection.resolve(connection) : undefined
       const selectedVariant = yield* withVariant(selected, variant)
-      const headers = yield* authorized(identities.headers(selectedVariant.headers))
+      const headers = accountHeaders(yield* authorized(identities.headers(selectedVariant.headers)), credential)
       const settings = Provider.mergeOverlay(provider?.settings, Provider.modelSettings(selectedVariant.settings))
       const runtimeInfo: RuntimeInfo =
         named === undefined || token === undefined
