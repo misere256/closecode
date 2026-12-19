@@ -549,6 +549,20 @@ export type ConfigIdentityToken = "access" | "id"
 
 export type ConfigShellOption = { path: string; name: string; acceptable: boolean }
 
+export type CustomizeInstructions = { scope: "global" | "project"; path: string; text: string }
+
+export type CustomizeSkill = {
+  scope: "global" | "project"
+  name: string
+  description: string
+  body: string
+  path: string
+}
+
+export type CustomizeServer = { scope: "global" | "project"; name: string; config: any }
+
+export type CustomizePlugin = { scope: "global" | "project"; package: string }
+
 export type LocationPublicRef = { directory: AbsolutePath }
 
 export type FileSystemWrite = { path: AbsolutePath }
@@ -1384,6 +1398,16 @@ export type ConfigModelCapabilities = {
   output?: Array<string>
   temperature?: boolean
   reasoning?: ConfigModelReasoning
+}
+
+export type CustomizeSnapshot = {
+  editable: boolean
+  project: string | null
+  instructions: Array<CustomizeInstructions>
+  skills: Array<CustomizeSkill>
+  servers: Array<CustomizeServer>
+  plugins: Array<CustomizePlugin>
+  configPaths: { global: string; project: string | null }
 }
 
 export type SessionMessageLocationSwitched = {
@@ -5972,6 +5996,103 @@ export type ExperimentalConfigUpdateInput = {
 }
 
 export type ExperimentalConfigUpdateOutput = void
+
+export type ExperimentalConfigExperimentalCustomizeGetInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ExperimentalConfigExperimentalCustomizeGetOutput = CustomizeSnapshot
+
+export type ExperimentalConfigExperimentalCustomizeInstructionsInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly scope: "global" | "project"
+  readonly text: string
+}
+
+export type ExperimentalConfigExperimentalCustomizeInstructionsOutput = void
+
+export type ExperimentalConfigExperimentalCustomizeSkillSaveInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly scope: "global" | "project"
+  readonly name: string
+  readonly description: string
+  readonly body: string
+}
+
+export type ExperimentalConfigExperimentalCustomizeSkillSaveOutput = void
+
+export type ExperimentalConfigExperimentalCustomizeSkillRemoveInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly scope: "global" | "project"
+  readonly name: string
+}
+
+export type ExperimentalConfigExperimentalCustomizeSkillRemoveOutput = void
+
+export type ExperimentalConfigExperimentalCustomizeMcpSaveInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly scope: "global" | "project"
+  readonly name: string
+  readonly config:
+    | {
+        readonly type: "local"
+        readonly command: ReadonlyArray<string>
+        readonly cwd?: string
+        readonly environment?: { readonly [x: string]: string }
+        readonly disabled?: boolean
+        readonly codemode?: boolean
+        readonly timeout?: { readonly startup?: number; readonly catalog?: number; readonly execution?: number }
+        readonly protocol?: "legacy" | "auto" | "2026-07-28"
+        readonly pool?: boolean
+      }
+    | {
+        readonly type: "remote"
+        readonly url: string
+        readonly headers?: { readonly [x: string]: string }
+        readonly oauth?:
+          | {
+              readonly client_id?: string
+              readonly client_secret?: string
+              readonly scope?: string
+              readonly callback_port?: number
+              readonly redirect_uri?: string
+              readonly auth_server_metadata_url?: string
+            }
+          | false
+        readonly identity?: string
+        readonly disabled?: boolean
+        readonly codemode?: boolean
+        readonly timeout?: { readonly startup?: number; readonly catalog?: number; readonly execution?: number }
+        readonly protocol?: "legacy" | "auto" | "2026-07-28"
+        readonly pool?: boolean
+      }
+}
+
+export type ExperimentalConfigExperimentalCustomizeMcpSaveOutput = void
+
+export type ExperimentalConfigExperimentalCustomizeMcpRemoveInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly scope: "global" | "project"
+  readonly name: string
+}
+
+export type ExperimentalConfigExperimentalCustomizeMcpRemoveOutput = void
+
+export type ExperimentalConfigExperimentalCustomizePluginAddInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly scope: "global" | "project"
+  readonly package: string
+}
+
+export type ExperimentalConfigExperimentalCustomizePluginAddOutput = void
+
+export type ExperimentalConfigExperimentalCustomizePluginRemoveInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly scope: "global" | "project"
+  readonly package: string
+}
+
+export type ExperimentalConfigExperimentalCustomizePluginRemoveOutput = void
 
 /** @deprecated Use `ExperimentalSessionStatsInput`. Removed in the next minor. */
 export type SessionStatsInput = ExperimentalSessionStatsInput

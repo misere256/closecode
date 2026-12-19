@@ -3411,8 +3411,129 @@ export type ExperimentalConfigUpdateOperation<E = never> = (
   input?: ExperimentalConfigUpdateInput,
 ) => Effect.Effect<ExperimentalConfigUpdateOutput, E>
 
+export type ExperimentalConfigExperimentalCustomizeGetInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+export type ExperimentalConfigExperimentalCustomizeGetOutput = {
+  readonly editable: boolean
+  readonly project: string | null
+  readonly instructions: ReadonlyArray<{
+    readonly scope: "global" | "project"
+    readonly path: string
+    readonly text: string
+  }>
+  readonly skills: ReadonlyArray<{
+    readonly scope: "global" | "project"
+    readonly name: string
+    readonly description: string
+    readonly body: string
+    readonly path: string
+  }>
+  readonly servers: ReadonlyArray<{
+    readonly scope: "global" | "project"
+    readonly name: string
+    readonly config: unknown
+  }>
+  readonly plugins: ReadonlyArray<{ readonly scope: "global" | "project"; readonly package: string }>
+  readonly configPaths: { readonly global: string; readonly project: string | null }
+}
+export type ExperimentalConfigExperimentalCustomizeGetOperation<E = never> = (
+  input?: ExperimentalConfigExperimentalCustomizeGetInput,
+) => Effect.Effect<ExperimentalConfigExperimentalCustomizeGetOutput, E>
+
+export type ExperimentalConfigExperimentalCustomizeInstructionsInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly scope: "global" | "project"
+  readonly text: string
+}
+export type ExperimentalConfigExperimentalCustomizeInstructionsOutput = void
+export type ExperimentalConfigExperimentalCustomizeInstructionsOperation<E = never> = (
+  input: ExperimentalConfigExperimentalCustomizeInstructionsInput,
+) => Effect.Effect<ExperimentalConfigExperimentalCustomizeInstructionsOutput, E>
+
+export type ExperimentalConfigExperimentalCustomizeSkillSaveInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly scope: "global" | "project"
+  readonly name: string
+  readonly description: string
+  readonly body: string
+}
+export type ExperimentalConfigExperimentalCustomizeSkillSaveOutput = void
+export type ExperimentalConfigExperimentalCustomizeSkillSaveOperation<E = never> = (
+  input: ExperimentalConfigExperimentalCustomizeSkillSaveInput,
+) => Effect.Effect<ExperimentalConfigExperimentalCustomizeSkillSaveOutput, E>
+
+export type ExperimentalConfigExperimentalCustomizeSkillRemoveInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly scope: "global" | "project"
+  readonly name: string
+}
+export type ExperimentalConfigExperimentalCustomizeSkillRemoveOutput = void
+export type ExperimentalConfigExperimentalCustomizeSkillRemoveOperation<E = never> = (
+  input: ExperimentalConfigExperimentalCustomizeSkillRemoveInput,
+) => Effect.Effect<ExperimentalConfigExperimentalCustomizeSkillRemoveOutput, E>
+
+export type ExperimentalConfigExperimentalCustomizeMcpSaveInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly scope: "global" | "project"
+  readonly name: string
+  readonly config: Mcp.LocalConfig | Mcp.RemoteConfig
+}
+export type ExperimentalConfigExperimentalCustomizeMcpSaveOutput = void
+export type ExperimentalConfigExperimentalCustomizeMcpSaveOperation<E = never> = (
+  input: ExperimentalConfigExperimentalCustomizeMcpSaveInput,
+) => Effect.Effect<ExperimentalConfigExperimentalCustomizeMcpSaveOutput, E>
+
+export type ExperimentalConfigExperimentalCustomizeMcpRemoveInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly scope: "global" | "project"
+  readonly name: string
+}
+export type ExperimentalConfigExperimentalCustomizeMcpRemoveOutput = void
+export type ExperimentalConfigExperimentalCustomizeMcpRemoveOperation<E = never> = (
+  input: ExperimentalConfigExperimentalCustomizeMcpRemoveInput,
+) => Effect.Effect<ExperimentalConfigExperimentalCustomizeMcpRemoveOutput, E>
+
+export type ExperimentalConfigExperimentalCustomizePluginAddInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly scope: "global" | "project"
+  readonly package: string
+}
+export type ExperimentalConfigExperimentalCustomizePluginAddOutput = void
+export type ExperimentalConfigExperimentalCustomizePluginAddOperation<E = never> = (
+  input: ExperimentalConfigExperimentalCustomizePluginAddInput,
+) => Effect.Effect<ExperimentalConfigExperimentalCustomizePluginAddOutput, E>
+
+export type ExperimentalConfigExperimentalCustomizePluginRemoveInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly scope: "global" | "project"
+  readonly package: string
+}
+export type ExperimentalConfigExperimentalCustomizePluginRemoveOutput = void
+export type ExperimentalConfigExperimentalCustomizePluginRemoveOperation<E = never> = (
+  input: ExperimentalConfigExperimentalCustomizePluginRemoveInput,
+) => Effect.Effect<ExperimentalConfigExperimentalCustomizePluginRemoveOutput, E>
+
 export interface ExperimentalConfigApi<E = never> {
   readonly update: ExperimentalConfigUpdateOperation<E>
+  readonly experimental: {
+    readonly customize: {
+      readonly get: ExperimentalConfigExperimentalCustomizeGetOperation<E>
+      readonly instructions: ExperimentalConfigExperimentalCustomizeInstructionsOperation<E>
+      readonly skill: {
+        readonly save: ExperimentalConfigExperimentalCustomizeSkillSaveOperation<E>
+        readonly remove: ExperimentalConfigExperimentalCustomizeSkillRemoveOperation<E>
+      }
+      readonly mcp: {
+        readonly save: ExperimentalConfigExperimentalCustomizeMcpSaveOperation<E>
+        readonly remove: ExperimentalConfigExperimentalCustomizeMcpRemoveOperation<E>
+      }
+      readonly plugin: {
+        readonly add: ExperimentalConfigExperimentalCustomizePluginAddOperation<E>
+        readonly remove: ExperimentalConfigExperimentalCustomizePluginRemoveOperation<E>
+      }
+    }
+  }
 }
 
 /** @deprecated Use `ExperimentalSessionStatsInput`. Removed in the next minor. */

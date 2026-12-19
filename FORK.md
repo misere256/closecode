@@ -89,12 +89,25 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
   80 %, rouge à 100 %), relue chaque minute et après chaque étape. Le bouton « + » ouvre l'ajout de compte.
 - Paramètres d'un compte (bouton ⚙ de sa ligne, fenêtre séparée des paramètres de l'app) : nom, connexion
   (fournisseur, méthode, offre) et reconnexion, compte par défaut, usage détaillé, déconnexion avec confirmation.
-- Paramètres › Agent (`agent.js`) : rappelle que les instructions (`AGENTS.md`), serveurs MCP et skills sont
-  communs à tous les comptes, globaux (`~/.config/opencode`) ou propres au projet. Ils se gèrent dans
-  Paramètres › Extensions et dans les Extensions de chaque projet (fonctions déjà présentes dans OpenCode).
-  Un compte ne porte aucun réglage d'agent : il décide seulement qui sert l'appel.
+- Un compte ne porte aucun réglage d'agent : il décide seulement qui sert l'appel. Les instructions, skills, serveurs
+  MCP et plugins sont communs à tous les comptes, globaux (`~/.config/opencode`) ou propres au projet.
 - Ce qui n'existe pas côté API et n'est donc pas repris : la mémoire de ChatGPT, les projets et connecteurs de
   claude.ai.
+
+### Personnalisation (plugin `packages/desktop/plugins/personalize`, routes `/api/experimental/customize*`)
+
+Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `opencode.json` à la main :
+- Paramètres › Personnalisation, quatre onglets, chacun pour tous les projets ou pour le projet choisi en haut :
+  instructions personnelles (`<config>/AGENTS.md`) et du projet (`<projet>/AGENTS.md`), skills
+  (`skills/<nom>/SKILL.md`, création, modification, suppression), serveurs MCP (`mcp.servers`, local ou distant,
+  variables d'environnement ou en-têtes, interrupteur `disabled`, état et erreur en direct ; les serveurs venus
+  d'ailleurs sont listés à part) et plugins (`plugins`). Commandes « Personnalisation : … » dans la palette.
+- Serveur : `packages/core/src/customize.ts` écrit les fichiers (jsonc-parser, commentaires conservés) ;
+  `packages/server/src/handlers/config.ts` refuse l'écriture quand le dossier n'est pas sur la machine du
+  serveur. Le serveur surveille ces fichiers : un changement vaut dès l'étape suivante.
+- Consignes d'une conversation : pastille « Consignes » au-dessus de la zone de saisie, enregistrées comme entrée
+  d'instructions de la session (`/api/experimental/session/:id/instructions/entries/conversation`).
+- Paramètres › Agent (descriptif seulement) est remplacé par cette page.
 
 ### Distribution Windows
 

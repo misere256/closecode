@@ -409,6 +409,22 @@ import type {
   ConfigShellsOutput,
   ExperimentalConfigUpdateInput,
   ExperimentalConfigUpdateOutput,
+  ExperimentalConfigExperimentalCustomizeGetInput,
+  ExperimentalConfigExperimentalCustomizeGetOutput,
+  ExperimentalConfigExperimentalCustomizeInstructionsInput,
+  ExperimentalConfigExperimentalCustomizeInstructionsOutput,
+  ExperimentalConfigExperimentalCustomizeSkillSaveInput,
+  ExperimentalConfigExperimentalCustomizeSkillSaveOutput,
+  ExperimentalConfigExperimentalCustomizeSkillRemoveInput,
+  ExperimentalConfigExperimentalCustomizeSkillRemoveOutput,
+  ExperimentalConfigExperimentalCustomizeMcpSaveInput,
+  ExperimentalConfigExperimentalCustomizeMcpSaveOutput,
+  ExperimentalConfigExperimentalCustomizeMcpRemoveInput,
+  ExperimentalConfigExperimentalCustomizeMcpRemoveOutput,
+  ExperimentalConfigExperimentalCustomizePluginAddInput,
+  ExperimentalConfigExperimentalCustomizePluginAddOutput,
+  ExperimentalConfigExperimentalCustomizePluginRemoveInput,
+  ExperimentalConfigExperimentalCustomizePluginRemoveOutput,
 } from "./types.js"
 import { ClientError } from "./client-error.js"
 
@@ -2483,6 +2499,133 @@ export function make(options: ClientOptions) {
             },
             requestOptions,
           ),
+        experimental: {
+          customize: {
+            get: (input?: ExperimentalConfigExperimentalCustomizeGetInput, requestOptions?: RequestOptions) =>
+              request<ExperimentalConfigExperimentalCustomizeGetOutput>(
+                {
+                  method: "GET",
+                  path: `/api/experimental/customize`,
+                  query: { location: input?.["location"] },
+                  successStatus: 200,
+                  declaredStatuses: [400, 401, 404, 503],
+                  empty: false,
+                },
+                requestOptions,
+              ),
+            instructions: (
+              input: ExperimentalConfigExperimentalCustomizeInstructionsInput,
+              requestOptions?: RequestOptions,
+            ) =>
+              request<ExperimentalConfigExperimentalCustomizeInstructionsOutput>(
+                {
+                  method: "PUT",
+                  path: `/api/experimental/customize/instructions`,
+                  query: { location: input["location"] },
+                  body: { scope: input["scope"], text: input["text"] },
+                  successStatus: 204,
+                  declaredStatuses: [400, 401, 404, 503],
+                  empty: true,
+                },
+                requestOptions,
+              ),
+            skill: {
+              save: (input: ExperimentalConfigExperimentalCustomizeSkillSaveInput, requestOptions?: RequestOptions) =>
+                request<ExperimentalConfigExperimentalCustomizeSkillSaveOutput>(
+                  {
+                    method: "PUT",
+                    path: `/api/experimental/customize/skill`,
+                    query: { location: input["location"] },
+                    body: {
+                      scope: input["scope"],
+                      name: input["name"],
+                      description: input["description"],
+                      body: input["body"],
+                    },
+                    successStatus: 204,
+                    declaredStatuses: [400, 401, 404, 503],
+                    empty: true,
+                  },
+                  requestOptions,
+                ),
+              remove: (
+                input: ExperimentalConfigExperimentalCustomizeSkillRemoveInput,
+                requestOptions?: RequestOptions,
+              ) =>
+                request<ExperimentalConfigExperimentalCustomizeSkillRemoveOutput>(
+                  {
+                    method: "POST",
+                    path: `/api/experimental/customize/skill/remove`,
+                    query: { location: input["location"] },
+                    body: { scope: input["scope"], name: input["name"] },
+                    successStatus: 204,
+                    declaredStatuses: [400, 401, 404, 503],
+                    empty: true,
+                  },
+                  requestOptions,
+                ),
+            },
+            mcp: {
+              save: (input: ExperimentalConfigExperimentalCustomizeMcpSaveInput, requestOptions?: RequestOptions) =>
+                request<ExperimentalConfigExperimentalCustomizeMcpSaveOutput>(
+                  {
+                    method: "PUT",
+                    path: `/api/experimental/customize/mcp`,
+                    query: { location: input["location"] },
+                    body: { scope: input["scope"], name: input["name"], config: input["config"] },
+                    successStatus: 204,
+                    declaredStatuses: [400, 401, 404, 503],
+                    empty: true,
+                  },
+                  requestOptions,
+                ),
+              remove: (input: ExperimentalConfigExperimentalCustomizeMcpRemoveInput, requestOptions?: RequestOptions) =>
+                request<ExperimentalConfigExperimentalCustomizeMcpRemoveOutput>(
+                  {
+                    method: "POST",
+                    path: `/api/experimental/customize/mcp/remove`,
+                    query: { location: input["location"] },
+                    body: { scope: input["scope"], name: input["name"] },
+                    successStatus: 204,
+                    declaredStatuses: [400, 401, 404, 503],
+                    empty: true,
+                  },
+                  requestOptions,
+                ),
+            },
+            plugin: {
+              add: (input: ExperimentalConfigExperimentalCustomizePluginAddInput, requestOptions?: RequestOptions) =>
+                request<ExperimentalConfigExperimentalCustomizePluginAddOutput>(
+                  {
+                    method: "PUT",
+                    path: `/api/experimental/customize/plugin`,
+                    query: { location: input["location"] },
+                    body: { scope: input["scope"], package: input["package"] },
+                    successStatus: 204,
+                    declaredStatuses: [400, 401, 404, 503],
+                    empty: true,
+                  },
+                  requestOptions,
+                ),
+              remove: (
+                input: ExperimentalConfigExperimentalCustomizePluginRemoveInput,
+                requestOptions?: RequestOptions,
+              ) =>
+                request<ExperimentalConfigExperimentalCustomizePluginRemoveOutput>(
+                  {
+                    method: "POST",
+                    path: `/api/experimental/customize/plugin/remove`,
+                    query: { location: input["location"] },
+                    body: { scope: input["scope"], package: input["package"] },
+                    successStatus: 204,
+                    declaredStatuses: [400, 401, 404, 503],
+                    empty: true,
+                  },
+                  requestOptions,
+                ),
+            },
+          },
+        },
       },
     },
     message: {

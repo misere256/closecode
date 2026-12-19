@@ -54,15 +54,5 @@
   "removeConfirm": "Disconnect {{account}}? Its credentials are removed from this app.",
   "cancel": "Cancel",
   "close": "Close",
-  "agentTitle": "Agent",
-  "agentDescription": "Instructions, MCP servers and skills, shared by every account",
-  "agentIntro": "What the agent knows and can use belongs to the app and to each project, not to an account: every account a session uses gets the same instructions, MCP servers and skills. An account only decides who serves the call.",
-  "instructionsTitle": "Instructions",
-  "instructionsBody": "The global AGENTS.md applies to every project; a project's AGENTS.md (or CLAUDE.md) adds to it.",
-  "mcpTitle": "MCP servers",
-  "mcpBody": "Listed, switched on and off in Settings › Extensions (all projects) and in each project's Extensions; declared in opencode.json.",
-  "skillsTitle": "Skills",
-  "skillsBody": "Listed in Settings › Extensions and in each project's Extensions; one folder per skill with its SKILL.md.",
-  "agentWhere": "Files, global then project:",
   "balance": "Balance: {{amount}}"
 }

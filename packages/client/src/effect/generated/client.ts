@@ -405,6 +405,22 @@ import type {
   ConfigShellsOutput,
   ExperimentalConfigUpdateInput,
   ExperimentalConfigUpdateOutput,
+  ExperimentalConfigExperimentalCustomizeGetInput,
+  ExperimentalConfigExperimentalCustomizeGetOutput,
+  ExperimentalConfigExperimentalCustomizeInstructionsInput,
+  ExperimentalConfigExperimentalCustomizeInstructionsOutput,
+  ExperimentalConfigExperimentalCustomizeSkillSaveInput,
+  ExperimentalConfigExperimentalCustomizeSkillSaveOutput,
+  ExperimentalConfigExperimentalCustomizeSkillRemoveInput,
+  ExperimentalConfigExperimentalCustomizeSkillRemoveOutput,
+  ExperimentalConfigExperimentalCustomizeMcpSaveInput,
+  ExperimentalConfigExperimentalCustomizeMcpSaveOutput,
+  ExperimentalConfigExperimentalCustomizeMcpRemoveInput,
+  ExperimentalConfigExperimentalCustomizeMcpRemoveOutput,
+  ExperimentalConfigExperimentalCustomizePluginAddInput,
+  ExperimentalConfigExperimentalCustomizePluginAddOutput,
+  ExperimentalConfigExperimentalCustomizePluginRemoveInput,
+  ExperimentalConfigExperimentalCustomizePluginRemoveOutput,
 } from "../api/api.js"
 import { ClientError } from "./client-error.js"
 
@@ -2556,8 +2572,95 @@ const EndpointExperimentalConfigUpdate = (raw: RawClient["server.config"]) => (i
     }).pipe(Effect.mapError(mapClientError)),
   )
 
+const EndpointExperimentalConfigExperimentalCustomizeGet =
+  (raw: RawClient["server.config"]) => (input?: ExperimentalConfigExperimentalCustomizeGetInput) =>
+    preserveEffect<ExperimentalConfigExperimentalCustomizeGetOutput>()(
+      raw["customize.get"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const EndpointExperimentalConfigExperimentalCustomizeInstructions =
+  (raw: RawClient["server.config"]) => (input: ExperimentalConfigExperimentalCustomizeInstructionsInput) =>
+    preserveEffect<ExperimentalConfigExperimentalCustomizeInstructionsOutput>()(
+      raw["customize.instructions"]({
+        query: { location: input["location"] },
+        payload: { scope: input["scope"], text: input["text"] },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const EndpointExperimentalConfigExperimentalCustomizeSkillSave =
+  (raw: RawClient["server.config"]) => (input: ExperimentalConfigExperimentalCustomizeSkillSaveInput) =>
+    preserveEffect<ExperimentalConfigExperimentalCustomizeSkillSaveOutput>()(
+      raw["customize.skill.save"]({
+        query: { location: input["location"] },
+        payload: { scope: input["scope"], name: input["name"], description: input["description"], body: input["body"] },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const EndpointExperimentalConfigExperimentalCustomizeSkillRemove =
+  (raw: RawClient["server.config"]) => (input: ExperimentalConfigExperimentalCustomizeSkillRemoveInput) =>
+    preserveEffect<ExperimentalConfigExperimentalCustomizeSkillRemoveOutput>()(
+      raw["customize.skill.remove"]({
+        query: { location: input["location"] },
+        payload: { scope: input["scope"], name: input["name"] },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const EndpointExperimentalConfigExperimentalCustomizeMcpSave =
+  (raw: RawClient["server.config"]) => (input: ExperimentalConfigExperimentalCustomizeMcpSaveInput) =>
+    preserveEffect<ExperimentalConfigExperimentalCustomizeMcpSaveOutput>()(
+      raw["customize.mcp.save"]({
+        query: { location: input["location"] },
+        payload: { scope: input["scope"], name: input["name"], config: input["config"] },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const EndpointExperimentalConfigExperimentalCustomizeMcpRemove =
+  (raw: RawClient["server.config"]) => (input: ExperimentalConfigExperimentalCustomizeMcpRemoveInput) =>
+    preserveEffect<ExperimentalConfigExperimentalCustomizeMcpRemoveOutput>()(
+      raw["customize.mcp.remove"]({
+        query: { location: input["location"] },
+        payload: { scope: input["scope"], name: input["name"] },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const EndpointExperimentalConfigExperimentalCustomizePluginAdd =
+  (raw: RawClient["server.config"]) => (input: ExperimentalConfigExperimentalCustomizePluginAddInput) =>
+    preserveEffect<ExperimentalConfigExperimentalCustomizePluginAddOutput>()(
+      raw["customize.plugin.add"]({
+        query: { location: input["location"] },
+        payload: { scope: input["scope"], package: input["package"] },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const EndpointExperimentalConfigExperimentalCustomizePluginRemove =
+  (raw: RawClient["server.config"]) => (input: ExperimentalConfigExperimentalCustomizePluginRemoveInput) =>
+    preserveEffect<ExperimentalConfigExperimentalCustomizePluginRemoveOutput>()(
+      raw["customize.plugin.remove"]({
+        query: { location: input["location"] },
+        payload: { scope: input["scope"], package: input["package"] },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
 const adaptGroupExperimentalConfig = (raw: RawClient["server.config"]) => ({
   update: EndpointExperimentalConfigUpdate(raw),
+  experimental: {
+    customize: {
+      get: EndpointExperimentalConfigExperimentalCustomizeGet(raw),
+      instructions: EndpointExperimentalConfigExperimentalCustomizeInstructions(raw),
+      skill: {
+        save: EndpointExperimentalConfigExperimentalCustomizeSkillSave(raw),
+        remove: EndpointExperimentalConfigExperimentalCustomizeSkillRemove(raw),
+      },
+      mcp: {
+        save: EndpointExperimentalConfigExperimentalCustomizeMcpSave(raw),
+        remove: EndpointExperimentalConfigExperimentalCustomizeMcpRemove(raw),
+      },
+      plugin: {
+        add: EndpointExperimentalConfigExperimentalCustomizePluginAdd(raw),
+        remove: EndpointExperimentalConfigExperimentalCustomizePluginRemove(raw),
+      },
+    },
+  },
 })
 
 const adaptClient = (raw: RawClient) => {

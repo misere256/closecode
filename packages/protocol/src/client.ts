@@ -79,6 +79,14 @@ export const clientNamespace = (endpoint: { readonly path: string }) =>
 // deprecated alias until the next minor. Frozen: endpoints added since never had another path.
 export const deprecatedClientPaths = new Set([
   "config.update",
+  "customize.get",
+  "customize.instructions",
+  "customize.mcp.remove",
+  "customize.mcp.save",
+  "customize.plugin.add",
+  "customize.plugin.remove",
+  "customize.skill.remove",
+  "customize.skill.save",
   "file.unwatch",
   "file.watch",
   "file.write",

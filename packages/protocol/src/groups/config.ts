@@ -1,7 +1,9 @@
 import { Config } from "@opencode/schema/config"
+import { Customize } from "@opencode/schema/customize"
 import { ConfigShell } from "@opencode/schema/config/shell"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
+import { ServiceUnavailableError } from "../errors.js"
 import { LocationQuery, locationQueryOpenApi } from "./location.js"
 
 export const ConfigGroup = HttpApiGroup.make("server.config")
@@ -42,5 +44,133 @@ export const ConfigGroup = HttpApiGroup.make("server.config")
         description: "Patch supported fields in the highest-precedence global configuration document.",
       }),
     ),
+  )
+  // CloseCode (see FORK.md): what Settings › Personalization reads and edits.
+  .add(
+    HttpApiEndpoint.get("customize.get", "/api/experimental/customize", {
+      query: LocationQuery,
+      success: Customize.Snapshot,
+      error: ServiceUnavailableError,
+    })
+      .annotateMerge(locationQueryOpenApi)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "experimental.customize.get",
+          summary: "Get personalization",
+          description: "Return the global and open project's instructions, skills, MCP servers and plugins as their files hold them.",
+        }),
+      ),
+  )
+  .add(
+    HttpApiEndpoint.put("customize.instructions", "/api/experimental/customize/instructions", {
+      query: LocationQuery,
+      payload: Customize.InstructionsInput,
+      success: HttpApiSchema.NoContent,
+      error: ServiceUnavailableError,
+    })
+      .annotateMerge(locationQueryOpenApi)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "experimental.customize.instructions",
+          summary: "Save instructions",
+          description: "Write the global or project AGENTS.md; empty text removes it.",
+        }),
+      ),
+  )
+  .add(
+    HttpApiEndpoint.put("customize.skill.save", "/api/experimental/customize/skill", {
+      query: LocationQuery,
+      payload: Customize.SkillInput,
+      success: HttpApiSchema.NoContent,
+      error: ServiceUnavailableError,
+    })
+      .annotateMerge(locationQueryOpenApi)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "experimental.customize.skill.save",
+          summary: "Save skill",
+          description: "Create or replace a global or project skill (skills/<name>/SKILL.md).",
+        }),
+      ),
+  )
+  .add(
+    HttpApiEndpoint.post("customize.skill.remove", "/api/experimental/customize/skill/remove", {
+      query: LocationQuery,
+      payload: Customize.SkillRef,
+      success: HttpApiSchema.NoContent,
+      error: ServiceUnavailableError,
+    })
+      .annotateMerge(locationQueryOpenApi)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "experimental.customize.skill.remove",
+          summary: "Remove skill",
+          description: "Delete a global or project skill's folder.",
+        }),
+      ),
+  )
+  .add(
+    HttpApiEndpoint.put("customize.mcp.save", "/api/experimental/customize/mcp", {
+      query: LocationQuery,
+      payload: Customize.ServerInput,
+      success: HttpApiSchema.NoContent,
+      error: ServiceUnavailableError,
+    })
+      .annotateMerge(locationQueryOpenApi)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "experimental.customize.mcp.save",
+          summary: "Save MCP server",
+          description: "Add or replace an MCP server in the global or project config file, keeping its comments.",
+        }),
+      ),
+  )
+  .add(
+    HttpApiEndpoint.post("customize.mcp.remove", "/api/experimental/customize/mcp/remove", {
+      query: LocationQuery,
+      payload: Customize.ServerRef,
+      success: HttpApiSchema.NoContent,
+      error: ServiceUnavailableError,
+    })
+      .annotateMerge(locationQueryOpenApi)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "experimental.customize.mcp.remove",
+          summary: "Remove MCP server",
+          description: "Remove an MCP server from the global or project config file.",
+        }),
+      ),
+  )
+  .add(
+    HttpApiEndpoint.put("customize.plugin.add", "/api/experimental/customize/plugin", {
+      query: LocationQuery,
+      payload: Customize.PluginRef,
+      success: HttpApiSchema.NoContent,
+      error: ServiceUnavailableError,
+    })
+      .annotateMerge(locationQueryOpenApi)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "experimental.customize.plugin.add",
+          summary: "Add plugin",
+          description: "Add a plugin package to the global or project config file.",
+        }),
+      ),
+  )
+  .add(
+    HttpApiEndpoint.post("customize.plugin.remove", "/api/experimental/customize/plugin/remove", {
+      query: LocationQuery,
+      payload: Customize.PluginRef,
+      success: HttpApiSchema.NoContent,
+      error: ServiceUnavailableError,
+    })
+      .annotateMerge(locationQueryOpenApi)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "experimental.customize.plugin.remove",
+          summary: "Remove plugin",
+          description: "Remove a plugin package from the global or project config file.",
+        }),
+      ),
   )
   .annotateMerge(OpenApi.annotations({ title: "config", description: "Location-scoped configuration routes." }))

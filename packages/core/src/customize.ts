@@ -1,0 +1,231 @@
+export * as Customize from "./customize.js"
+
+// CloseCode (see FORK.md): reads and writes what Settings › Personalization edits, in the same files OpenCode
+// reads: AGENTS.md, skills/<name>/SKILL.md and the opencode.json(c) config, global (the config directory) or for the
+// open project (its root, and its .opencode directory for skills). Config edits go through jsonc-parser so comments
+// and unrelated keys stay as they were. The server watches these files, so nothing here needs a reload.
+
+import path from "node:path"
+import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises"
+import { applyEdits, modify, parse } from "jsonc-parser"
+import { Customize as Schema } from "@opencode/schema/customize"
+import type { Mcp } from "@opencode/schema/mcp"
+
+export interface Roots {
+  /** The global config directory (`~/.config/opencode`). */
+  readonly global: string
+  /** The open project's root, or none. */
+  readonly project: string | undefined
+}
+
+const CONFIG_NAMES = ["opencode.json", "opencode.jsonc"]
+const FORMAT = { formattingOptions: { tabSize: 2, insertSpaces: true } }
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+
+async function isFile(file: string) {
+  return stat(file).then(
+    (info) => info.isFile(),
+    () => false,
+  )
+}
+
+async function readText(file: string) {
+  return readFile(file, "utf8").catch((error: unknown) => {
+    if (isRecord(error) && error.code === "ENOENT") return undefined
+    throw error
+  })
+}
+
+function root(roots: Roots, scope: Schema.Scope) {
+  if (scope === "global") return roots.global
+  if (!roots.project) throw new Error("No project is open")
+  return roots.project
+}
+
+/** The config file a scope writes to: the last existing one OpenCode reads there (it wins), else opencode.json. */
+export async function configPath(roots: Roots, scope: Schema.Scope) {
+  const base = root(roots, scope)
+  const directories = scope === "global" ? [base] : [base, path.join(base, ".opencode")]
+  const candidates = directories.flatMap((directory) => CONFIG_NAMES.map((name) => path.join(directory, name)))
+  const existing: string[] = []
+  for (const candidate of candidates) if (await isFile(candidate)) existing.push(candidate)
+  return existing.at(-1) ?? path.join(base, "opencode.json")
+}
+
+function instructionsPath(roots: Roots, scope: Schema.Scope) {
+  return path.join(root(roots, scope), "AGENTS.md")
+}
+
+function skillsDir(roots: Roots, scope: Schema.Scope) {
+  return scope === "global" ? path.join(roots.global, "skills") : path.join(root(roots, scope), ".opencode", "skills")
+}
+
+async function readConfig(file: string) {
+  const text = (await readText(file)) ?? "{}\n"
+  const value: unknown = parse(text, [], { allowTrailingComma: true })
+  return { text, value: isRecord(value) ? value : {} }
+}
+
+async function editConfig(file: string, edit: (text: string, value: Record<string, unknown>) => string) {
+  const { text, value } = await readConfig(file)
+  const updated = edit(text, value)
+  await mkdir(path.dirname(file), { recursive: true })
+  await writeFile(file, updated.endsWith("\n") ? updated : `${updated}\n`)
+}
+
+const pluginName = (entry: unknown) =>
+  typeof entry === "string" ? entry : isRecord(entry) && typeof entry.package === "string" ? entry.package : undefined
+
+/** A front matter value: plain when it is safe as YAML, quoted otherwise. */
+function yamlValue(value: string) {
+  return /^[\w .,()/'-]*$/.test(value) && value.trim() === value && value !== "" ? value : JSON.stringify(value)
+}
+
+function readFrontMatter(text: string) {
+  const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text)
+  if (!match) return { fields: {} as Record<string, string>, body: text }
+  const fields: Record<string, string> = {}
+  for (const line of match[1]!.split(/\r?\n/)) {
+    const field = /^([A-Za-z_-]+):\s*(.*)$/.exec(line)
+    if (!field) continue
+    const raw = field[2]!.trim()
+    let value = raw
+    if (raw.startsWith('"')) {
+      try {
+        value = String(JSON.parse(raw))
+      } catch {
+        value = raw.slice(1, -1)
+      }
+    } else if (raw.startsWith("'") && raw.endsWith("'")) value = raw.slice(1, -1).replaceAll("''", "'")
+    fields[field[1]!] = value
+  }
+  return { fields, body: text.slice(match[0].length).replace(/^\r?\n/, "") }
+}
+
+async function readSkills(roots: Roots, scope: Schema.Scope) {
+  const directory = skillsDir(roots, scope)
+  const entries = await readdir(directory, { withFileTypes: true }).catch(() => [])
+  const skills: Schema.Skill[] = []
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue
+    const file = path.join(directory, entry.name, "SKILL.md")
+    const text = await readText(file)
+    if (text === undefined) continue
+    const { fields, body } = readFrontMatter(text)
+    skills.push(
+      Schema.Skill.make({
+        scope,
+        name: fields.name || entry.name,
+        description: fields.description ?? "",
+        body,
+        path: file,
+      }),
+    )
+  }
+  return skills.sort((a, b) => a.name.localeCompare(b.name))
+}
+
+async function readScope(roots: Roots, scope: Schema.Scope) {
+  const file = await configPath(roots, scope)
+  const { value } = await readConfig(file)
+  const mcp = isRecord(value.mcp) ? value.mcp : {}
+  const servers = isRecord(mcp.servers) ? mcp.servers : {}
+  const plugins = [
+    ...(Array.isArray(value.plugins) ? value.plugins : []),
+    ...(Array.isArray(value.plugin) ? value.plugin : []),
+  ]
+  const instructions = instructionsPath(roots, scope)
+  return {
+    file,
+    instructions: Schema.Instructions.make({ scope, path: instructions, text: (await readText(instructions)) ?? "" }),
+    skills: await readSkills(roots, scope),
+    servers: Object.entries(servers).map(([name, config]) => Schema.Server.make({ scope, name, config })),
+    plugins: plugins.flatMap((entry) => {
+      const name = pluginName(entry)
+      return name ? [Schema.Plugin.make({ scope, package: name })] : []
+    }),
+  }
+}
+
+export async function snapshot(roots: Roots, editable: boolean) {
+  const scopes: Schema.Scope[] = roots.project ? ["global", "project"] : ["global"]
+  const read = await Promise.all(scopes.map((scope) => readScope(roots, scope)))
+  return Schema.Snapshot.make({
+    editable,
+    project: roots.project ?? null,
+    instructions: read.map((item) => item.instructions),
+    skills: read.flatMap((item) => item.skills),
+    servers: read.flatMap((item) => item.servers),
+    plugins: read.flatMap((item) => item.plugins),
+    configPaths: { global: read[0]!.file, project: read[1]?.file ?? null },
+  })
+}
+
+export async function saveInstructions(roots: Roots, input: typeof Schema.InstructionsInput.Type) {
+  const file = instructionsPath(roots, input.scope)
+  if (input.text.trim() === "") {
+    // An empty AGENTS.md adds nothing; remove it rather than leave an empty file behind.
+    await rm(file, { force: true })
+    return
+  }
+  await mkdir(path.dirname(file), { recursive: true })
+  await writeFile(file, input.text.endsWith("\n") ? input.text : `${input.text}\n`)
+}
+
+export async function saveSkill(roots: Roots, input: typeof Schema.SkillInput.Type) {
+  const file = path.join(skillsDir(roots, input.scope), input.name, "SKILL.md")
+  const description = input.description.replace(/\s+/g, " ").trim()
+  const text = `---\nname: ${input.name}\ndescription: ${yamlValue(description)}\n---\n\n${input.body.trim()}\n`
+  await mkdir(path.dirname(file), { recursive: true })
+  await writeFile(file, text)
+}
+
+export async function removeSkill(roots: Roots, input: typeof Schema.SkillRef.Type) {
+  const directory = skillsDir(roots, input.scope)
+  const target = path.join(directory, input.name)
+  // The name is checked against a plain folder-name pattern; this keeps the removal inside the skills folder anyway.
+  if (path.dirname(target) !== directory) throw new Error("Invalid skill name")
+  await rm(target, { recursive: true, force: true })
+}
+
+export async function saveServer(roots: Roots, input: { scope: Schema.Scope; name: string; config: Mcp.ServerConfig }) {
+  const file = await configPath(roots, input.scope)
+  // Drop keys left undefined by decoding so the file only holds what the user set.
+  const config: unknown = JSON.parse(JSON.stringify(input.config))
+  await editConfig(file, (text) => applyEdits(text, modify(text, ["mcp", "servers", input.name], config, FORMAT)))
+}
+
+export async function removeServer(roots: Roots, input: typeof Schema.ServerRef.Type) {
+  const file = await configPath(roots, input.scope)
+  await editConfig(file, (text, value) => {
+    const mcp = isRecord(value.mcp) ? value.mcp : {}
+    if (!isRecord(mcp.servers) || !(input.name in mcp.servers)) return text
+    return applyEdits(text, modify(text, ["mcp", "servers", input.name], undefined, FORMAT))
+  })
+}
+
+export async function addPlugin(roots: Roots, input: typeof Schema.PluginRef.Type) {
+  const file = await configPath(roots, input.scope)
+  const name = input.package.trim()
+  await editConfig(file, (text, value) => {
+    const current = Array.isArray(value.plugins) ? value.plugins : []
+    if (current.some((entry) => pluginName(entry) === name)) return text
+    return applyEdits(text, modify(text, ["plugins"], [...current, name], FORMAT))
+  })
+}
+
+export async function removePlugin(roots: Roots, input: typeof Schema.PluginRef.Type) {
+  const file = await configPath(roots, input.scope)
+  await editConfig(file, (text, value) => {
+    let updated = text
+    for (const key of ["plugins", "plugin"]) {
+      const current = value[key]
+      if (!Array.isArray(current)) continue
+      const kept = current.filter((entry) => pluginName(entry) !== input.package)
+      if (kept.length !== current.length) updated = applyEdits(updated, modify(updated, [key], kept, FORMAT))
+    }
+    return updated
+  })
+}
