@@ -55,4 +55,9 @@ try {
 } finally {
     Pop-Location
 }
+# package.ps1 names its files OpenCode-Rune-*: give them the fork's name.
+Get-ChildItem -LiteralPath $outDir -Filter "OpenCode-Rune-$Version-*" | ForEach-Object {
+    $target = Join-Path $outDir ($_.Name -replace '^OpenCode-Rune-', "$Name-")
+    Move-Item -LiteralPath $_.FullName -Destination $target -Force
+}
 Write-Host "Installer and archives: $outDir"
