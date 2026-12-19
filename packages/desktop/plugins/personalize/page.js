@@ -473,7 +473,12 @@ module.exports = function install(env) {
         });
         let content;
         if (!snap) {
-            content = ui.text(store.error ? I18n.T("loadFailed", { error: store.error }) : I18n.T("loading"), MUTED);
+            content = store.error && !store.loading
+                ? ui.col({ key: "load-failed", w: "full", gap: 8 }, [
+                    ui.text(I18n.T("loadFailed", { error: store.error }), Object.assign({}, MUTED, { color: "status-danger" })),
+                    ui.button({ key: "load-retry", text: I18n.T("retry"), size: "small", onPress: () => task.spawn(() => load(store.directory)) }),
+                ])
+                : ui.text(I18n.T("loading"), MUTED);
         } else if (store.tab === "skills") {
             content = skillsTab();
         } else if (store.tab === "mcp") {

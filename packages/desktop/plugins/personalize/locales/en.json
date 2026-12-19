@@ -5,6 +5,7 @@
   "saveFailed": "Could not save",
   "loading": "Loading…",
   "loadFailed": "Could not read: {{error}}",
+  "retry": "Retry",
   "readOnly": "This folder is on another machine: its settings can't be changed from here.",
   "projectLabel": "Project",
   "projectNone": "No project (global settings only)",

@@ -25,7 +25,8 @@ module.exports = plugin.defineWindow((ctx) => {
         error: null,
         busy: false,
         tab: "instructions",
-        loadedFor: null,
+        // The folder the snapshot was read for; `undefined` until the first read, since `null` means "no project".
+        loadedFor: undefined,
     };
     let disposed = false;
     ctx.Disposing.Connect(() => {

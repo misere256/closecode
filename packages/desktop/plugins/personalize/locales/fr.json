@@ -5,6 +5,7 @@
   "saveFailed": "L'enregistrement a échoué",
   "loading": "Chargement…",
   "loadFailed": "Lecture impossible : {{error}}",
+  "retry": "Réessayer",
   "readOnly": "Ce dossier est sur une autre machine : ses réglages ne peuvent pas être modifiés d'ici.",
   "projectLabel": "Projet",
   "projectNone": "Aucun projet (réglages globaux seulement)",
