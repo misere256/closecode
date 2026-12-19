@@ -129,6 +129,9 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   les catalogues des plugins. Gardent le nom OpenCode : Console, Go, Zen, modèles gratuits, appairage, versions
   du serveur et de la CLI (WSL, SSH), import depuis OpenCode Desktop, marque déposée et commandes `opencode`.
   Après une fusion d'OpenCode : prendre leur version des catalogues de plugins, puis relancer le script. La clé de métadonnées `opencode_fork.accounts` garde son nom pour les sessions existantes.
+- Page de retour de connexion (navigateur, `packages/core/src/oauth/page.ts`) : textes et logotype CloseCode. Quand
+  ChatGPT refuse l'échange du code, le message donne la raison renvoyée par OpenAI (`refusalReason` dans
+  `packages/core/src/plugin/provider/chatgpt.ts`) au lieu du seul code HTTP.
 - Édition de fichiers dans le panneau latéral : `packages/desktop/features/files/src/edit.rs`. Le crayon de la
   barre du fichier remplace la vue de code par un champ de texte ; ✓ (ou Ctrl+S) enregistre via
   `experimental.fs.write` (`Server::write_file`, `crates/opencode-kit/src/client/upload.rs`) puis relit le fichier,

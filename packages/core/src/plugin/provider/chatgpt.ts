@@ -458,11 +458,35 @@ function request<A>(url: string, init: RequestInit, rejected?: string) {
     try: async (signal) => {
       const response = await fetch(url, { ...init, signal })
       if (response.ok) return response.json() as Promise<A>
-      if (rejected && Option.isSome(decodeInvalidGrant(await response.text()))) throw new SignInExpired(rejected)
-      throw new Error(`Request failed: ${response.status}`)
+      const body = await response.text()
+      if (rejected && Option.isSome(decodeInvalidGrant(body))) throw new SignInExpired(rejected)
+      // CloseCode (see FORK.md): say why OpenAI refused, so the sign-in page shows its reason instead of a bare status.
+      const reason = refusalReason(body)
+      throw new Error(reason ? `Request failed: ${response.status} (${reason})` : `Request failed: ${response.status}`)
     },
     catch: (cause) => cause,
   })
+}
+
+// The reason in an OpenAI error body: `{ error: { message, code } }` or `{ error, error_description }`. Bodies that are
+// not JSON (an HTML error page) give nothing, and the reason is cut short so a long page never floods the message.
+export function refusalReason(body: string): string | undefined {
+  const parsed = (() => {
+    try {
+      return JSON.parse(body) as unknown
+    } catch {
+      return undefined
+    }
+  })()
+  if (!parsed || typeof parsed !== "object") return undefined
+  const record = parsed as Record<string, unknown>
+  const error = record.error
+  const parts =
+    error && typeof error === "object"
+      ? [(error as Record<string, unknown>).code, (error as Record<string, unknown>).message]
+      : [error, record.error_description]
+  const text = parts.filter((part): part is string => typeof part === "string" && part !== "").join(": ")
+  return text === "" ? undefined : text.slice(0, 300)
 }
 
 // `email` preselects the account when it reconnects, and goes away with the credential on logout.
