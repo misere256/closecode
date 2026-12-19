@@ -68,6 +68,8 @@ export type IntegrationOAuthAuthorization = {
       readonly callback: (code: string) => Effect.Effect<Credential.OAuth, unknown>
     }
 )
+// Fork extension point (see FORK.md): a new sign-in method (for example a Claude subscription sign-in) would be
+// added later as its own module registering an integration method of this shape.
 export type IntegrationOAuthMethodRegistration = {
   readonly integrationID: string
   readonly method: IntegrationOAuthMethod

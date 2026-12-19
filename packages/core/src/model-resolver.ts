@@ -598,6 +598,8 @@ export const layer = Layer.effect(
       // Only an identity the provider names explicitly is used; one it doesn't define fails rather than falling back.
       const named = provider?.experimental?.identity
       const token = named === undefined ? undefined : yield* authorized(identities.token(named))
+      // Fork extension point (see FORK.md): this is where the account serving a call is chosen. Other account
+      // selection strategies (for example automatic rotation when a quota is reached) could be added here later.
       const connection =
         token === undefined
           ? yield* integrations.connection.active(provider?.integrationID ?? Integration.ID.make(selected.providerID))
