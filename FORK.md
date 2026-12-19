@@ -69,6 +69,7 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
     que Codex), avec un cache d'une minute par compte ;
   - clé API (Anthropic, OpenAI) : ce que le dernier appel a laissé des limites par minute, lu dans les en-têtes
     de réponse (`anthropic-ratelimit-*`, `x-codex-*`) ;
+  - clé API DeepSeek : son solde prépayé, par devise, lu sur la route officielle `GET /user/balance` ;
   - un compte sans donnée n'apparaît pas encore dans la liste.
   Tests : `account-usage.test.ts`, `model-resolver-account.test.ts`.
 
@@ -139,6 +140,10 @@ Deux endroits portent un commentaire indicatif, sans aucune implémentation :
 - Pas de contournement des limites des fournisseurs : ni rotation automatique de comptes, ni faux identifiant
   d'appareil pour dépasser le nombre de comptes autorisés par appareil. Changer de compte dans le fork ne
   reconnecte rien : les jetons de chaque compte sont conservés.
+- DeepSeek : plusieurs clés API par fournisseur, comme pour les autres (intégration `deepseek` déjà présente
+  dans OpenCode). La connexion par compte DeepSeek n'est pas reprise : c'est la connexion privée de l'application
+  DeepSeek Harness (en-têtes propres à ce client), que DeepSeek ne documente pas pour d'autres applications.
+  Comme la connexion par abonnement Claude, elle pourra être ajoutée si DeepSeek publie une méthode officielle.
 - Générateurs `packages/cli-rs` : leurs scripts ne tournent pas sous Windows (chemins `/C:/…`) ; les types du
   client Rust en ligne de commande n'ont pas été régénérés pour la route d'usage (l'app de bureau ne s'en sert pas).
 

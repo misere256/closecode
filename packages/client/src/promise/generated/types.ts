@@ -529,6 +529,8 @@ export type UsageLimitsMeter = { percent: number; limited: boolean; resetsAt: nu
 
 export type AccountUsageWindow = { kind: string; usedPercent: number; windowMinutes?: number; resetsAt?: number }
 
+export type AccountUsageBalance = { currency: string; total: number }
+
 export type ConfigModelShort = string
 
 export type McpProtocol = "legacy" | "auto" | "2026-07-28"
@@ -1368,9 +1370,10 @@ export type UsageLimitsGo = { rolling: UsageLimitsMeter; weekly: UsageLimitsMete
 export type AccountUsageEntry = {
   credentialID: CredentialID
   integrationID: string
-  source: "subscription" | "observed"
+  source: "subscription" | "observed" | "balance"
   plan?: string
   windows: Array<AccountUsageWindow>
+  balances?: Array<AccountUsageBalance>
   updatedAt: number
 }
 

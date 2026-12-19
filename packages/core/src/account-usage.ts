@@ -3,7 +3,8 @@ export * as AccountUsage from "./account-usage.js"
 // Fork (see FORK.md): what each stored account has used of its provider's limits, for the sidebar's account meters.
 // ChatGPT accounts are read from the usage endpoint the Codex client reads for its own meters (the 5-hour and weekly
 // windows). Other accounts are known from the rate-limit headers of their last call (Anthropic API keys: requests and
-// tokens per minute). Reading usage changes nothing on the account.
+// tokens per minute). DeepSeek API keys also show their prepaid balance, read from DeepSeek's balance endpoint.
+// Reading usage changes nothing on the account.
 
 import { AccountUsage as Schema } from "@opencode/schema/account-usage"
 import type { Credential } from "@opencode/schema/credential"
@@ -26,6 +27,8 @@ export interface Interface {
 export class Service extends Context.Service<Service, Interface>()("@opencode/AccountUsage") {}
 
 const USAGE_URL = "https://chatgpt.com/backend-api/wham/usage"
+// https://api-docs.deepseek.com/api/get-user-balance
+const DEEPSEEK_BALANCE_URL = "https://api.deepseek.com/user/balance"
 // The sidebar reads every account's usage whenever it is shown: a minute between reads of one account keeps a hundred
 // accounts from turning into a hundred requests per redraw.
 const READ_EVERY = Duration.minutes(1)
@@ -37,6 +40,7 @@ export const layer = Layer.effect(
     const http = yield* HttpClient.HttpClient
     const observed = new Map<string, Omit<Entry, "integrationID">>()
     const subscription = new Map<string, Omit<Entry, "integrationID">>()
+    const balance = new Map<string, Omit<Entry, "integrationID">>()
 
     const observe = Effect.fn("AccountUsage.observe")(function* (
       credentialID: Credential.ID,
@@ -70,6 +74,34 @@ export const layer = Layer.effect(
       return entry
     })
 
+    // A DeepSeek API key's prepaid balance, from DeepSeek's documented balance endpoint.
+    const readBalance = Effect.fnUntraced(function* (credentialID: Credential.ID, key: string) {
+      const now = yield* Clock.currentTimeMillis
+      const known = balance.get(credentialID)
+      if (known && now - known.updatedAt < Duration.toMillis(READ_EVERY)) return known
+      const body = yield* HttpClientRequest.get(DEEPSEEK_BALANCE_URL).pipe(
+        HttpClientRequest.acceptJson,
+        HttpClientRequest.bearerToken(key),
+        http.execute,
+        Effect.flatMap(HttpClientResponse.filterStatusOk),
+        Effect.flatMap((response) => response.json),
+        Effect.scoped,
+        Effect.timeout(Duration.seconds(10)),
+        Effect.orElseSucceed(() => undefined),
+      )
+      const balances = parseBalance(body)
+      if (!balances) return known ?? observed.get(credentialID)
+      const entry = {
+        credentialID,
+        source: "balance" as const,
+        windows: observed.get(credentialID)?.windows ?? [],
+        balances,
+        updatedAt: now,
+      }
+      balance.set(credentialID, entry)
+      return entry
+    })
+
     const list = Effect.fn("AccountUsage.list")(function* () {
       const all = yield* integrations.list()
       const credentials = all.flatMap((integration) =>
@@ -87,7 +119,9 @@ export const layer = Layer.effect(
             const read =
               value?.type === "oauth" && typeof account === "string" && account !== ""
                 ? yield* readSubscription(id, value.access, account)
-                : undefined
+                : value?.type === "key" && integrationID === "deepseek"
+                  ? yield* readBalance(id, value.key)
+                  : undefined
             const entry = read ?? observed.get(id)
             return entry ? [{ ...entry, integrationID }] : []
           }),
@@ -141,6 +175,19 @@ export function parseUsage(body: unknown, now: number): { plan?: string; windows
   if (windows.length === 0) return undefined
   const plan = root?.plan_type
   return { ...(typeof plan === "string" && plan !== "" ? { plan } : {}), windows }
+}
+
+/** The balances of a DeepSeek balance response (`balance_infos[].{currency,total_balance}`). */
+export function parseBalance(body: unknown): Schema.Balance[] | undefined {
+  const infos = record(body)?.balance_infos
+  if (!Array.isArray(infos)) return undefined
+  const balances = infos.flatMap((info): Schema.Balance[] => {
+    const item = record(info)
+    const total = finite(item?.total_balance)
+    const currency = item?.currency
+    return typeof currency === "string" && currency !== "" && total !== undefined ? [{ currency, total }] : []
+  })
+  return balances
 }
 
 /** The windows a provider reported in a response's headers: Codex `x-codex-*` and Anthropic `anthropic-ratelimit-*`. */

@@ -21,7 +21,7 @@
   "sidebarTitle": "Accounts ({{count}})",
   "accountSettings": "Settings of {{account}}",
   "usageUnknown": "Usage not known yet",
-  "usageUnknownLong": "Usage is not known yet. ChatGPT accounts show their 5-hour and weekly limits; an API key shows what its last call left of its per-minute limit.",
+  "usageUnknownLong": "Usage is not known yet. ChatGPT accounts show their 5-hour and weekly limits; a DeepSeek key its balance; an API key what its last call left of its per-minute limit.",
   "usageObserved": "From the account's last call: per-minute limits reset every minute.",
   "usageTitle": "Usage",
   "noAccounts": "No account connected",
@@ -63,5 +63,6 @@
   "mcpBody": "Listed, switched on and off in Settings › Extensions (all projects) and in each project's Extensions; declared in opencode.json.",
   "skillsTitle": "Skills",
   "skillsBody": "Listed in Settings › Extensions and in each project's Extensions; one folder per skill with its SKILL.md.",
-  "agentWhere": "Files, global then project:"
+  "agentWhere": "Files, global then project:",
+  "balance": "Balance: {{amount}}"
 }

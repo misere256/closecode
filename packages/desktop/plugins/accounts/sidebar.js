@@ -71,6 +71,14 @@ module.exports = function install(env) {
         ]);
     }
 
+    // A prepaid account's balance: "110.00 CNY · 2.50 USD".
+    function balanceText(usage) {
+        if (!usage || usage.balances.length === 0) {
+            return null;
+        }
+        return I18n.T("balance", { amount: usage.balances.map((b) => `${b.total.toFixed(2)} ${b.currency}`).join(" · ") });
+    }
+
     function meter(w, now, key) {
         const figure = [I18n.T("used", { percent: roundInt(w.usedPercent) })];
         if (w.resetsAt != null && w.resetsAt > now) {
@@ -133,9 +141,10 @@ module.exports = function install(env) {
                     onPress: () => openSettings(server, directory, row),
                 }),
             ]),
+            balanceText(usage) != null ? ui.text(balanceText(usage), Object.assign({}, FIGURE, { pl: 20 })) : null,
             meters.length > 0
                 ? ui.col({ w: "full", gap: 6, pl: 20 }, meters.map((w, i) => meter(w, now, `accounts-side-${row.account.id}-m${i}`)))
-                : ui.text(I18n.T("usageUnknown"), Object.assign({}, SMALL, { pl: 20 })),
+                : balanceText(usage) != null ? null : ui.text(I18n.T("usageUnknown"), Object.assign({}, SMALL, { pl: 20 })),
         ]);
     }
 
@@ -260,9 +269,10 @@ module.exports = function install(env) {
         const usageSection = ui.col({ key: "account-usage", w: "full", gap: 10 }, [
             ui.text(I18n.T("usageTitle"), HEAD),
             until != null ? ui.text(untilText(until), Object.assign({}, MUTED, { color: "status-warning" })) : null,
+            balanceText(usage) != null ? ui.text(balanceText(usage), BODY) : null,
             meters.length > 0
                 ? ui.col({ w: "full", gap: 10 }, meters.map((w, i) => meter(w, now, `account-usage-m${i}`)))
-                : ui.text(I18n.T("usageUnknownLong"), MUTED),
+                : balanceText(usage) != null ? null : ui.text(I18n.T("usageUnknownLong"), MUTED),
             usage && usage.source === "observed" ? ui.text(I18n.T("usageObserved"), MUTED) : null,
         ]);
 

@@ -3346,7 +3346,7 @@ export type ExperimentalUsageAccountsOutput = {
   readonly data: ReadonlyArray<{
     readonly credentialID: Credential.ID
     readonly integrationID: string
-    readonly source: "subscription" | "observed"
+    readonly source: "subscription" | "observed" | "balance"
     readonly plan?: string | undefined
     readonly windows: ReadonlyArray<{
       readonly kind: string
@@ -3354,6 +3354,7 @@ export type ExperimentalUsageAccountsOutput = {
       readonly windowMinutes?: number | undefined
       readonly resetsAt?: number | undefined
     }>
+    readonly balances?: ReadonlyArray<{ readonly currency: string; readonly total: number }> | undefined
     readonly updatedAt: number
   }>
 }

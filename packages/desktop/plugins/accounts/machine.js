@@ -411,8 +411,11 @@ machine.parseUsage = function (raw) {
             }
         }
         out[item.credentialID] = {
-            source: item.source === "subscription" ? "subscription" : "observed",
+            source: item.source === "subscription" || item.source === "balance" ? item.source : "observed",
             plan: typeof item.plan === "string" ? item.plan : null,
+            balances: (Array.isArray(item.balances) ? item.balances : []).filter(
+                (b) => b && typeof b.currency === "string" && typeof b.total === "number"
+            ),
             windows,
         };
     }

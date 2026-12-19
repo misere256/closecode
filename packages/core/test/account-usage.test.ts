@@ -52,3 +52,26 @@ describe("AccountUsage.parseHeaders", () => {
     expect(AccountUsage.parseHeaders({ "content-type": "text/event-stream" }, now)).toEqual([])
   })
 })
+
+describe("AccountUsage.parseBalance", () => {
+  test("reads each currency's total from a DeepSeek balance response", () => {
+    expect(
+      AccountUsage.parseBalance({
+        is_available: true,
+        balance_infos: [
+          { currency: "CNY", total_balance: "110.00", granted_balance: "10.00", topped_up_balance: "100.00" },
+          { currency: "USD", total_balance: "2.5" },
+          { currency: "", total_balance: "1" },
+        ],
+      }),
+    ).toEqual([
+      { currency: "CNY", total: 110 },
+      { currency: "USD", total: 2.5 },
+    ])
+  })
+
+  test("refuses a body that is not a balance response", () => {
+    expect(AccountUsage.parseBalance({ error: "unauthorized" })).toBeUndefined()
+    expect(AccountUsage.parseBalance(null)).toBeUndefined()
+  })
+})

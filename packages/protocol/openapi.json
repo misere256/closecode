@@ -20121,6 +20121,19 @@
       "AbsolutePath": {
         "type": "string"
       },
+      "AccountUsage.Balance": {
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": ["currency", "total"],
+        "additionalProperties": false
+      },
       "AccountUsage.Entry": {
         "type": "object",
         "properties": {
@@ -20132,7 +20145,7 @@
           },
           "source": {
             "type": "string",
-            "enum": ["subscription", "observed"]
+            "enum": ["subscription", "observed", "balance"]
           },
           "plan": {
             "type": "string"
@@ -20141,6 +20154,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AccountUsage.Window"
+            }
+          },
+          "balances": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountUsage.Balance"
             }
           },
           "updatedAt": {
