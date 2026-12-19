@@ -22,8 +22,11 @@ machine.DEFAULT_LIMIT_MS = 60 * 60 * 1000;
 machine.MISSING_RETRY_MS = 3000;
 machine.MISSING_RETRIES = 10;
 
+// The sidebar reads every account's usage again this often while the window is open.
+machine.USAGE_REFRESH_MS = 60 * 1000;
+
 machine.new = function () {
-    return { integrations: {}, sessions: {}, served: {}, limited: {}, attempt: 0 };
+    return { integrations: {}, sessions: {}, served: {}, limited: {}, usage: {}, dialog: { kind: "closed" }, attempt: 0 };
 };
 
 machine.key = function (server, id) {
@@ -301,18 +304,215 @@ machine.step = function (state, event) {
             break;
         }
         case "server.reset": {
-            for (const map of [state.integrations, state.sessions, state.served]) {
+            for (const map of [state.integrations, state.sessions, state.served, state.usage]) {
                 for (const key of Object.keys(map)) {
                     if (key.startsWith(`${event.server}\n`)) {
                         delete map[key];
                     }
                 }
             }
+            if (state.dialog.kind !== "closed" && state.dialog.server === event.server) {
+                state.dialog = { kind: "closed" };
+            }
             effects.push({ type: "redraw" });
             break;
         }
+        default:
+            stepUsage(state, event, effects);
+            stepDialog(state, event, effects);
     }
     return effects;
 };
+
+// Usage, per server and folder: loading, ready or failed, each keeping the last entries read
+// (credential id -> `AccountUsage.Entry`). `gen` names the one scheduled re-read that counts, so a
+// read the window asks for while one is scheduled doesn't start a second chain of re-reads.
+function stepUsage(state, event, effects) {
+    switch (event.type) {
+        case "usage.fetch": {
+            const key = machine.key(event.server, event.directory);
+            const entry = state.usage[key];
+            if (entry && entry.kind === "loading") {
+                break;
+            }
+            if (entry && event.gen != null && event.gen !== entry.gen) {
+                break;
+            }
+            if (entry && event.gen == null && !event.force) {
+                break;
+            }
+            const attempt = ++state.attempt;
+            state.usage[key] = {
+                kind: "loading",
+                attempt,
+                entries: entry ? entry.entries : {},
+                gen: entry ? entry.gen : 0,
+                server: event.server,
+                directory: event.directory,
+            };
+            effects.push({ type: "fetch-usage", attempt, server: event.server, directory: event.directory });
+            break;
+        }
+        case "usage.loaded": {
+            const key = machine.key(event.server, event.directory);
+            const entry = state.usage[key];
+            if (!entry || entry.kind !== "loading" || entry.attempt !== event.attempt) {
+                break;
+            }
+            const gen = entry.gen + 1;
+            const where = { server: entry.server, directory: entry.directory, gen };
+            state.usage[key] = event.list
+                ? Object.assign({ kind: "ready", entries: machine.parseUsage(event.list) }, where)
+                : Object.assign({ kind: "failed", entries: entry.entries }, where);
+            effects.push({
+                type: "schedule",
+                ms: machine.USAGE_REFRESH_MS,
+                event: { type: "usage.fetch", server: entry.server, directory: entry.directory, gen },
+            });
+            effects.push({ type: "redraw" });
+            break;
+        }
+        case "usage.stale": {
+            // A call just ended: its headers may have changed what an account has left.
+            for (const key of Object.keys(state.usage)) {
+                const entry = state.usage[key];
+                if (entry.server !== event.server || entry.kind === "loading") {
+                    continue;
+                }
+                const attempt = ++state.attempt;
+                state.usage[key] = { kind: "loading", attempt, entries: entry.entries, gen: entry.gen, server: entry.server, directory: entry.directory };
+                effects.push({ type: "fetch-usage", attempt, server: entry.server, directory: entry.directory });
+            }
+            break;
+        }
+    }
+}
+
+// The usage entries a server answers with, by credential id, keeping only well-formed windows.
+machine.parseUsage = function (raw) {
+    const list = raw && typeof raw === "object" && !Array.isArray(raw) ? raw.data : raw;
+    const out = {};
+    if (!Array.isArray(list)) {
+        return out;
+    }
+    for (const item of list) {
+        if (!item || typeof item !== "object" || typeof item.credentialID !== "string") {
+            continue;
+        }
+        const windows = [];
+        for (const w of Array.isArray(item.windows) ? item.windows : []) {
+            if (w && typeof w.kind === "string" && typeof w.usedPercent === "number") {
+                windows.push({
+                    kind: w.kind,
+                    usedPercent: Math.min(100, Math.max(0, w.usedPercent)),
+                    windowMinutes: typeof w.windowMinutes === "number" ? w.windowMinutes : null,
+                    resetsAt: typeof w.resetsAt === "number" ? w.resetsAt : null,
+                });
+            }
+        }
+        out[item.credentialID] = {
+            source: item.source === "subscription" ? "subscription" : "observed",
+            plan: typeof item.plan === "string" ? item.plan : null,
+            windows,
+        };
+    }
+    return out;
+};
+
+machine.usage = function (state, server, directory) {
+    const entry = state.usage[machine.key(server, directory)];
+    return entry ? entry.entries : null;
+};
+
+// The meters a row shows: a subscription's windows as they are; for per-minute limits, the one
+// closest to its limit, since requests and tokens reset together each minute.
+machine.meters = function (usage) {
+    if (!usage || usage.windows.length === 0) {
+        return [];
+    }
+    if (usage.source === "subscription") {
+        return usage.windows;
+    }
+    let top = usage.windows[0];
+    for (const w of usage.windows) {
+        if (w.usedPercent > top.usedPercent) {
+            top = w;
+        }
+    }
+    return [top];
+};
+
+// The account settings dialog: closed, or open on one credential, idle, asking to confirm its
+// removal, or waiting for a request.
+function stepDialog(state, event, effects) {
+    const d = state.dialog;
+    switch (event.type) {
+        case "dialog.open": {
+            state.dialog = { kind: "open", phase: "idle", server: event.server, directory: event.directory, credential: event.credential, integration: event.integration };
+            effects.push({ type: "open-dialog" }, { type: "redraw" });
+            break;
+        }
+        case "dialog.closed": {
+            if (d.kind !== "closed") {
+                state.dialog = { kind: "closed" };
+                effects.push({ type: "redraw" });
+            }
+            break;
+        }
+        case "dialog.remove": {
+            if (d.kind !== "open") {
+                break;
+            }
+            if (d.phase === "idle") {
+                state.dialog = Object.assign({}, d, { phase: "confirm" });
+                effects.push({ type: "redraw" });
+            } else if (d.phase === "confirm") {
+                const attempt = ++state.attempt;
+                state.dialog = Object.assign({}, d, { phase: "working", attempt, action: "remove" });
+                effects.push({ type: "remove-credential", attempt, server: d.server, credential: d.credential }, { type: "redraw" });
+            }
+            break;
+        }
+        case "dialog.cancel": {
+            if (d.kind === "open" && d.phase === "confirm") {
+                state.dialog = Object.assign({}, d, { phase: "idle" });
+                effects.push({ type: "redraw" });
+            }
+            break;
+        }
+        case "dialog.activate":
+        case "dialog.rename": {
+            if (d.kind !== "open" || d.phase !== "idle") {
+                break;
+            }
+            const attempt = ++state.attempt;
+            const action = event.type === "dialog.activate" ? "activate" : "rename";
+            state.dialog = Object.assign({}, d, { phase: "working", attempt, action });
+            effects.push(
+                action === "activate"
+                    ? { type: "activate-credential", attempt, server: d.server, credential: d.credential }
+                    : { type: "rename-credential", attempt, server: d.server, credential: d.credential, label: event.label },
+                { type: "redraw" },
+            );
+            break;
+        }
+        case "dialog.done": {
+            if (d.kind !== "open" || d.phase !== "working" || d.attempt !== event.attempt) {
+                break;
+            }
+            if (!event.ok) {
+                state.dialog = Object.assign({}, d, { phase: "idle" });
+                effects.push({ type: "toast-error", message: event.error || "" });
+            } else if (d.action === "remove") {
+                state.dialog = { kind: "closed" };
+                effects.push({ type: "close-dialog" });
+            } else {
+                state.dialog = Object.assign({}, d, { phase: "idle" });
+            }
+            effects.push({ type: "integrations.refresh", server: d.server }, { type: "redraw" });
+            break;
+        }
+    }
+}
 
 module.exports = machine;

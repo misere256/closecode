@@ -60,6 +60,17 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
 - API : aucune nouvelle route. Le client lit les comptes avec `GET /api/integration` (sans secrets) et écrit
   l'épinglage avec `PATCH /api/session/:id` (`metadata`). Le renommage passe par `PATCH /api/credential/:id`.
 - Test : `packages/core/test/session-account.test.ts`.
+- Compte ChatGPT épinglé : l'en-tête `chatgpt-account-id` d'un appel est celui du compte qui le sert, et non
+  plus celui du compte actif (`accountHeaders` dans `model-resolver.ts`). Limite connue : si le compte actif
+  d'OpenAI est une clé API et le compte épinglé une connexion ChatGPT, l'adresse du service et la liste des
+  modèles suivent encore le compte actif.
+- Usage par compte (`packages/core/src/account-usage.ts`, route `GET /api/experimental/usage/accounts`) :
+  - compte ChatGPT : fenêtres de 5 heures et hebdomadaire lues sur le service d'usage de ChatGPT (même source
+    que Codex), avec un cache d'une minute par compte ;
+  - clé API (Anthropic, OpenAI) : ce que le dernier appel a laissé des limites par minute, lu dans les en-têtes
+    de réponse (`anthropic-ratelimit-*`, `x-codex-*`) ;
+  - un compte sans donnée n'apparaît pas encore dans la liste.
+  Tests : `account-usage.test.ts`, `model-resolver-account.test.ts`.
 
 ### Application de bureau (plugin `packages/desktop/plugins/accounts`)
 
@@ -71,6 +82,17 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
   marqué « limité jusqu'à HH:MM » (heure donnée par le fournisseur, sinon 1 h) et une notification le signale.
   Le changement de compte reste un choix de l'utilisateur.
 - Commande « Changer de compte » dans la palette.
+- Barre latérale (`sidebar.js`) : une section « Comptes » liste chaque compte connecté, tous fournisseurs
+  confondus, avec une barre par fenêtre de quota (pourcentage utilisé, délai avant réinitialisation ; orange à
+  80 %, rouge à 100 %), relue chaque minute et après chaque étape. Le bouton « + » ouvre l'ajout de compte.
+- Paramètres d'un compte (bouton ⚙ de sa ligne, fenêtre séparée des paramètres de l'app) : nom, connexion
+  (fournisseur, méthode, offre) et reconnexion, compte par défaut, usage détaillé, déconnexion avec confirmation.
+- Paramètres › Agent (`agent.js`) : rappelle que les instructions (`AGENTS.md`), serveurs MCP et skills sont
+  communs à tous les comptes, globaux (`~/.config/opencode`) ou propres au projet. Ils se gèrent dans
+  Paramètres › Extensions et dans les Extensions de chaque projet (fonctions déjà présentes dans OpenCode).
+  Un compte ne porte aucun réglage d'agent : il décide seulement qui sert l'appel.
+- Ce qui n'existe pas côté API et n'est donc pas repris : la mémoire de ChatGPT, les projets et connecteurs de
+  claude.ai.
 
 ### Distribution Windows
 
@@ -113,6 +135,12 @@ Deux endroits portent un commentaire indicatif, sans aucune implémentation :
   méthode de connexion s'ajoute comme un module enregistrant une méthode d'intégration.
 
 ## Conformité
+
+- Pas de contournement des limites des fournisseurs : ni rotation automatique de comptes, ni faux identifiant
+  d'appareil pour dépasser le nombre de comptes autorisés par appareil. Changer de compte dans le fork ne
+  reconnecte rien : les jetons de chaque compte sont conservés.
+- Générateurs `packages/cli-rs` : leurs scripts ne tournent pas sous Windows (chemins `/C:/…`) ; les types du
+  client Rust en ligne de commande n'ont pas été régénérés pour la route d'usage (l'app de bureau ne s'en sert pas).
 
 - Les comptes sont ceux de l'utilisateur ; les conditions d'utilisation d'OpenAI et d'Anthropic s'appliquent
   (notamment sur l'usage des abonnements dans des applications tierces et le contournement des quotas).

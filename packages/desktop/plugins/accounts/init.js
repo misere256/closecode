@@ -25,7 +25,10 @@ module.exports = plugin.defineWindow((ctx) => {
     const Toast = ctx.GetService("Toast");
     const Popover = ctx.GetService("Popover");
     const Commands = ctx.GetService("Commands");
+    const Dialog = ctx.GetService("Dialog");
     const state = machine.new();
+    // Filled by sidebar.js once the helpers below exist.
+    const env = {};
     const changed = ctx.CreateSignal();
     const search = ctx.CreateEditor("");
     const rename = ctx.CreateEditor("");
@@ -98,8 +101,35 @@ module.exports = plugin.defineWindow((ctx) => {
                 changed.Fire();
             } else if (effect.type === "schedule") {
                 setTimeout(() => dispatch(effect.event), effect.ms);
+            } else if (effect.type === "fetch-usage") {
+                request(effect.attempt, () => Server.RequestAsync("GET", `/api/experimental/usage/accounts${env.locationQuery(effect.directory)}`), (res) => ({
+                    type: "usage.loaded",
+                    attempt: effect.attempt,
+                    server: effect.server,
+                    directory: effect.directory,
+                    list: res.ok ? res.json : null,
+                }));
+            } else if (effect.type === "open-dialog") {
+                Dialog.Open("account");
+            } else if (effect.type === "close-dialog") {
+                Dialog.Close();
+            } else if (effect.type === "remove-credential" || effect.type === "activate-credential" || effect.type === "rename-credential") {
+                const path = `/api/credential/${Server.EncodeUri(effect.credential)}`;
+                const call = effect.type === "remove-credential"
+                    ? () => Server.RequestAsync("DELETE", path)
+                    : effect.type === "activate-credential"
+                        ? () => Server.RequestAsync("POST", `${path}/activate`)
+                        : () => Server.RequestAsync("PATCH", path, { label: effect.label });
+                request(effect.attempt, call, (res) => ({
+                    type: "dialog.done",
+                    attempt: effect.attempt,
+                    ok: res != null && res.ok === true,
+                    error: res ? res.error || "" : "",
+                }));
+            } else if (effect.type === "integrations.refresh") {
+                dispatch({ type: "integrations.invalidate", server: effect.server });
             } else if (effect.type === "fetch-integrations") {
-                const path = `/api/integration?location%5Bdirectory%5D=${Server.EncodeUri(effect.directory)}`;
+                const path = `/api/integration${env.locationQuery(effect.directory)}`;
                 request(effect.attempt, () => Server.RequestAsync("GET", path), (res) => ({
                     type: "integrations.loaded",
                     attempt: effect.attempt,
@@ -232,6 +262,10 @@ module.exports = plugin.defineWindow((ctx) => {
         }
     };
     Server.OnEvent("session.step.failed").Connect(failed);
+    // A call that ended may have changed what its account has left.
+    const stale = (event) => dispatch({ type: "usage.stale", server: serverOf(event) });
+    Server.OnEvent("session.step.ended").Connect(stale);
+    Server.OnEvent("session.step.failed").Connect(stale);
     Server.OnEvent("session.retry.scheduled").Connect(failed);
     Server.OnEvent("session.execution.failed").Connect(failed);
 
@@ -251,6 +285,10 @@ module.exports = plugin.defineWindow((ctx) => {
         }
         return method;
     }
+
+    Object.assign(env, { ctx, I18n, Server, Dialog, Commands, machine, state, dispatch, changed, currentServer, methodText, untilText });
+    require("./sidebar")(env);
+    require("./agent")(env);
 
     function view(props) {
         const session = Sessions.Get(props.sessionId);
