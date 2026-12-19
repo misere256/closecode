@@ -2,6 +2,7 @@
 // global or for the chosen project, read from and written to the server's /api/experimental/customize routes.
 
 const ui = require("@opencode/ui");
+const { CATALOG } = require("./catalog");
 
 const TITLE = Object.freeze({ size: 13, lineHeight: 18, color: "text-strong", weight: "medium" });
 const BODY = Object.freeze({ size: 13, lineHeight: 18, color: "text-strong" });
@@ -9,6 +10,8 @@ const MUTED = Object.freeze({ size: 12, lineHeight: 16, color: "text-weak", w: "
 const MONO = Object.freeze({ size: 12, lineHeight: 16, color: "text-weak", mono: true, truncate: true, shrink: true, minW: 0 });
 const SKILL_NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const SERVER_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
+// A catalog entry's blank to fill, such as <GITHUB_TOKEN>: the form won't save while one is left.
+const BLANK = /<[A-Z_]+>/;
 
 // Splits a command line into its words, keeping quoted parts together: `npx -y "my server"`.
 function splitCommand(line) {
@@ -253,7 +256,26 @@ module.exports = function install(env) {
             sectionHead("skills-head", I18n.T("skillsTitle", { count: skills.length }), form.skill ? null : ui.button({ key: "skill-new", text: I18n.T("skillNew"), size: "small", icon: "plus", onPress: () => openSkill(null) })),
             ui.text(I18n.T("skillsDesc"), MUTED),
             form.skill ? skillForm() : null,
-        ].concat(rows.length > 0 ? rows : [ui.text(I18n.T("skillsEmpty"), MUTED)]));
+        ]
+            .concat(rows.length > 0 ? rows : [ui.text(I18n.T("skillsEmpty"), MUTED)])
+            .concat(otherSkills(skills)));
+    }
+
+    // Skills the server loaded from elsewhere (plugins, other folders): listed, not editable here.
+    function otherSkills(own) {
+        const names = new Set(own.map((s) => s.name));
+        const others = store.allSkills.filter((s) => !names.has(s.name));
+        if (others.length === 0) {
+            return [];
+        }
+        return [ui.text(I18n.T("skillsOthers"), Object.assign({}, MUTED, { pt: 6 }))].concat(
+            others.map((s) =>
+                ui.col({ key: `skill-other-${s.name}`, w: "full", gap: 2, px: 12 }, [
+                    ui.text(`/${s.name}`, Object.assign({ mono: true }, BODY)),
+                    s.description ? ui.text(s.description, MUTED) : null,
+                ])
+            )
+        );
     }
 
     // ---- MCP servers ----
@@ -265,6 +287,35 @@ module.exports = function install(env) {
         ed.mcpTarget.SetText(type === "remote" ? config.url || "" : joinCommand(Array.isArray(config.command) ? config.command : []));
         ed.mcpPairs.SetText(pairsText(type === "remote" ? config.headers : config.environment));
         redraw();
+    }
+
+    // Fills the "Add a server" form from a catalog entry; the user reviews it and saves.
+    function openPreset(entry) {
+        form.mcp = { editing: null, scope: "global", type: entry.type, base: {}, preset: entry.id };
+        ed.mcpName.SetText(entry.name);
+        ed.mcpTarget.SetText(entry.target);
+        ed.mcpPairs.SetText(entry.pairs);
+        redraw();
+    }
+
+    function catalogSection(configured) {
+        const rows = CATALOG.map((entry) => {
+            const added = configured.has(entry.name);
+            return ui.row({ key: `cat-${entry.id}`, w: "full", align: "center", gap: 10, px: 12, py: 8 }, [
+                ui.col({ grow: 1, shrink: true, minW: 0, gap: 2 }, [
+                    ui.text(entry.name, BODY),
+                    ui.text(I18n.T(entry.desc), MUTED),
+                ]),
+                added
+                    ? ui.badge({ text: I18n.T("catAdded"), variant: "success" })
+                    : ui.button({ key: `cat-${entry.id}-add`, text: I18n.T("add"), size: "small", icon: "plus", disabled: store.busy, onPress: () => openPreset(entry) }),
+            ]);
+        });
+        return ui.col({ key: "mcp-catalog", w: "full", gap: 6, pt: 6 }, [
+            ui.text(I18n.T("catTitle"), TITLE),
+            ui.text(I18n.T("catDesc"), MUTED),
+            ui.col({ key: "mcp-catalog-list", w: "full", radius: 8, fill: "bg-weak", border: "border-weak" }, rows),
+        ]);
     }
 
     function serverConfig(f) {
@@ -287,7 +338,8 @@ module.exports = function install(env) {
         const name = ed.mcpName.Text().trim();
         const target = ed.mcpTarget.Text().trim();
         const validTarget = f.type === "remote" ? /^https?:\/\/\S+$/.test(target) : splitCommand(target).length > 0;
-        const valid = SERVER_NAME.test(name) && validTarget;
+        const blank = BLANK.test(target) || BLANK.test(ed.mcpPairs.Text());
+        const valid = SERVER_NAME.test(name) && validTarget && !blank;
         return card("mcp-form", [
             ui.text(f.editing ? I18n.T("mcpEdit", { name: f.editing }) : I18n.T("mcpNew"), TITLE),
             ui.field({ key: "mcp-name", editor: ed.mcpName, placeholder: I18n.T("mcpNamePlaceholder"), label: I18n.T("mcpName"), w: "full", size: "small", disabled: !!f.editing, invalid: name !== "" && !SERVER_NAME.test(name) }),
@@ -301,6 +353,7 @@ module.exports = function install(env) {
             ui.field({ key: "mcp-target", editor: ed.mcpTarget, mono: true, placeholder: f.type === "remote" ? "https://example.com/mcp" : "npx -y @modelcontextprotocol/server-github", label: f.type === "remote" ? I18n.T("mcpUrl") : I18n.T("mcpCommand"), w: "full", size: "small", invalid: target !== "" && !validTarget }),
             ui.field({ key: "mcp-pairs", editor: ed.mcpPairs, multiline: true, mono: true, placeholder: f.type === "remote" ? "Authorization=Bearer …" : "GITHUB_TOKEN=…", label: f.type === "remote" ? I18n.T("mcpHeaders") : I18n.T("mcpEnv"), w: "full", minH: 64 }),
             ui.text(f.type === "remote" ? I18n.T("mcpHeadersHelp") : I18n.T("mcpEnvHelp"), MUTED),
+            blank ? ui.text(I18n.T("catBlank"), Object.assign({}, MUTED, { color: "status-warning" })) : null,
             ui.row({ key: "mcp-form-actions", w: "full", align: "center", gap: 8 }, [
                 f.editing ? scopeBadge(f.scope) : scopePicker("mcp-scope", f.scope, (v) => { f.scope = v; redraw(); }),
                 ui.row({ grow: 1 }, []),
@@ -371,7 +424,7 @@ module.exports = function install(env) {
                 status && status.status === "needs_auth"
                     ? ui.row({ key: `${id}-auth`, w: "full", align: "center", gap: 8 }, [
                         ui.text(I18n.T("mcpAuthHint"), Object.assign({ grow: 1 }, MUTED)),
-                        ui.button({ key: `${id}-signin`, text: I18n.T("mcpSignIn"), size: "small", onPress: () => Layout.OpenSettings("extensions") }),
+                        ui.button({ key: `${id}-signin`, text: I18n.T("mcpSignIn"), size: "small", onPress: () => env.Commands.Run("closecode.accounts.connect") }),
                     ])
                     : null,
                 status && status.status === "failed" && status.error ? ui.text(status.error, Object.assign({}, MUTED, { color: "status-danger" })) : null,
@@ -385,7 +438,8 @@ module.exports = function install(env) {
         ]
             .concat(rows.length > 0 ? rows : [ui.text(I18n.T("mcpEmpty"), MUTED)])
             .concat(others.length > 0 ? [ui.text(I18n.T("mcpOthers"), Object.assign({}, MUTED, { pt: 6 }))] : [])
-            .concat(others.map((s) => ui.row({ key: `mcp-other-${s.name}`, w: "full", align: "center", gap: 8, px: 12 }, [ui.text(s.title || s.name, BODY), statusBadge(stateOf(s))]))));
+            .concat(others.map((s) => ui.row({ key: `mcp-other-${s.name}`, w: "full", align: "center", gap: 8, px: 12 }, [ui.text(s.title || s.name, BODY), statusBadge(stateOf(s))])))
+            .concat(form.mcp ? [] : [catalogSection(configured)]));
     }
 
     // ---- Plugins ----
@@ -428,11 +482,11 @@ module.exports = function install(env) {
 
     // ---- Page ----
     function projectPicker() {
-        const dirs = projects();
-        if (store.directory && !dirs.includes(store.directory)) {
-            dirs.unshift(store.directory);
+        const list = projects();
+        if (store.directory && !list.some((p) => p.dir === store.directory)) {
+            list.unshift({ dir: store.directory, name: store.directory });
         }
-        const options = [{ value: "", label: I18n.T("projectNone") }].concat(dirs.map((d) => ({ value: d, label: d })));
+        const options = [{ value: "", label: I18n.T("projectNone") }].concat(list.map((p) => ({ value: p.dir, label: p.name === p.dir ? p.dir : `${p.name} — ${p.dir}` })));
         return ui.row({ key: "project-row", w: "full", align: "center", gap: 8 }, [
             ui.text(I18n.T("projectLabel"), Object.assign({}, BODY, { color: "text-weak" })),
             ui.select({

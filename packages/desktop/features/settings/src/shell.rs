@@ -75,10 +75,12 @@ pub(crate) fn groups_with(s: &dyn SettingsHost, plugin_pages: &[PluginPageMeta])
     if is_builtin_page_visible(s, &Page::Secrets) {
         server.push(Page::Secrets);
     }
-    server.extend([Page::Extensions, Page::Projects, Page::Worktrees, Page::Servers]);
+    // CloseCode (see FORK.md): Personalization stands where Extensions stood; Extensions itself is not listed.
+    server.extend(plugin_pages.iter().filter(|p| p.replaces_extensions).map(|p| Page::Plugin(p.id.clone())));
+    server.extend([Page::Projects, Page::Worktrees, Page::Servers]);
     let mut plugins = Vec::new();
     let mut last = Vec::new();
-    for p in plugin_pages {
+    for p in plugin_pages.iter().filter(|p| !p.replaces_extensions) {
         if p.in_about_group {
             last.push(Page::Plugin(p.id.clone()));
         } else if p.in_server_group {
@@ -100,12 +102,13 @@ fn is_builtin_page_visible(s: &dyn SettingsHost, page: &Page) -> bool {
         | Page::Shortcuts
         | Page::Providers
         | Page::Models
-        | Page::Extensions
         | Page::Projects
         | Page::Worktrees
         | Page::Servers
         | Page::Experimental
         | Page::About => true,
+        // CloseCode (see FORK.md): Settings › Personalization manages MCP servers, skills and plugins instead.
+        Page::Extensions => false,
         Page::Roles => s.settings().model_roles(),
         Page::Secrets => s.env_secrets_flag(&s.settings_pages().server.key) == Some(true),
         Page::Plugin(..) | Page::Project(..) => false,
@@ -396,8 +399,10 @@ fn nav<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, width: f32, height
     let header = show_back.then(|| back_button::<H>(p, is_project).mb(28.0));
     if let Page::Project(dir, _) = &s.settings_pages().page {
         let dir = dir.clone();
+        // CloseCode (see FORK.md): a project's extensions are managed in Settings › Personalization, for that project.
         let tabs = pages::project::Tab::ALL
             .iter()
+            .filter(|tab| **tab != pages::project::Tab::Extensions)
             .fold(col().key("settings-nav-group-0").role("tablist").focus_group().w_full().gap(4.0), |c, tab| {
                 c.child(nav_item(s, p, &Page::Project(dir.clone(), *tab), frame))
             });

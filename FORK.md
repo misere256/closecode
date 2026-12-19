@@ -108,6 +108,14 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
 - Consignes d'une conversation : pastille « Consignes » au-dessus de la zone de saisie, enregistrées comme entrée
   d'instructions de la session (`/api/experimental/session/:id/instructions/entries/conversation`).
 - Paramètres › Agent (descriptif seulement) est remplacé par cette page.
+- Elle remplace aussi Paramètres › Extensions d'OpenCode : la page prend sa place dans le groupe serveur
+  (`replaces_extensions`, `features/settings/src/shell.rs`, `apps/desktop/src/dialogs/settings/mod.rs`), Extensions
+  n'est plus listée et l'onglet Extensions d'un projet disparaît (le sélecteur de projet de la page le remplace).
+  Le code d'Extensions reste en place pour les fusions avec OpenCode.
+- Serveurs MCP recommandés (`catalog.js`) : un clic pré-remplit le formulaire ; l'enregistrement reste bloqué tant
+  qu'un blanc `<...>` (jeton, dossier) n'est pas rempli. « Se connecter » ouvre la fenêtre de connexion.
+- Menu « + » de la zone de saisie : « Skills… » et « Serveurs MCP… » ouvrent l'onglet voulu. Les projets viennent
+  de `GET /api/project`, les skills chargés ailleurs (plugins, autres dossiers) sont listés en lecture seule.
 
 ### Distribution Windows
 
