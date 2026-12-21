@@ -295,7 +295,7 @@ fn build_index(s: &dyn SettingsHost, inputs: &cache::IndexInputs<'_>) -> Vec<Ent
             "title name thread regenerate ai model automatic small",
         );
     }
-    add(Page::General, "settings-navigation-mode", key!("navigation.setting.mode.title"), Some(key!("navigation.page.title")), Some(key!("navigation.setting.mode.description")), "tabs sessions navigation sidebar layout top side vertical horizontal");
+    // Fork (see FORK.md): the Tabs / Sidebar choice is gone (CloseCode always shows the Sidebar).
     if cfg!(windows) {
         add(Page::General, "terminal-marks-pwsh", key!("rune.settings.general.row.terminalMarks.search"), None, None, "terminal shell integration prompt marks osc 133 powershell pwsh cmd git bash wsl");
     }

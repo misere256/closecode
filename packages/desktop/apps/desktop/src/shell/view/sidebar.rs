@@ -335,6 +335,8 @@ pub(super) fn region_inputs(s: &App, p: &Pal) -> impl std::hash::Hash {
         (
             matches!(rune::Tracked::untracked(&s.route), Route::Automations),
             matches!(rune::Tracked::untracked(&s.route), Route::Home) && *rune::Tracked::untracked(&s.gestures.home_open),
+            // Fork (see FORK.md): the Settings row at the sidebar's foot shows when Settings is open.
+            s.settings_open(),
         ),
         // Native gutters are measured after layout, outside Tracked state. A list must
         // rebuild once when its scrollbar appears/disappears, even if its rows are unchanged.
@@ -425,6 +427,21 @@ fn contents(s: &App, p: &Pal, top: f32, peek_shown: bool, inputs: impl std::hash
             })
         })
         .children(crate::plugin_host::sidebar_items(s, p))
+        .child(settings_row(s, p))
+}
+
+/// Fork (see FORK.md): Settings one click away at the sidebar's foot, as in Codex and Claude,
+/// instead of Home › Settings. Pressing it again closes Settings.
+fn settings_row(s: &App, p: &Pal) -> El {
+    let open = s.settings_open();
+    let label = t!("sidebar.settings");
+    col().key("sidebar-settings").w_full().mt(8.0).child(
+        action_row(p, "settings", &ic::SETTINGS_GEAR, label, crate::keymap::Bind::Settings.keycaps(), open)
+            .on_press(|s: &mut App, tx: &mut Tx| {
+                tx.instant();
+                s.toggle_settings(tx);
+            }),
+    )
 }
 
 /// Native sidebar header row (macOS/Linux side tabs), isolated in its own `"sidebar-header"`

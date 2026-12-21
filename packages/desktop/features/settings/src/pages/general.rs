@@ -216,7 +216,8 @@ fn general_section_frame(s: &dyn SettingsHost, p: &Pal, rows: Vec<(&str, El)>) -
 
 #[inline(never)]
 fn build_general_section<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
-    let mut rows = super::sidebar_nav::rows(s, p);
+    // Fork (see FORK.md): no Tabs / Sidebar choice; CloseCode always shows the Sidebar.
+    let mut rows = Vec::new();
     preferences::push_rows(s, p, MAIN_PREFERENCES, &mut rows);
     rows.push(terminal_placement_row(p, placement(s, p)));
     preferences::push_rows(s, p, TAIL_PREFERENCES, &mut rows);

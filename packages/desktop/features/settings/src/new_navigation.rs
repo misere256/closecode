@@ -10,7 +10,7 @@ named_enum! {
     NavMode {
         Tabs => "tabs", "navigation.setting.mode.tabs",
         Sessions => "sessions", "rune.navigation.mode.sidebar",
-    } default Tabs
+    } default Sessions
 }
 
 named_enum! {
@@ -128,11 +128,12 @@ pub struct NavigationSettings {
     pub running_at_bottom: bool,
 }
 
-/// Desktop defaults to Tabs, matching `TabLayout::Horizontal`; the Sidebar defaults to Recent.
+/// Fork (see FORK.md): CloseCode always uses the Sidebar (`TabLayout::Vertical`), never top Tabs;
+/// the Sidebar defaults to Recent.
 impl Default for NavigationSettings {
     fn default() -> Self {
         Self {
-            mode: NavMode::Tabs,
+            mode: NavMode::Sessions,
             sidebar_sort: SidebarSort::Recent,
             group_by: GroupBy::None,
             manual_group_by: ManualGroupBy::None,
@@ -234,7 +235,8 @@ impl NavigationSettings {
         // Side tabs were Tabs at the side; they're now the Sidebar sorted by Manual.
         let side_tabs = v["mode"].as_str() == Some("tabs") && v["tabPosition"].as_str() == Some("side");
         Self {
-            mode: if side_tabs { NavMode::Sessions } else { NavMode::parse(v["mode"].as_str()) },
+            // Fork (see FORK.md): a saved `"tabs"` mode from OpenCode reads as the Sidebar.
+            mode: NavMode::Sessions,
             sidebar_sort: if side_tabs { SidebarSort::Manual } else { SidebarSort::parse(v["sidebarSort"].as_str()) },
             group_by: GroupBy::parse(v["groupBy"].as_str()),
             manual_group_by: ManualGroupBy::parse(v["manualGroupBy"].as_str()),

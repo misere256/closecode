@@ -117,6 +117,15 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
 - Menu « + » de la zone de saisie : « Skills… » et « Serveurs MCP… » ouvrent l'onglet voulu. Les projets viennent
   de `GET /api/project`, les skills chargés ailleurs (plugins, autres dossiers) sont listés en lecture seule.
 
+### Navigation (interface à la Codex / Claude)
+
+- Toujours la barre latérale, jamais les onglets en haut d'OpenCode : `NavMode` vaut `Sessions` par défaut et un
+  mode `"tabs"` enregistré est relu comme la barre latérale (`features/settings/src/new_navigation.rs`). Le choix
+  Onglets / Barre latérale n'apparaît plus dans Paramètres › Préférences (`pages/general.rs`, recherche dans
+  `search/mod.rs`) ; `pages/sidebar_nav.rs` reste en place pour les fusions.
+- Ligne « Paramètres » fixe en bas de la barre latérale (`apps/desktop/src/shell/view/sidebar.rs`,
+  `settings_row`) : un clic ouvre les Paramètres, un second les ferme ; raccourci affiché au survol (Ctrl+,).
+
 ### Distribution Windows
 
 - Mises à jour automatiques désactivées (`packages/desktop/features/updater/src/config.rs`) : le service de mise

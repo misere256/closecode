@@ -21,6 +21,8 @@ fn pick_mode(host: &mut dyn SettingsHost, mode: NavMode, tx: &mut Tx) {
 pub(crate) const PREFERENCES: &[PreferenceRow] = &[];
 
 /// Navigation rows at the top of Settings > Preferences.
+/// Fork (see FORK.md): no longer shown (`pages/general.rs`); kept for merges with OpenCode.
+#[allow(dead_code)]
 pub(crate) fn rows<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> Vec<(&'static str, El)> {
     let nav = &s.settings().new_navigation;
     let cards = NavMode::ALL.into_iter().fold(
