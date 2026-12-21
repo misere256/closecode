@@ -166,11 +166,22 @@ depuis `O:\`.
 
 ```powershell
 bun install
-cd packages/desktop; cargo run -p opencode-desktop       # app de développement
+powershell -ExecutionPolicy Bypass -File script/fork/dev.ps1       # app de développement
+powershell -ExecutionPolicy Bypass -File script/fork/engines.ps1   # une fois : navigateur intégré et aperçus Office
 powershell -ExecutionPolicy Bypass -File script/fork/build-windows.ps1   # installeur, dans dist/fork
 ```
 
-En développement, `OPENCODE_DESKTOP_CLI_DEV=<dépôt>\packages\cli` fait lancer le serveur du dépôt par l'app.
+`script/fork/dev.ps1` lance `packages/desktop/scripts/dev-fast.ps1` avec le serveur du dépôt
+(`OPENCODE_DESKTOP_CLI_DEV=<dépôt>\packages\cli`, et `OPENCODE_DESKTOP_SERVER_CHANNEL=local` pour que l'app lise
+`service-local.json`, où ce serveur s'enregistre). Les plugins JS se rechargent à chaud, le serveur TypeScript
+tourne depuis les sources, et seul le Rust modifié se recompile. Il sert aussi les moteurs construits par
+`engines.ps1` (ports 47981 et 47982) et compile alors les aperçus Office.
+
+Prérequis sous Windows : Git, Bun, Rust (`rustup`, la version vient de `packages/desktop/rust-toolchain.toml`),
+Visual Studio Build Tools avec la charge de travail C++, et PowerShell 7. Si la première compilation échoue sur
+« `zig.exe version` timed out » (l'antivirus analyse le Zig téléchargé plus de 15 s), installer Zig 0.17.0
+(archive et SHA-256 dans `packages/desktop/crates/terminal/build_support.rs`) dans
+`%LOCALAPPDATA%\seer\ghostty-vt\zig-x86_64-windows-0.17.0`, lancer une fois `zig version`, puis recompiler.
 
 ### Synchroniser avec OpenCode
 

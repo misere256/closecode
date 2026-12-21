@@ -1,0 +1,34 @@
+# Lance CloseCode en mode dev : plugins JS rechargés à chaud, serveur TypeScript du dépôt exécuté par Bun,
+# recompilation Rust incrémentale. Les options de packages/desktop/scripts/dev-fast.ps1 passent telles quelles.
+#   powershell -ExecutionPolicy Bypass -File script/fork/dev.ps1
+# Pré-requis : bun install à la racine ; pour le navigateur intégré et les aperçus Office, script/fork/engines.ps1.
+$env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + [Environment]::GetEnvironmentVariable('Path', 'Machine')
+$repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+
+# L'app lance le serveur du dépôt (packages/cli) ; ce serveur, de version "local", s'enregistre dans
+# service-local.json, que l'app ne lit qu'avec ce canal.
+$env:OPENCODE_DESKTOP_CLI_DEV = Join-Path $repo 'packages\cli'
+$env:OPENCODE_DESKTOP_SERVER_CHANNEL = 'local'
+
+Set-Location (Join-Path $repo 'packages\desktop')
+
+# Moteurs du navigateur intégré (port 47981) et des aperçus Office (port 47982) construits par engines.ps1 :
+# une build de dev les télécharge depuis ces serveurs locaux.
+$engines = @()
+foreach ($e in @(@{ Dir = 'apps\browser-engine'; Port = 47981 }, @{ Dir = 'apps\office-engine'; Port = 47982 })) {
+  $pkg = Join-Path $e.Dir 'target\package'
+  if ((Test-Path "$pkg\index.json") -and -not (Get-NetTCPConnection -LocalPort $e.Port -State Listen -ErrorAction SilentlyContinue)) {
+    $env:PORT = $e.Port
+    $engines += Start-Process bun -ArgumentList "$($e.Dir)\scripts\serve.ts", $pkg, $e.Port -WindowStyle Hidden -PassThru
+  }
+}
+Remove-Item Env:PORT -ErrorAction SilentlyContinue
+
+# Aperçus Office compilés dès que leur moteur existe.
+[string[]]$devArgs = $args
+if (($devArgs -notcontains '-Office') -and (Test-Path 'apps\office-engine\target\package\index.json')) { $devArgs = @('-Office') + $devArgs }
+try {
+  pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/dev-fast.ps1 @devArgs
+} finally {
+  $engines | ForEach-Object { Stop-Process -Id $_.Id -ErrorAction SilentlyContinue }
+}
