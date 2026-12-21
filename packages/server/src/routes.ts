@@ -26,6 +26,7 @@ import { Session } from "@opencode/core/session"
 import { Instance } from "@opencode/core/instance/service"
 import { SessionAsset } from "@opencode/core/session/asset"
 import { SessionTransfer } from "@opencode/core/session/transfer"
+import { SessionExternal } from "@opencode/core/session/external"
 import { InstructionEntry } from "@opencode/core/session/instruction-entry"
 import { ShellSelect } from "@opencode/core/shell/select"
 import { Shell } from "@opencode/core/shell"
@@ -101,6 +102,8 @@ const applicationServiceNodes = [
   Session.node,
   Instance.node,
   SessionTransfer.node,
+  // Fork (see FORK.md): conversations taken over from Claude Code and Codex.
+  SessionExternal.node,
   SessionAsset.node,
   InstructionEntry.node,
   SdkPlugins.node,

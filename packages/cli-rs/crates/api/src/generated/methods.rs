@@ -125,6 +125,14 @@ impl Client {
     endpoint!(" `DELETE /api/credential/:credentialID` (`remove`)", credential_remove, credential_remove_call, empty, (), input: CredentialRemoveInput);
     endpoint!(" `GET /api/project` (`list`)", project_list, project_list_call, json, ProjectListOutput, input: ProjectListInput);
     endpoint!(" `PATCH /api/project/:projectID` (`update`)", project_update, project_update_call, json, ProjectUpdateOutput, input: ProjectUpdateInput);
+    endpoint!(
+        " `GET /api/experimental/transfer` (`list`)",
+        experimental_transfer_list,
+        experimental_transfer_list_call,
+        data,
+        ExperimentalTransferListOutput
+    );
+    endpoint!(" `POST /api/experimental/transfer/import` (`import`)", experimental_transfer_import, experimental_transfer_import_call, data, ExperimentalTransferImportOutput, input: ExperimentalTransferImportInput);
     endpoint!(" `GET /api/form` (`list`)", form_list, form_list_call, json, FormListOutput, input: FormListInput);
     endpoint!(" `GET /api/permission/request` (`request.list`)", permission_request_list, permission_request_list_call, json, PermissionRequestListOutput, input: PermissionRequestListInput);
     endpoint!(" `GET /api/permission/saved` (`saved.list`)", permission_saved_list, permission_saved_list_call, data, PermissionSavedListOutput, input: PermissionSavedListInput);
@@ -288,8 +296,17 @@ impl Client {
     endpoint!(" `GET /api/websearch/provider` (`providers`)", websearch_providers, websearch_providers_call, json, WebsearchProvidersOutput, input: WebsearchProvidersInput);
     endpoint!(" `POST /api/websearch` (`query`)", websearch_query, websearch_query_call, json, WebsearchQueryOutput, input: WebsearchQueryInput);
     endpoint!(" `GET /api/experimental/usage/limits` (`limits`)", experimental_usage_limits, experimental_usage_limits_call, json, ExperimentalUsageLimitsOutput, input: ExperimentalUsageLimitsInput);
+    endpoint!(" `GET /api/experimental/usage/accounts` (`accounts`)", experimental_usage_accounts, experimental_usage_accounts_call, json, ExperimentalUsageAccountsOutput, input: ExperimentalUsageAccountsInput);
     endpoint!(" `GET /api/experimental/flag` (`get`)", experimental_flag_get, experimental_flag_get_call, json, ExperimentalFlagGetOutput, input: ExperimentalFlagGetInput);
     endpoint!(" `GET /api/config` (`get`)", config_get, config_get_call, json, ConfigGetOutput, input: ConfigGetInput);
     endpoint!(" `GET /api/config/shell` (`shells`)", config_shells, config_shells_call, json, ConfigShellsOutput);
     endpoint!(" `PATCH /api/experimental/config` (`update`)", experimental_config_update, experimental_config_update_call, empty, (), input: ExperimentalConfigUpdateInput);
+    endpoint!(" `GET /api/experimental/customize` (`experimental.customize.get`)", experimental_config_experimental_customize_get, experimental_config_experimental_customize_get_call, json, ExperimentalConfigExperimentalCustomizeGetOutput, input: ExperimentalConfigExperimentalCustomizeGetInput);
+    endpoint!(" `PUT /api/experimental/customize/instructions` (`experimental.customize.instructions`)", experimental_config_experimental_customize_instructions, experimental_config_experimental_customize_instructions_call, empty, (), input: ExperimentalConfigExperimentalCustomizeInstructionsInput);
+    endpoint!(" `PUT /api/experimental/customize/skill` (`experimental.customize.skill.save`)", experimental_config_experimental_customize_skill_save, experimental_config_experimental_customize_skill_save_call, empty, (), input: ExperimentalConfigExperimentalCustomizeSkillSaveInput);
+    endpoint!(" `POST /api/experimental/customize/skill/remove` (`experimental.customize.skill.remove`)", experimental_config_experimental_customize_skill_remove, experimental_config_experimental_customize_skill_remove_call, empty, (), input: ExperimentalConfigExperimentalCustomizeSkillRemoveInput);
+    endpoint!(" `PUT /api/experimental/customize/mcp` (`experimental.customize.mcp.save`)", experimental_config_experimental_customize_mcp_save, experimental_config_experimental_customize_mcp_save_call, empty, (), input: ExperimentalConfigExperimentalCustomizeMcpSaveInput);
+    endpoint!(" `POST /api/experimental/customize/mcp/remove` (`experimental.customize.mcp.remove`)", experimental_config_experimental_customize_mcp_remove, experimental_config_experimental_customize_mcp_remove_call, empty, (), input: ExperimentalConfigExperimentalCustomizeMcpRemoveInput);
+    endpoint!(" `PUT /api/experimental/customize/plugin` (`experimental.customize.plugin.add`)", experimental_config_experimental_customize_plugin_add, experimental_config_experimental_customize_plugin_add_call, empty, (), input: ExperimentalConfigExperimentalCustomizePluginAddInput);
+    endpoint!(" `POST /api/experimental/customize/plugin/remove` (`experimental.customize.plugin.remove`)", experimental_config_experimental_customize_plugin_remove, experimental_config_experimental_customize_plugin_remove_call, empty, (), input: ExperimentalConfigExperimentalCustomizePluginRemoveInput);
 }

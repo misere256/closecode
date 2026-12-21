@@ -197,6 +197,9 @@ import type {
   ProjectListOutput,
   ProjectUpdateInput,
   ProjectUpdateOutput,
+  ExperimentalTransferListOutput,
+  ExperimentalTransferImportInput,
+  ExperimentalTransferImportOutput,
   FormListInput,
   FormListOutput,
   PermissionRequestListInput,
@@ -1499,6 +1502,28 @@ const adaptGroupProject = (raw: RawClient["server.project"]) => ({
   update: EndpointProjectUpdate(raw),
 })
 
+const EndpointExperimentalTransferList = (raw: RawClient["server.transfer"]) => () =>
+  preserveEffect<ExperimentalTransferListOutput>()(
+    raw["transfer.list"]({}).pipe(
+      Effect.mapError(mapClientError),
+      Effect.map((value) => value.data),
+    ),
+  )
+
+const EndpointExperimentalTransferImport =
+  (raw: RawClient["server.transfer"]) => (input: ExperimentalTransferImportInput) =>
+    preserveEffect<ExperimentalTransferImportOutput>()(
+      raw["transfer.import"]({ payload: { source: input["source"], id: input["id"] } }).pipe(
+        Effect.mapError(mapClientError),
+        Effect.map((value) => value.data),
+      ),
+    )
+
+const adaptGroupExperimentalTransfer = (raw: RawClient["server.transfer"]) => ({
+  list: EndpointExperimentalTransferList(raw),
+  import: EndpointExperimentalTransferImport(raw),
+})
+
 const EndpointFormList = (raw: RawClient["server.form"]) => (input?: FormListInput) =>
   preserveEffect<FormListOutput>()(
     raw["form.list"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError)),
@@ -2677,6 +2702,7 @@ const adaptClient = (raw: RawClient) => {
       voice: adaptGroupExperimentalVoice(raw["server.voice"]),
       integration: adaptGroupExperimentalIntegration(raw["server.integration"]),
       mcp: adaptGroupExperimentalMcp(raw["server.mcp"]),
+      transfer: adaptGroupExperimentalTransfer(raw["server.transfer"]),
       file: adaptGroupExperimentalFile(raw["server.fs"]),
       migration: adaptGroupExperimentalMigration(raw["server.migration"]),
       usage: adaptGroupExperimentalUsage(raw["server.usage"]),

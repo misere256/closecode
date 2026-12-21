@@ -9576,6 +9576,137 @@
         }
       }
     },
+    "/api/experimental/transfer": {
+      "get": {
+        "tags": ["transfer"],
+        "operationId": "experimental.transfer.list",
+        "parameters": [],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SessionExternal.Entry"
+                      }
+                    }
+                  },
+                  "required": ["data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Experimental: may change without compatibility guarantees. List the Claude Code and Codex conversations found on the server's machine, newest first, with the session each was already imported as.",
+        "summary": "List importable conversations"
+      }
+    },
+    "/api/experimental/transfer/import": {
+      "post": {
+        "tags": ["transfer"],
+        "operationId": "experimental.transfer.import",
+        "parameters": [],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Session.Info"
+                    }
+                  },
+                  "required": ["data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "FileNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Experimental: may change without compatibility guarantees. Import one Claude Code or Codex conversation as a session in the folder it worked in, with its messages and tool calls. Importing it again returns the same session.",
+        "summary": "Import a conversation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionExternal.ImportInput"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
     "/api/form": {
       "get": {
         "tags": ["form"],
@@ -32467,6 +32598,51 @@
         "required": ["measured", "limit", "lastOutput", "lastReasoning"],
         "additionalProperties": false
       },
+      "SessionExternal.Entry": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/SessionExternal.Source"
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "directory": {
+            "type": "string"
+          },
+          "updated": {
+            "type": "number"
+          },
+          "size": {
+            "type": "number"
+          },
+          "sessionID": {
+            "$ref": "#/components/schemas/Session.ID"
+          }
+        },
+        "required": ["source", "id", "title", "directory", "updated", "size"],
+        "additionalProperties": false
+      },
+      "SessionExternal.ImportInput": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/SessionExternal.Source"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": ["source", "id"],
+        "additionalProperties": false
+      },
+      "SessionExternal.Source": {
+        "type": "string",
+        "enum": ["claude-code", "codex"]
+      },
       "SessionGenerateResponse": {
         "type": "object",
         "properties": {
@@ -39596,6 +39772,10 @@
     {
       "name": "project",
       "description": "Project routes."
+    },
+    {
+      "name": "transfer",
+      "description": "Experimental routes importing conversations from other agents."
     },
     {
       "name": "form",

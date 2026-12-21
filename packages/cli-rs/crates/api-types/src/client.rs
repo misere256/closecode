@@ -1292,6 +1292,21 @@ pub fn project_update(input: &ProjectUpdateInput) -> Call<ProjectUpdateOutput> {
     call
 }
 
+/// `GET /api/experimental/transfer` (`list`)
+pub fn experimental_transfer_list() -> Call<ExperimentalTransferListOutput> {
+    Call::new("GET", "/api/experimental/transfer".to_owned(), Reply::Data, 200, &[400, 401])
+}
+
+/// `POST /api/experimental/transfer/import` (`import`)
+pub fn experimental_transfer_import(input: &ExperimentalTransferImportInput) -> Call<ExperimentalTransferImportOutput> {
+    let mut call =
+        Call::new("POST", "/api/experimental/transfer/import".to_owned(), Reply::Data, 200, &[400, 401, 404, 409]);
+    call.object();
+    call.field("source", &input.source);
+    call.field("id", &input.id);
+    call
+}
+
 /// `GET /api/form` (`list`)
 pub fn form_list(input: &FormListInput) -> Call<FormListOutput> {
     let mut call = Call::new("GET", "/api/form".to_owned(), Reply::Json, 200, &[400, 401, 404]);
@@ -2556,6 +2571,15 @@ pub fn experimental_usage_limits(input: &ExperimentalUsageLimitsInput) -> Call<E
     call
 }
 
+/// `GET /api/experimental/usage/accounts` (`accounts`)
+pub fn experimental_usage_accounts(input: &ExperimentalUsageAccountsInput) -> Call<ExperimentalUsageAccountsOutput> {
+    let mut call = Call::new("GET", "/api/experimental/usage/accounts".to_owned(), Reply::Json, 200, &[400, 401, 404]);
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call
+}
+
 /// `GET /api/experimental/flag` (`get`)
 pub fn experimental_flag_get(input: &ExperimentalFlagGetInput) -> Call<ExperimentalFlagGetOutput> {
     let mut call = Call::new("GET", "/api/experimental/flag".to_owned(), Reply::Json, 200, &[400, 401, 404]);
@@ -2592,6 +2616,145 @@ pub fn experimental_config_update(input: &ExperimentalConfigUpdateInput) -> Call
     if let Some(value) = &input.experimental {
         call.field("experimental", value);
     }
+    call
+}
+
+/// `GET /api/experimental/customize` (`experimental.customize.get`)
+pub fn experimental_config_experimental_customize_get(
+    input: &ExperimentalConfigExperimentalCustomizeGetInput,
+) -> Call<ExperimentalConfigExperimentalCustomizeGetOutput> {
+    let mut call = Call::new("GET", "/api/experimental/customize".to_owned(), Reply::Json, 200, &[400, 401, 404, 503]);
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call
+}
+
+/// `PUT /api/experimental/customize/instructions` (`experimental.customize.instructions`)
+pub fn experimental_config_experimental_customize_instructions(
+    input: &ExperimentalConfigExperimentalCustomizeInstructionsInput,
+) -> Call<()> {
+    let mut call = Call::new(
+        "PUT",
+        "/api/experimental/customize/instructions".to_owned(),
+        Reply::Empty,
+        204,
+        &[400, 401, 404, 503],
+    );
+    call.object();
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call.field("scope", &input.scope);
+    call.field("text", &input.text);
+    call
+}
+
+/// `PUT /api/experimental/customize/skill` (`experimental.customize.skill.save`)
+pub fn experimental_config_experimental_customize_skill_save(
+    input: &ExperimentalConfigExperimentalCustomizeSkillSaveInput,
+) -> Call<()> {
+    let mut call =
+        Call::new("PUT", "/api/experimental/customize/skill".to_owned(), Reply::Empty, 204, &[400, 401, 404, 503]);
+    call.object();
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call.field("scope", &input.scope);
+    call.field("name", &input.name);
+    call.field("description", &input.description);
+    call.field("body", &input.body);
+    call
+}
+
+/// `POST /api/experimental/customize/skill/remove` (`experimental.customize.skill.remove`)
+pub fn experimental_config_experimental_customize_skill_remove(
+    input: &ExperimentalConfigExperimentalCustomizeSkillRemoveInput,
+) -> Call<()> {
+    let mut call = Call::new(
+        "POST",
+        "/api/experimental/customize/skill/remove".to_owned(),
+        Reply::Empty,
+        204,
+        &[400, 401, 404, 503],
+    );
+    call.object();
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call.field("scope", &input.scope);
+    call.field("name", &input.name);
+    call
+}
+
+/// `PUT /api/experimental/customize/mcp` (`experimental.customize.mcp.save`)
+pub fn experimental_config_experimental_customize_mcp_save(
+    input: &ExperimentalConfigExperimentalCustomizeMcpSaveInput,
+) -> Call<()> {
+    let mut call =
+        Call::new("PUT", "/api/experimental/customize/mcp".to_owned(), Reply::Empty, 204, &[400, 401, 404, 503]);
+    call.object();
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call.field("scope", &input.scope);
+    call.field("name", &input.name);
+    call.field("config", &input.config);
+    call
+}
+
+/// `POST /api/experimental/customize/mcp/remove` (`experimental.customize.mcp.remove`)
+pub fn experimental_config_experimental_customize_mcp_remove(
+    input: &ExperimentalConfigExperimentalCustomizeMcpRemoveInput,
+) -> Call<()> {
+    let mut call = Call::new(
+        "POST",
+        "/api/experimental/customize/mcp/remove".to_owned(),
+        Reply::Empty,
+        204,
+        &[400, 401, 404, 503],
+    );
+    call.object();
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call.field("scope", &input.scope);
+    call.field("name", &input.name);
+    call
+}
+
+/// `PUT /api/experimental/customize/plugin` (`experimental.customize.plugin.add`)
+pub fn experimental_config_experimental_customize_plugin_add(
+    input: &ExperimentalConfigExperimentalCustomizePluginAddInput,
+) -> Call<()> {
+    let mut call =
+        Call::new("PUT", "/api/experimental/customize/plugin".to_owned(), Reply::Empty, 204, &[400, 401, 404, 503]);
+    call.object();
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call.field("scope", &input.scope);
+    call.field("package", &input.package);
+    call
+}
+
+/// `POST /api/experimental/customize/plugin/remove` (`experimental.customize.plugin.remove`)
+pub fn experimental_config_experimental_customize_plugin_remove(
+    input: &ExperimentalConfigExperimentalCustomizePluginRemoveInput,
+) -> Call<()> {
+    let mut call = Call::new(
+        "POST",
+        "/api/experimental/customize/plugin/remove".to_owned(),
+        Reply::Empty,
+        204,
+        &[400, 401, 404, 503],
+    );
+    call.object();
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call.field("scope", &input.scope);
+    call.field("package", &input.package);
     call
 }
 
@@ -3270,6 +3433,14 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
             })
             .cast())
         })()),
+        "experimental.transfer.list" => Some((|| Ok(experimental_transfer_list().cast()))()),
+        "experimental.transfer.import" => Some((|| {
+            Ok(experimental_transfer_import(&ExperimentalTransferImportInput {
+                source: field(input, "source")?,
+                id: field(input, "id")?,
+            })
+            .cast())
+        })()),
         "form.list" => Some((|| Ok(form_list(&FormListInput { location: field(input, "location")? }).cast()))()),
         "permission.request.list" => Some((|| {
             Ok(permission_request_list(&PermissionRequestListInput { location: field(input, "location")? }).cast())
@@ -3884,6 +4055,10 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
         "experimental.usage.limits" => Some((|| {
             Ok(experimental_usage_limits(&ExperimentalUsageLimitsInput { location: field(input, "location")? }).cast())
         })()),
+        "experimental.usage.accounts" => Some((|| {
+            Ok(experimental_usage_accounts(&ExperimentalUsageAccountsInput { location: field(input, "location")? })
+                .cast())
+        })()),
         "experimental.flag.get" => Some((|| {
             Ok(experimental_flag_get(&ExperimentalFlagGetInput { location: field(input, "location")? }).cast())
         })()),
@@ -3895,6 +4070,85 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
                 agents: field(input, "agents")?,
                 experimental: field(input, "experimental")?,
             })
+            .cast())
+        })()),
+        "experimental.config.experimental.customize.get" => Some((|| {
+            Ok(experimental_config_experimental_customize_get(&ExperimentalConfigExperimentalCustomizeGetInput {
+                location: field(input, "location")?,
+            })
+            .cast())
+        })()),
+        "experimental.config.experimental.customize.instructions" => Some((|| {
+            Ok(experimental_config_experimental_customize_instructions(
+                &ExperimentalConfigExperimentalCustomizeInstructionsInput {
+                    location: field(input, "location")?,
+                    scope: field(input, "scope")?,
+                    text: field(input, "text")?,
+                },
+            )
+            .cast())
+        })()),
+        "experimental.config.experimental.customize.skill.save" => Some((|| {
+            Ok(experimental_config_experimental_customize_skill_save(
+                &ExperimentalConfigExperimentalCustomizeSkillSaveInput {
+                    location: field(input, "location")?,
+                    scope: field(input, "scope")?,
+                    name: field(input, "name")?,
+                    description: field(input, "description")?,
+                    body: field(input, "body")?,
+                },
+            )
+            .cast())
+        })()),
+        "experimental.config.experimental.customize.skill.remove" => Some((|| {
+            Ok(experimental_config_experimental_customize_skill_remove(
+                &ExperimentalConfigExperimentalCustomizeSkillRemoveInput {
+                    location: field(input, "location")?,
+                    scope: field(input, "scope")?,
+                    name: field(input, "name")?,
+                },
+            )
+            .cast())
+        })()),
+        "experimental.config.experimental.customize.mcp.save" => Some((|| {
+            Ok(experimental_config_experimental_customize_mcp_save(
+                &ExperimentalConfigExperimentalCustomizeMcpSaveInput {
+                    location: field(input, "location")?,
+                    scope: field(input, "scope")?,
+                    name: field(input, "name")?,
+                    config: field(input, "config")?,
+                },
+            )
+            .cast())
+        })()),
+        "experimental.config.experimental.customize.mcp.remove" => Some((|| {
+            Ok(experimental_config_experimental_customize_mcp_remove(
+                &ExperimentalConfigExperimentalCustomizeMcpRemoveInput {
+                    location: field(input, "location")?,
+                    scope: field(input, "scope")?,
+                    name: field(input, "name")?,
+                },
+            )
+            .cast())
+        })()),
+        "experimental.config.experimental.customize.plugin.add" => Some((|| {
+            Ok(experimental_config_experimental_customize_plugin_add(
+                &ExperimentalConfigExperimentalCustomizePluginAddInput {
+                    location: field(input, "location")?,
+                    scope: field(input, "scope")?,
+                    package: field(input, "package")?,
+                },
+            )
+            .cast())
+        })()),
+        "experimental.config.experimental.customize.plugin.remove" => Some((|| {
+            Ok(experimental_config_experimental_customize_plugin_remove(
+                &ExperimentalConfigExperimentalCustomizePluginRemoveInput {
+                    location: field(input, "location")?,
+                    scope: field(input, "scope")?,
+                    package: field(input, "package")?,
+                },
+            )
             .cast())
         })()),
         _ => None,

@@ -98,6 +98,8 @@
 "credential.remove":{"credentialID":"s0"},
 "project.list":{"archived":true},
 "project.update":{"projectID":"s0","canonical":"s0","name":"s0","icon":{"url":"s1","override":"s1","color":"s1"},"commands":{"start":"s1"}},
+"experimental.transfer.list":{},
+"experimental.transfer.import":{"source":"claude-code","id":"s0"},
 "form.list":{"location":{"directory":"s3"}},
 "permission.request.list":{"location":{"directory":"s3"}},
 "permission.saved.list":{"projectID":"s1"},
@@ -207,8 +209,17 @@
 "websearch.providers":{"location":{"directory":"s3"}},
 "websearch.query":{"location":{"directory":"s3"},"query":"s0","providerID":"s0"},
 "experimental.usage.limits":{"location":{"directory":"s3"}},
+"experimental.usage.accounts":{"location":{"directory":"s3"}},
 "experimental.flag.get":{"location":{"directory":"s3"}},
 "config.get":{"location":{"directory":"s3"}},
 "config.shells":{},
-"experimental.config.update":{"shell":"s1","agents":{"key":{"model":"s3"}},"experimental":{"mcp_apps":true,"env_secrets":true}}
+"experimental.config.update":{"shell":"s1","agents":{"key":{"model":"s3"}},"experimental":{"mcp_apps":true,"env_secrets":true}},
+"experimental.config.experimental.customize.get":{"location":{"directory":"s3"}},
+"experimental.config.experimental.customize.instructions":{"location":{"directory":"s3"},"scope":"global","text":"s0"},
+"experimental.config.experimental.customize.skill.save":{"location":{"directory":"s3"},"scope":"global","name":"s0","description":"s0","body":"s0"},
+"experimental.config.experimental.customize.skill.remove":{"location":{"directory":"s3"},"scope":"global","name":"s0"},
+"experimental.config.experimental.customize.mcp.save":{"location":{"directory":"s3"},"scope":"global","name":"s0","config":{"type":"local","command":["s3"],"cwd":"s2","environment":{"key":"s3"},"disabled":true,"codemode":true,"timeout":{"startup":2,"catalog":2,"execution":2},"protocol":"legacy","pool":true}},
+"experimental.config.experimental.customize.mcp.remove":{"location":{"directory":"s3"},"scope":"global","name":"s0"},
+"experimental.config.experimental.customize.plugin.add":{"location":{"directory":"s3"},"scope":"global","package":"s0"},
+"experimental.config.experimental.customize.plugin.remove":{"location":{"directory":"s3"},"scope":"global","package":"s0"}
 }

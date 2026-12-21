@@ -380,6 +380,8 @@ export type ProjectCommands = { start?: string }
 
 export type ProjectTime = { created: number; updated: number; active: number; archived?: number }
 
+export type SessionExternalSource = "claude-code" | "codex"
+
 export type PermissionID = string
 
 export type PermissionSource = { type: "tool"; messageID: string; id: string }
@@ -1130,6 +1132,16 @@ export type Project = {
   commands?: ProjectCommands
   time: ProjectTime
   sandboxes: Array<string>
+}
+
+export type SessionExternalEntry = {
+  source: SessionExternalSource
+  id: string
+  title: string
+  directory: string
+  updated: number
+  size: number
+  sessionID?: SessionID
 }
 
 export type PermissionRequest = {
@@ -3957,6 +3969,10 @@ export type ProjectNotFoundError = {
 export const isProjectNotFoundError = (value: unknown): value is ProjectNotFoundError =>
   typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "ProjectNotFoundError"
 
+export type FileNotFoundError = { readonly _tag: "FileNotFoundError"; readonly path: string; readonly message: string }
+export const isFileNotFoundError = (value: unknown): value is FileNotFoundError =>
+  typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "FileNotFoundError"
+
 export type PermissionSavedNotFoundError = {
   readonly _tag: "PermissionSavedNotFoundError"
   readonly id: string
@@ -3972,10 +3988,6 @@ export type PermissionNotFoundError = {
 }
 export const isPermissionNotFoundError = (value: unknown): value is PermissionNotFoundError =>
   typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "PermissionNotFoundError"
-
-export type FileNotFoundError = { readonly _tag: "FileNotFoundError"; readonly path: string; readonly message: string }
-export const isFileNotFoundError = (value: unknown): value is FileNotFoundError =>
-  typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "FileNotFoundError"
 
 export type RpcError = {
   readonly _tag: "RpcError"
@@ -5141,6 +5153,12 @@ export type ProjectUpdateInput = {
 }
 
 export type ProjectUpdateOutput = Project
+
+export type ExperimentalTransferListOutput = { data: Array<SessionExternalEntry> }["data"]
+
+export type ExperimentalTransferImportInput = { readonly source: "claude-code" | "codex"; readonly id: string }
+
+export type ExperimentalTransferImportOutput = { data: SessionInfo }["data"]
 
 export type FormListInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 

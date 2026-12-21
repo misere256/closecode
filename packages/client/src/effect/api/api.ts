@@ -2057,6 +2057,28 @@ export interface ProjectApi<E = never> {
   readonly update: ProjectUpdateOperation<E>
 }
 
+export type ExperimentalTransferListOutput = ReadonlyArray<{
+  readonly source: "claude-code" | "codex"
+  readonly id: string
+  readonly title: string
+  readonly directory: string
+  readonly updated: number
+  readonly size: number
+  readonly sessionID?: Session.ID | undefined
+}>
+export type ExperimentalTransferListOperation<E = never> = () => Effect.Effect<ExperimentalTransferListOutput, E>
+
+export type ExperimentalTransferImportInput = { readonly source: "claude-code" | "codex"; readonly id: string }
+export type ExperimentalTransferImportOutput = Session.Info
+export type ExperimentalTransferImportOperation<E = never> = (
+  input: ExperimentalTransferImportInput,
+) => Effect.Effect<ExperimentalTransferImportOutput, E>
+
+export interface ExperimentalTransferApi<E = never> {
+  readonly list: ExperimentalTransferListOperation<E>
+  readonly import: ExperimentalTransferImportOperation<E>
+}
+
 export type FormListInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 export type FormListOutput = { readonly location: Location.PublicRef; readonly data: ReadonlyArray<Form.Info> }
 export type FormListOperation<E = never> = (input?: FormListInput) => Effect.Effect<FormListOutput, E>
@@ -3788,6 +3810,7 @@ export interface AppApi<E = never> {
     readonly voice: ExperimentalVoiceApi<E>
     readonly integration: ExperimentalIntegrationApi<E>
     readonly mcp: ExperimentalMcpApi<E>
+    readonly transfer: ExperimentalTransferApi<E>
     readonly file: ExperimentalFileApi<E>
     readonly migration: ExperimentalMigrationApi<E>
     readonly usage: ExperimentalUsageApi<E>

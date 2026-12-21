@@ -191,6 +191,9 @@ import type {
   ProjectListOutput,
   ProjectUpdateInput,
   ProjectUpdateOutput,
+  ExperimentalTransferListOutput,
+  ExperimentalTransferImportInput,
+  ExperimentalTransferImportOutput,
   FormListInput,
   FormListOutput,
   PermissionRequestListInput,
@@ -1578,6 +1581,31 @@ export function make(options: ClientOptions) {
               requestOptions,
             ),
         },
+      },
+      transfer: {
+        list: (requestOptions?: RequestOptions) =>
+          request<{ readonly data: ExperimentalTransferListOutput }>(
+            {
+              method: "GET",
+              path: `/api/experimental/transfer`,
+              successStatus: 200,
+              declaredStatuses: [400, 401],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
+        import: (input: ExperimentalTransferImportInput, requestOptions?: RequestOptions) =>
+          request<{ readonly data: ExperimentalTransferImportOutput }>(
+            {
+              method: "POST",
+              path: `/api/experimental/transfer/import`,
+              body: { source: input["source"], id: input["id"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404, 409],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
       },
       file: {
         write: (input: ExperimentalFileWriteInput, requestOptions?: RequestOptions) =>

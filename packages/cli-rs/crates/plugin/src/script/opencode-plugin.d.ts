@@ -1029,6 +1029,28 @@ declare module "opencode:plugin" {
 
   export type AbsolutePath = string
 
+  export type AccountUsageBalance = {
+    currency: string
+    total: number
+  }
+
+  export type AccountUsageEntry = {
+    credentialID: CredentialID
+    integrationID: string
+    source: "subscription" | "observed" | "balance"
+    plan?: string
+    windows: AccountUsageWindow[]
+    balances?: AccountUsageBalance[]
+    updatedAt: number
+  }
+
+  export type AccountUsageWindow = {
+    kind: string
+    usedPercent: number
+    windowMinutes?: number
+    resetsAt?: number
+  }
+
   export type AgentColor = string
 
   export type AgentID = string
@@ -1735,6 +1757,44 @@ declare module "opencode:plugin" {
   }>
 
   export type CredentialValue = CredentialOAuth | CredentialKey | CredentialExternal
+
+  export type CustomizeInstructionsEncoded = {
+    scope: "global" | "project"
+    path: string
+    text: string
+  }
+
+  export type CustomizePluginEncoded = {
+    scope: "global" | "project"
+    package: string
+  }
+
+  export type CustomizeServerEncoded = {
+    scope: "global" | "project"
+    name: string
+    config: unknown
+  }
+
+  export type CustomizeSkillEncoded = {
+    scope: "global" | "project"
+    name: string
+    description: string
+    body: string
+    path: string
+  }
+
+  export type CustomizeSnapshotEncoded = {
+    editable: boolean
+    project: string | null
+    instructions: CustomizeInstructionsEncoded[]
+    skills: CustomizeSkillEncoded[]
+    servers: CustomizeServerEncoded[]
+    plugins: CustomizePluginEncoded[]
+    configPaths: {
+      global: string
+      project: string | null
+    }
+  }
 
   export type EnvSecretID = string
 
@@ -3553,6 +3613,18 @@ declare module "opencode:plugin" {
     sessionID: SessionID
   }>
 
+  export type SessionExternalEntry = {
+    source: SessionExternalSource
+    id: string
+    title: string
+    directory: string
+    updated: number
+    size: number
+    sessionID?: SessionID
+  }
+
+  export type SessionExternalSource = "claude-code" | "codex"
+
   export type SessionForkBoundary = {
     type: "before"
     messageID: SessionMessageID
@@ -5123,6 +5195,57 @@ declare module "opencode:plugin" {
         tunnel: (input?: {}) => Promise<boolean>
       }
       config: {
+        experimental: {
+          customize: {
+            get: (input?: {
+              location?: { directory?: string }
+            }) => Promise<CustomizeSnapshotEncoded>
+            instructions: (input: {
+              location?: { directory?: string }
+              scope: "global" | "project"
+              text: string
+            }) => Promise<void>
+            mcp: {
+              remove: (input: {
+                location?: { directory?: string }
+                scope: "global" | "project"
+                name: string
+              }) => Promise<void>
+              save: (input: {
+                location?: { directory?: string }
+                scope: "global" | "project"
+                name: string
+                config: McpLocalConfigEncoded | McpRemoteConfigEncoded
+              }) => Promise<void>
+            }
+            plugin: {
+              add: (input: {
+                location?: { directory?: string }
+                scope: "global" | "project"
+                package: string
+              }) => Promise<void>
+              remove: (input: {
+                location?: { directory?: string }
+                scope: "global" | "project"
+                package: string
+              }) => Promise<void>
+            }
+            skill: {
+              remove: (input: {
+                location?: { directory?: string }
+                scope: "global" | "project"
+                name: string
+              }) => Promise<void>
+              save: (input: {
+                location?: { directory?: string }
+                scope: "global" | "project"
+                name: string
+                description: string
+                body: string
+              }) => Promise<void>
+            }
+          }
+        }
         update: (input?: {
           shell?: string | null
           agents?: Record<string, {
@@ -5556,7 +5679,20 @@ declare module "opencode:plugin" {
           }>
         }>
       }
+      transfer: {
+        import: (input: {
+          source: SessionExternalSource
+          id: string
+        }) => Promise<SessionInfo>
+        list: (input?: {}) => Promise<SessionExternalEntry[]>
+      }
       usage: {
+        accounts: (input?: {
+          location?: { directory?: string }
+        }) => Promise<{
+          location: LocationPublicRef
+          data: AccountUsageEntry[]
+        }>
         limits: (input?: {
           location?: { directory?: string }
         }) => Promise<{

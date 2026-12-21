@@ -1,0 +1,23 @@
+{
+  "title": "Transfer",
+  "description": "Continue here the conversations of Claude Code and Codex found on this computer",
+  "intro": "Each conversation is imported with its whole history (messages, reasoning and tool calls) into the folder it worked in, and continues with any model and account. The original stays untouched in its app.",
+  "where": "Looked for in {{claude}} (Claude Code) and {{codex}} (Codex), on the server's computer.",
+  "offline": "No server connected",
+  "loading": "Looking for conversations…",
+  "loadFailed": "Could not list the conversations: {{error}}",
+  "retry": "Retry",
+  "refresh": "Refresh",
+  "filterAll": "All",
+  "empty": "No conversation found.",
+  "emptyFilter": "No conversation from this app.",
+  "import": "Import",
+  "importAll": "Import all ({{count}})",
+  "importing": "Importing {{done}}/{{total}}…",
+  "imported": "Imported",
+  "importedToast": "Conversation imported",
+  "importedHint": "It is in the sidebar, in the project {{project}}.",
+  "importedAllToast": "{{count}} conversations imported",
+  "importFailed": "Import failed",
+  "cmdOpen": "Transfer: import conversations from Claude Code or Codex"
+}

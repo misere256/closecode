@@ -126,6 +126,29 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
 - Ligne « Paramètres » fixe en bas de la barre latérale (`apps/desktop/src/shell/view/sidebar.rs`,
   `settings_row`) : un clic ouvre les Paramètres, un second les ferme ; raccourci affiché au survol (Ctrl+,).
 
+### Transfert de conversations (Claude Code, Codex)
+
+- Paramètres › Transfert (plugin `packages/desktop/plugins/transfer`, commande « Transfert : importer des
+  conversations… » dans la palette) liste les conversations que Claude Code (`~/.claude/projects/*/*.jsonl`, ou
+  `CLAUDE_CONFIG_DIR`) et Codex (`~/.codex/sessions` et `archived_sessions`, ou `CODEX_HOME`) gardent sur l'ordinateur
+  du serveur, et les importe une à une ou toutes. Une conversation importée apparaît dans la barre latérale, dans
+  le projet du dossier où elle travaillait (le dossier personnel si ce dossier n'existe plus), et continue avec
+  n'importe quel modèle et compte. L'originale n'est pas touchée.
+- Serveur : `packages/core/src/session/external.ts` lit les fichiers et les convertit en transcription OpenCode,
+  importée par `SessionTransfer` comme un export. Claude Code : une étape par message d'API, résultats d'outils
+  rangés dans leur appel, sous-agents (`isSidechain`), rappels système et échos de commandes écartés. Codex : les
+  `response_item`, sans le contexte que Codex ajoute (`<environment_context>`, instructions AGENTS.md…), une
+  nouvelle étape après des résultats d'outils. Résultats d'outils coupés à 30 000 caractères.
+- L'ID de session vient de celui de la conversation (`ses_claude_<id>`, `ses_codex_<id>`) : un second import
+  retrouve la même session au lieu d'en créer une autre. Origine gardée dans les métadonnées (`closecode.import`).
+- Routes `GET /api/experimental/transfer` et `POST /api/experimental/transfer/import`
+  (`packages/protocol/src/groups/transfer.ts`, `packages/server/src/handlers/transfer.ts`). Test :
+  `packages/core/test/session-external.test.ts`.
+- Pas encore : ChatGPT et claude.ai (via leur export ZIP officiel), et un bouton « Ouvrir » après l'import (les
+  plugins n'ont pas d'API pour ouvrir une session).
+- `bun run generate` échouait sous Windows (chemins tirés de `URL.pathname`) : les scripts de
+  `packages/cli-rs/script` utilisent `fileURLToPath`.
+
 ### Distribution Windows
 
 - Mises à jour automatiques désactivées (`packages/desktop/features/updater/src/config.rs`) : le service de mise

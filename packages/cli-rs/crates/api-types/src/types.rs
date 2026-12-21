@@ -8357,6 +8357,41 @@ pub struct ProjectUpdateInput {
 /// Output of `Client::project_update`.
 pub type ProjectUpdateOutput = Project;
 
+literal_enum! {
+/// `SessionExternal.Source`
+SessionExternalSource {
+    ClaudeCode => "claude-code",
+    Codex => "codex",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SessionExternalEntry {
+    pub source: SessionExternalSource,
+    pub id: String,
+    pub title: String,
+    pub directory: String,
+    #[serde(serialize_with = "crate::ser::number")]
+    pub updated: f64,
+    #[serde(serialize_with = "crate::ser::number")]
+    pub size: f64,
+    #[serde(rename = "sessionID", default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<SessionID>,
+}
+
+/// Output of `Client::experimental_transfer_list`.
+pub type ExperimentalTransferListOutput = Vec<SessionExternalEntry>;
+
+/// Input of `Client::experimental_transfer_import`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExperimentalTransferImportInput {
+    pub source: SessionExternalSource,
+    pub id: String,
+}
+
+/// Output of `Client::experimental_transfer_import`.
+pub type ExperimentalTransferImportOutput = SessionInfo;
+
 /// Input of `Client::form_list`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct FormListInput {
@@ -13961,6 +13996,70 @@ pub struct ExperimentalUsageLimitsOutput {
     pub data: Option<UsageLimitsInfo>,
 }
 
+/// Input of `Client::experimental_usage_accounts`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalUsageAccountsInput {
+    pub location: Option<LocationQueryInput>,
+}
+
+literal_enum! {
+AccountUsageEntrySource {
+    Subscription => "subscription",
+    Observed => "observed",
+    Balance => "balance",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AccountUsageWindow {
+    pub kind: String,
+    #[serde(rename = "usedPercent", serialize_with = "crate::ser::number")]
+    pub used_percent: f64,
+    #[serde(
+        rename = "windowMinutes",
+        default,
+        serialize_with = "crate::ser::option_number",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub window_minutes: Option<f64>,
+    #[serde(
+        rename = "resetsAt",
+        default,
+        serialize_with = "crate::ser::option_number",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub resets_at: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AccountUsageBalance {
+    pub currency: String,
+    #[serde(serialize_with = "crate::ser::number")]
+    pub total: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AccountUsageEntry {
+    #[serde(rename = "credentialID")]
+    pub credential_id: CredentialID,
+    #[serde(rename = "integrationID")]
+    pub integration_id: String,
+    pub source: AccountUsageEntrySource,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<String>,
+    pub windows: Vec<AccountUsageWindow>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub balances: Option<Vec<AccountUsageBalance>>,
+    #[serde(rename = "updatedAt", serialize_with = "crate::ser::number")]
+    pub updated_at: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ExperimentalUsageAccountsOutput {
+    pub location: LocationPublicRef,
+    pub data: Vec<AccountUsageEntry>,
+}
+
 /// Input of `Client::experimental_flag_get`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ExperimentalFlagGetInput {
@@ -15169,6 +15268,130 @@ pub struct ExperimentalConfigUpdateInput {
     pub experimental: Option<ExperimentalConfigUpdateInputExperimental>,
 }
 
+/// Input of `Client::experimental_config_experimental_customize_get`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalConfigExperimentalCustomizeGetInput {
+    pub location: Option<LocationQueryInput>,
+}
+
+literal_enum! {
+CustomizeInstructionsScope {
+    Global => "global",
+    Project => "project",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CustomizeInstructions {
+    pub scope: CustomizeInstructionsScope,
+    pub path: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CustomizeSkill {
+    pub scope: CustomizeInstructionsScope,
+    pub name: String,
+    pub description: String,
+    pub body: String,
+    pub path: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CustomizeServer {
+    pub scope: CustomizeInstructionsScope,
+    pub name: String,
+    pub config: serde_json::Value,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CustomizePlugin {
+    pub scope: CustomizeInstructionsScope,
+    pub package: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct CustomizeSnapshotConfigPaths {
+    pub global: String,
+    #[serde(default)]
+    pub project: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct CustomizeSnapshot {
+    pub editable: bool,
+    #[serde(default)]
+    pub project: Option<String>,
+    pub instructions: Vec<CustomizeInstructions>,
+    pub skills: Vec<CustomizeSkill>,
+    pub servers: Vec<CustomizeServer>,
+    pub plugins: Vec<CustomizePlugin>,
+    #[serde(rename = "configPaths")]
+    pub config_paths: CustomizeSnapshotConfigPaths,
+}
+
+/// Output of `Client::experimental_config_experimental_customize_get`.
+pub type ExperimentalConfigExperimentalCustomizeGetOutput = CustomizeSnapshot;
+
+/// Input of `Client::experimental_config_experimental_customize_instructions`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExperimentalConfigExperimentalCustomizeInstructionsInput {
+    pub location: Option<LocationQueryInput>,
+    pub scope: CustomizeInstructionsScope,
+    pub text: String,
+}
+
+/// Input of `Client::experimental_config_experimental_customize_skill_save`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExperimentalConfigExperimentalCustomizeSkillSaveInput {
+    pub location: Option<LocationQueryInput>,
+    pub scope: CustomizeInstructionsScope,
+    pub name: String,
+    pub description: String,
+    pub body: String,
+}
+
+/// Input of `Client::experimental_config_experimental_customize_skill_remove`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExperimentalConfigExperimentalCustomizeSkillRemoveInput {
+    pub location: Option<LocationQueryInput>,
+    pub scope: CustomizeInstructionsScope,
+    pub name: String,
+}
+
+/// Input of `Client::experimental_config_experimental_customize_mcp_save`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExperimentalConfigExperimentalCustomizeMcpSaveInput {
+    pub location: Option<LocationQueryInput>,
+    pub scope: CustomizeInstructionsScope,
+    pub name: String,
+    pub config: ExperimentalMcpAddInputConfig,
+}
+
+/// Input of `Client::experimental_config_experimental_customize_mcp_remove`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExperimentalConfigExperimentalCustomizeMcpRemoveInput {
+    pub location: Option<LocationQueryInput>,
+    pub scope: CustomizeInstructionsScope,
+    pub name: String,
+}
+
+/// Input of `Client::experimental_config_experimental_customize_plugin_add`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExperimentalConfigExperimentalCustomizePluginAddInput {
+    pub location: Option<LocationQueryInput>,
+    pub scope: CustomizeInstructionsScope,
+    pub package: String,
+}
+
+/// Input of `Client::experimental_config_experimental_customize_plugin_remove`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExperimentalConfigExperimentalCustomizePluginRemoveInput {
+    pub location: Option<LocationQueryInput>,
+    pub scope: CustomizeInstructionsScope,
+    pub package: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct InvalidRequestError {
     #[serde(rename = "_tag")]
@@ -15589,6 +15812,18 @@ impl crate::TaggedError for ProjectNotFoundError {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct FileNotFoundError {
+    #[serde(rename = "_tag")]
+    pub tag: String,
+    pub path: String,
+    pub message: String,
+}
+
+impl crate::TaggedError for FileNotFoundError {
+    const TAG: &'static str = "FileNotFoundError";
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct PermissionSavedNotFoundError {
     #[serde(rename = "_tag")]
     pub tag: String,
@@ -15611,18 +15846,6 @@ pub struct PermissionNotFoundError {
 
 impl crate::TaggedError for PermissionNotFoundError {
     const TAG: &'static str = "PermissionNotFoundError";
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-pub struct FileNotFoundError {
-    #[serde(rename = "_tag")]
-    pub tag: String,
-    pub path: String,
-    pub message: String,
-}
-
-impl crate::TaggedError for FileNotFoundError {
-    const TAG: &'static str = "FileNotFoundError";
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
