@@ -1,0 +1,16 @@
+Bring the work done in this worktree back into the project's main checkout.
+
+---
+
+Input: $ARGUMENTS
+
+---
+
+The input, when given, names the branch to merge into. Otherwise merge into the branch checked out in the main checkout.
+
+1. **Find both checkouts.** Run `git rev-parse --show-toplevel` and `git worktree list --porcelain`. The first entry of the list is the main checkout. If the current directory is the main checkout itself, there is nothing to merge: say so and stop.
+2. **Commit the work here.** Run `git status --short` in this worktree. If anything is uncommitted, review it with `git diff`, then commit it with a short conventional message describing the change. Never discard or reset changes. If this worktree is on a detached HEAD, create a branch for it first with `git switch -c <a short name for the work>`.
+3. **Check the main checkout.** Run `git -C <main checkout> status --short`. If it has uncommitted changes, stop and tell the user: do not stash, commit or discard them yourself.
+4. **Merge.** If the input named a branch other than the one checked out in the main checkout, stop and ask before switching branches there. Otherwise run `git -C <main checkout> merge --no-ff <this worktree's branch>`.
+5. **Conflicts.** If the merge stops on conflicts, resolve the ones whose right answer is clear from both sides, `git add` them and conclude the merge. If any conflict needs a judgment call, run `git -C <main checkout> merge --abort` and list the conflicting files with what each side changed.
+6. **Report.** Say which commits were merged into which branch, or why nothing was. Do not push, and do not delete this worktree or its branch: the user can remove the worktree from the app when they no longer need it.

@@ -7,6 +7,7 @@ import { Command } from "../command.js"
 import { Location } from "../location.js"
 import { Mcp } from "../mcp/index.js"
 import PROMPT_INITIALIZE from "./command/initialize.txt"
+import PROMPT_MERGE_WORKTREE from "./command/merge-worktree.txt"
 import PROMPT_REVIEW from "./command/review.txt"
 import PROMPT_SECURITY_REVIEW from "./command/security-review.txt"
 
@@ -33,6 +34,8 @@ export const Plugin = define({
         ["review", "review changes [commit|branch|pr], defaults to uncommitted", PROMPT_REVIEW],
         // Fork (see FORK.md): a security review, as Claude Code's /security-review.
         ["security-review", "security review of changes [commit|branch|pr], defaults to uncommitted", PROMPT_SECURITY_REVIEW],
+        // Fork (see FORK.md): a session in its own worktree hands its work back to the main checkout.
+        ["merge-worktree", "merge this worktree's work into the main checkout [branch]", PROMPT_MERGE_WORKTREE],
       ] as const) {
         editor.add({
           name,
