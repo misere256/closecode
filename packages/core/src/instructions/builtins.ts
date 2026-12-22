@@ -3,6 +3,8 @@ export * as InstructionBuiltIns from "./builtins.js"
 import { makeLocationNode } from "@opencode/util/effect/app-node"
 import { Context, DateTime, Effect, Layer, Schema } from "effect"
 import { Global } from "@opencode/util/global"
+import path from "path"
+import { Flag } from "../flag.js"
 import { Location } from "../location.js"
 import { Instructions } from "./index.js"
 
@@ -26,6 +28,9 @@ const layer = Layer.effect(
   Effect.gen(function* () {
     const global = yield* Global.Service
     const location = yield* Location.Service
+    const flag = yield* Flag.Service
+    // Fork (see FORK.md): the home memory's index, loaded into every session as Claude Code loads its MEMORY.md.
+    const index = path.join(global.data, "files", "memory", "MEMORY.md")
     return Service.of({
       load: (input) =>
         Effect.succeed(
@@ -68,6 +73,22 @@ const layer = Layer.effect(
                   `The server temporary directory ${path} no longer applies while running on another machine.`,
               },
             }),
+            Instructions.make({
+              key: Instructions.Key.make("core/memory-index"),
+              codec: Schema.toCodecJson(Schema.String),
+              read: flag
+                .enabled("home_memory")
+                .pipe(
+                  Effect.flatMap((enabled) =>
+                    enabled && !input?.cwd?.machine ? readIndex(index) : Effect.succeed(Instructions.removed),
+                  ),
+                ),
+              render: {
+                initial: (text) => memory(index, text),
+                changed: (_previous, text) => memory(index, text),
+                removed: () => `Your memory index ${index} is no longer loaded.`,
+              },
+            }),
           ]),
         ),
     })
@@ -105,7 +126,33 @@ function environment(
 
 const box = (lines: ReadonlyArray<string>) => ["<env>", ...lines, "</env>"].join("\n")
 
+const INDEX_LINES = 200
+
+/** The index's first lines, or nothing while it is missing or empty. */
+const readIndex = (file: string) =>
+  Effect.promise(() =>
+    Bun.file(file)
+      .text()
+      .catch(() => ""),
+  ).pipe(
+    Effect.map((text) => {
+      const trimmed = text.trim()
+      if (trimmed.length === 0) return Instructions.removed
+      const lines = trimmed.split("\n")
+      if (lines.length <= INDEX_LINES) return trimmed
+      return [...lines.slice(0, INDEX_LINES), `(${lines.length - INDEX_LINES} more lines in the file)`].join("\n")
+    }),
+  )
+
+const memory = (file: string, text: string) =>
+  [
+    `Your memory index (${file}), loaded automatically. Each line points to a note in the same folder; read a note when it is relevant, and keep this index current when you add, rename or delete one.`,
+    "<memory-index>",
+    text,
+    "</memory-index>",
+  ].join("\n")
+
 const preferTemporary = (path: string) =>
   `Prefer ${path} over generic system temporary directories such as /tmp; it is pre-created and approved for external access.`
 
-export const node = makeLocationNode({ service: Service, layer, deps: [Global.node, Location.node] })
+export const node = makeLocationNode({ service: Service, layer, deps: [Global.node, Location.node, Flag.node] })

@@ -42,6 +42,8 @@ const every = (
   model_speeds: { enabled: false, source: "default" },
   idle_compaction: { enabled: false, source: "default" },
   opencode_api: local,
+  // Fork (see FORK.md): on in releases too, so a state that turns flags off leaves it on by default.
+  home_memory: state.enabled ? state : { enabled: true, source: "default" },
 })
 
 describe("Flag.resolve", () => {
@@ -54,6 +56,19 @@ describe("Flag.resolve", () => {
     expect(Flag.resolve({ entries: [], channel })).toEqual(
       every({ enabled, source: "default" }, { enabled, source: "default" }),
     )
+  })
+
+  test("home_memory is on in releases too, and still turns off", () => {
+    for (const channel of ["latest", "beta", "unknown"])
+      expect(Flag.resolve({ entries: [], channel }).home_memory).toEqual({ enabled: true, source: "default" })
+    expect(Flag.resolve({ entries: [], channel: "latest", overrides: "-home_memory" }).home_memory).toEqual({
+      enabled: false,
+      source: "env",
+    })
+    expect(Flag.resolve({ entries: [document({ home_memory: false })], channel: "latest" }).home_memory).toEqual({
+      enabled: false,
+      source: "config",
+    })
   })
 
   test.each(["todo", "codemode_wait", "env_secrets", "model_speeds", "idle_compaction"] as const)(

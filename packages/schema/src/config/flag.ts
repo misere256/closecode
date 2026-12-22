@@ -74,5 +74,11 @@ export const optInOnly: ReadonlySet<Key> = new Set([
   "idle_compaction",
 ])
 
+/**
+ * Fork (see FORK.md): flags CloseCode turns on in its releases as well, still overridable with `OPENCODE_FLAGS` or
+ * `experimental.<key>`. `home_memory` is CloseCode's automatic memory, as in Claude Code.
+ */
+export const onInReleases: ReadonlySet<Key> = new Set(["home_memory"])
+
 /** Flags that stay off outside local and dev builds, whatever `OPENCODE_FLAGS` or config say. */
 export const localOnly: ReadonlySet<Key> = new Set(["opencode_api"])

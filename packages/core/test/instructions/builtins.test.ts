@@ -1,5 +1,7 @@
 import { describe, expect } from "bun:test"
+import { mkdirSync, mkdtempSync, rmSync } from "fs"
 import os from "os"
+import path from "path"
 import { Effect, Layer } from "effect"
 import { TestClock } from "effect/testing"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
@@ -16,6 +18,9 @@ const directory = AbsolutePath.make(FSUtil.resolve("/repo/packages/core"))
 const projectDirectory = AbsolutePath.make(FSUtil.resolve("/repo"))
 const timestamp = Date.parse("2026-06-03T12:00:00.000Z")
 const temporary = os.tmpdir()
+// Its own data folder, so the real home memory index is never read.
+const data = mkdtempSync(path.join(temporary, "builtins-data-"))
+const index = path.join(data, "files", "memory", "MEMORY.md")
 const localDate = (time: number) => new Date(time).toDateString()
 const locationLayer = Layer.succeed(
   Location.Service,
@@ -29,7 +34,7 @@ const locationLayer = Layer.succeed(
 const it = testEffect(
   AppNodeBuilder.build(InstructionBuiltIns.node, [
     Location.node.replace(locationLayer),
-    Global.node.replace(Global.layerWith({ config: temporary, tmp: temporary })),
+    Global.node.replace(Global.layerWith({ config: temporary, tmp: temporary, data })),
   ]),
 )
 
@@ -55,6 +60,23 @@ describe("InstructionBuiltIns", () => {
           `Prefer ${temporary} over generic system temporary directories such as /tmp; it is pre-created and approved for external access.`,
         ].join("\n"),
       )
+    }),
+  )
+
+  it.effect("loads the home memory index while it has notes", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(timestamp)
+      const context = yield* InstructionBuiltIns.Service
+      mkdirSync(path.dirname(index), { recursive: true })
+      yield* Effect.promise(() => Bun.write(index, "- [Preferences](preferences.md): replies in French\n"))
+
+      const loaded = yield* readInitial(yield* context.load())
+      expect(loaded.text).toContain(`Your memory index (${index}), loaded automatically.`)
+      expect(loaded.text).toContain("<memory-index>\n- [Preferences](preferences.md): replies in French\n</memory-index>")
+
+      const remote = yield* readInitial(yield* context.load({ cwd: { path: "gpu:/work/app", machine: "gpu" } }))
+      expect(remote.values["core/memory-index"]).toBeUndefined()
+      rmSync(path.dirname(index), { recursive: true, force: true })
     }),
   )
 
