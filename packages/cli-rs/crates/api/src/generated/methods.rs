@@ -141,6 +141,15 @@ impl Client {
         ExperimentalDevicesListOutput
     );
     endpoint!(" `DELETE /api/experimental/devices/:deviceID` (`revoke`)", experimental_devices_revoke, experimental_devices_revoke_call, empty, (), input: ExperimentalDevicesRevokeInput);
+    endpoint!(
+        " `GET /api/experimental/webpush` (`key`)",
+        experimental_webpush_key,
+        experimental_webpush_key_call,
+        data,
+        ExperimentalWebpushKeyOutput
+    );
+    endpoint!(" `PUT /api/experimental/webpush` (`subscribe`)", experimental_webpush_subscribe, experimental_webpush_subscribe_call, empty, (), input: ExperimentalWebpushSubscribeInput);
+    endpoint!(" `DELETE /api/experimental/webpush` (`unsubscribe`)", experimental_webpush_unsubscribe, experimental_webpush_unsubscribe_call, empty, (), input: ExperimentalWebpushUnsubscribeInput);
     endpoint!(" `GET /api/form` (`list`)", form_list, form_list_call, json, FormListOutput, input: FormListInput);
     endpoint!(" `GET /api/permission/request` (`request.list`)", permission_request_list, permission_request_list_call, json, PermissionRequestListOutput, input: PermissionRequestListInput);
     endpoint!(" `GET /api/permission/saved` (`saved.list`)", permission_saved_list, permission_saved_list_call, data, PermissionSavedListOutput, input: PermissionSavedListInput);

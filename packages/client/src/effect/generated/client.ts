@@ -203,6 +203,11 @@ import type {
   ExperimentalDevicesListOutput,
   ExperimentalDevicesRevokeInput,
   ExperimentalDevicesRevokeOutput,
+  ExperimentalWebpushKeyOutput,
+  ExperimentalWebpushSubscribeInput,
+  ExperimentalWebpushSubscribeOutput,
+  ExperimentalWebpushUnsubscribeInput,
+  ExperimentalWebpushUnsubscribeOutput,
   FormListInput,
   FormListOutput,
   PermissionRequestListInput,
@@ -1550,6 +1555,34 @@ const adaptGroupExperimentalDevices = (raw: RawClient["server.devices"]) => ({
   revoke: EndpointExperimentalDevicesRevoke(raw),
 })
 
+const EndpointExperimentalWebpushKey = (raw: RawClient["server.webpush"]) => () =>
+  preserveEffect<ExperimentalWebpushKeyOutput>()(
+    raw["webpush.key"]({}).pipe(
+      Effect.mapError(mapClientError),
+      Effect.map((value) => value.data),
+    ),
+  )
+
+const EndpointExperimentalWebpushSubscribe =
+  (raw: RawClient["server.webpush"]) => (input: ExperimentalWebpushSubscribeInput) =>
+    preserveEffect<ExperimentalWebpushSubscribeOutput>()(
+      raw["webpush.subscribe"]({
+        payload: { endpoint: input["endpoint"], keys: input["keys"], name: input["name"] },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const EndpointExperimentalWebpushUnsubscribe =
+  (raw: RawClient["server.webpush"]) => (input: ExperimentalWebpushUnsubscribeInput) =>
+    preserveEffect<ExperimentalWebpushUnsubscribeOutput>()(
+      raw["webpush.unsubscribe"]({ query: { endpoint: input["endpoint"] } }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const adaptGroupExperimentalWebpush = (raw: RawClient["server.webpush"]) => ({
+  key: EndpointExperimentalWebpushKey(raw),
+  subscribe: EndpointExperimentalWebpushSubscribe(raw),
+  unsubscribe: EndpointExperimentalWebpushUnsubscribe(raw),
+})
+
 const EndpointFormList = (raw: RawClient["server.form"]) => (input?: FormListInput) =>
   preserveEffect<FormListOutput>()(
     raw["form.list"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError)),
@@ -2749,6 +2782,7 @@ const adaptClient = (raw: RawClient) => {
       mcp: adaptGroupExperimentalMcp(raw["server.mcp"]),
       transfer: adaptGroupExperimentalTransfer(raw["server.transfer"]),
       devices: adaptGroupExperimentalDevices(raw["server.devices"]),
+      webpush: adaptGroupExperimentalWebpush(raw["server.webpush"]),
       file: adaptGroupExperimentalFile(raw["server.fs"]),
       migration: adaptGroupExperimentalMigration(raw["server.migration"]),
       usage: adaptGroupExperimentalUsage(raw["server.usage"]),

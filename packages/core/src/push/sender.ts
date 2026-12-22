@@ -8,6 +8,7 @@ import { httpClient } from "@opencode/util/effect/app-node-platform"
 import { KV } from "../kv.js"
 import { PushCrypto } from "./crypto.js"
 import { PushList } from "./list.js"
+import { PushWeb } from "./web.js"
 
 export interface Notification {
   /** What a later `clear` names: the permission request, the form, the session for a finished turn, or a plugin's id. */
@@ -168,6 +169,7 @@ const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const list = yield* PushList.Service
+    const web = yield* PushWeb.Service
     const kv = yield* KV.Service
     const http = yield* HttpClient.HttpClient
     const scope = yield* Scope.Scope
@@ -204,6 +206,12 @@ const layer = Layer.effect(
     const deliver = Effect.fn("PushSender.deliver")(function* (notification: Notification) {
       const targets = yield* list.targets()
       if (targets.settings.paused) return
+      // Fork (see FORK.md): the web app on a phone's home screen, following the session's bell.
+      const bell = targets.sessions[notification.sessionID]?.level
+      if (bell !== "none" && (bell !== "attention" || notification.attention))
+        yield* web
+          .send({ id: notification.id, title: notification.title, body: notification.body, session: notification.sessionID })
+          .pipe(Effect.forkIn(scope))
       const devices = targets.devices.filter((device) => {
         if (device.paused) return false
         const wanted = level(device, targets.sessions, notification.sessionID)
@@ -267,4 +275,4 @@ const layer = Layer.effect(
   }),
 )
 
-export const node = makeGlobalNode({ service: Service, layer, deps: [PushList.node, KV.node, httpClient] })
+export const node = makeGlobalNode({ service: Service, layer, deps: [PushList.node, PushWeb.node, KV.node, httpClient] })

@@ -42,6 +42,8 @@ import { ConfigGroup } from "./groups/config.js"
 import { TransferGroup } from "./groups/transfer.js"
 // Fork (see FORK.md): the devices paired with this server, each revocable.
 import { DevicesGroup } from "./groups/devices.js"
+// Fork (see FORK.md): notifications for the web app, through Web Push.
+import { WebPushGroup } from "./groups/webpush.js"
 
 type LocationGroups<LocationId extends HttpApiMiddleware.AnyId> =
   | HttpApiGroup.AddMiddleware<typeof AgentGroup, LocationId>
@@ -114,6 +116,7 @@ type ApiGroups<
   | typeof ProjectGroup
   | typeof TransferGroup
   | typeof DevicesGroup
+  | typeof WebPushGroup
   | LocationGroups<LocationId>
   | LocationGroup<LocationId, LocationService>
   | PtyGroups<LocationId, LocationService>
@@ -192,6 +195,7 @@ const makeApiFromGroup = <
     .add(ProjectGroup)
     .add(TransferGroup)
     .add(DevicesGroup)
+    .add(WebPushGroup)
     .add(makeFormGroup(locationMiddleware))
     .add(makePermissionGroup(locationMiddleware, sessionLocationMiddleware))
     .add(FileSystemGroup.middleware(locationMiddleware))

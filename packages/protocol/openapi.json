@@ -9803,6 +9803,140 @@
         "summary": "Revoke a paired device"
       }
     },
+    "/api/experimental/webpush": {
+      "get": {
+        "tags": ["webpush"],
+        "operationId": "experimental.webpush.key",
+        "parameters": [],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/WebPushKey"
+                    }
+                  },
+                  "required": ["data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Experimental: may change without compatibility guarantees. The server's VAPID public key, which a browser subscribes with.",
+        "summary": "Get the Web Push key"
+      },
+      "put": {
+        "tags": ["webpush"],
+        "operationId": "experimental.webpush.subscribe",
+        "parameters": [],
+        "security": [],
+        "responses": {
+          "204": {
+            "description": "<No Content>"
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Experimental: may change without compatibility guarantees. Save a browser's push subscription; the server then sends it the same notifications as the phone app. Saving the same endpoint again replaces it.",
+        "summary": "Subscribe a browser to notifications",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebPushSubscription"
+              }
+            }
+          },
+          "required": true
+        }
+      },
+      "delete": {
+        "tags": ["webpush"],
+        "operationId": "experimental.webpush.unsubscribe",
+        "parameters": [
+          {
+            "name": "endpoint",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "204": {
+            "description": "<No Content>"
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Experimental: may change without compatibility guarantees. Forget a browser's push subscription. Forgetting an unknown endpoint does nothing.",
+        "summary": "Unsubscribe a browser from notifications"
+      }
+    },
     "/api/form": {
       "get": {
         "tags": ["form"],
@@ -34903,6 +35037,49 @@
         "required": ["type"],
         "additionalProperties": false
       },
+      "WebPushKey": {
+        "type": "object",
+        "properties": {
+          "publicKey": {
+            "type": "string"
+          }
+        },
+        "required": ["publicKey"],
+        "additionalProperties": false
+      },
+      "WebPushSubscription": {
+        "type": "object",
+        "properties": {
+          "endpoint": {
+            "type": "string"
+          },
+          "keys": {
+            "type": "object",
+            "properties": {
+              "p256dh": {
+                "type": "string"
+              },
+              "auth": {
+                "type": "string"
+              }
+            },
+            "required": ["p256dh", "auth"],
+            "additionalProperties": false
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["endpoint", "keys"],
+        "additionalProperties": false
+      },
       "WebSearch.ID": {
         "type": "string"
       },
@@ -40227,6 +40404,10 @@
     {
       "name": "devices",
       "description": "Experimental routes managing the devices paired with this server."
+    },
+    {
+      "name": "webpush",
+      "description": "Experimental routes for notifications to the web app through Web Push."
     },
     {
       "name": "form",

@@ -49,6 +49,7 @@ import { SdkPlugins } from "@opencode/core/plugin/sdk"
 import { WellKnown } from "@opencode/core/wellknown"
 import { PushList } from "@opencode/core/push/list"
 import { PushSender } from "@opencode/core/push/sender"
+import { PushWeb } from "@opencode/core/push/web"
 import { PushWatcher } from "@opencode/core/push/watcher"
 import { Workspace } from "@opencode/core/workspace"
 import { Environments } from "@opencode/core/environments"
@@ -136,6 +137,7 @@ const applicationServiceNodes = [
   FileWatch.node,
   PushList.node,
   PushSender.node,
+  PushWeb.node,
   PushWatcher.node,
 ] as const
 const applicationServices = LayerNode.group(applicationServiceNodes)

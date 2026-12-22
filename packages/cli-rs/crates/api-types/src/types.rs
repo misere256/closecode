@@ -8416,6 +8416,35 @@ pub struct ExperimentalDevicesRevokeInput {
     pub device_id: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct WebPushKey {
+    #[serde(rename = "publicKey")]
+    pub public_key: String,
+}
+
+/// Output of `Client::experimental_webpush_key`.
+pub type ExperimentalWebpushKeyOutput = WebPushKey;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ExperimentalWebpushSubscribeInputKeys {
+    pub p256dh: String,
+    pub auth: String,
+}
+
+/// Input of `Client::experimental_webpush_subscribe`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalWebpushSubscribeInput {
+    pub endpoint: String,
+    pub keys: ExperimentalWebpushSubscribeInputKeys,
+    pub name: Option<String>,
+}
+
+/// Input of `Client::experimental_webpush_unsubscribe`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalWebpushUnsubscribeInput {
+    pub endpoint: String,
+}
+
 /// Input of `Client::form_list`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct FormListInput {

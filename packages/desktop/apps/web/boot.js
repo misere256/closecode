@@ -1479,6 +1479,69 @@ window.addEventListener('runepanic', event => {
   btn.focus();
 });
 
+// ── CloseCode (see FORK.md): notifications on a phone, through Web Push ──────────────────────
+// Only in the app added to the home screen (where iOS allows Web Push). Asked once, from a tap, as iOS requires;
+// once allowed, the subscription is sent again at every start so the server keeps a current one.
+const WEB_PUSH_DISMISSED_KEY = 'closecode.webpush.dismissed';
+function offerWebPush(server, authHeader) {
+  if (isPlayground || !server || !navigator.serviceWorker || !('PushManager' in window) || !('Notification' in window)) return;
+  const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
+  if (!standalone || Notification.permission === 'denied') return;
+  const api = `${server.replace(/\/+$/, '')}/api/experimental/webpush`;
+  const auth = () => { const h = authHeader(); return h ? { Authorization: h } : {}; };
+  const subscribe = async () => {
+    const key = await fetch(api, { headers: auth() }).then(r => (r.ok ? r.json() : null));
+    const publicKey = key?.data?.publicKey;
+    if (typeof publicKey !== 'string') return;
+    const raw = atob(publicKey.replace(/-/g, '+').replace(/_/g, '/'));
+    const applicationServerKey = Uint8Array.from(raw, c => c.charCodeAt(0));
+    const registration = await navigator.serviceWorker.ready;
+    const subscribeNew = () => registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
+    // A subscription made with another server's key cannot be reused: replace it.
+    const existing = await registration.pushManager.getSubscription();
+    const sameKey = existing?.options?.applicationServerKey
+      && new Uint8Array(existing.options.applicationServerKey).every((b, i) => b === applicationServerKey[i]);
+    const subscription = sameKey ? existing : await (existing ? existing.unsubscribe() : Promise.resolve()).then(subscribeNew);
+    const json = subscription.toJSON();
+    await fetch(api, {
+      method: 'PUT',
+      headers: { ...auth(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ endpoint: json.endpoint, keys: json.keys, name: navigator.userAgent }),
+    });
+  };
+  if (Notification.permission === 'granted') { subscribe().catch(() => {}); return; }
+  if (safeGetItem('localStorage', WEB_PUSH_DISMISSED_KEY)) return;
+  const fr = (navigator.language || '').toLowerCase().startsWith('fr');
+  const bar = document.createElement('div');
+  bar.setAttribute('role', 'dialog');
+  bar.style.cssText = 'position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:2147483646;'
+    + 'display:flex;gap:8px;align-items:center;padding:12px;border-radius:12px;background:#1c1c1c;color:#eee;'
+    + 'font:14px/1.35 -apple-system,system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.4)';
+  const text = document.createElement('span');
+  text.style.flex = '1';
+  text.textContent = fr
+    ? 'Recevoir une notification quand une session se termine ou attend votre réponse ?'
+    : 'Get a notification when a session finishes or needs your answer?';
+  const button = (label, primary) => {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.style.cssText = `border:0;border-radius:8px;padding:8px 12px;font:inherit;${primary ? 'background:#eee;color:#111' : 'background:transparent;color:#bbb'}`;
+    return b;
+  };
+  const later = button(fr ? 'Plus tard' : 'Not now', false);
+  const allow = button(fr ? 'Activer' : 'Turn on', true);
+  later.onclick = () => { safeSetItem('localStorage', WEB_PUSH_DISMISSED_KEY, '1'); bar.remove(); };
+  allow.onclick = () => {
+    bar.remove();
+    Notification.requestPermission().then(permission => {
+      if (permission === 'granted') return subscribe();
+      safeSetItem('localStorage', WEB_PUSH_DISMISSED_KEY, '1');
+    }).catch(() => {});
+  };
+  bar.append(text, later, allow);
+  document.body.append(bar);
+}
+
 // ── Main boot sequence ───────────────────────────────────────────────────────────────────────
 if (!needsSlash) {
   const target = resolvePageServer();
@@ -1619,6 +1682,7 @@ if (!needsSlash) {
         safeRemoveItem('sessionStorage', WASM_MISMATCH_KEY);
         setStatus({ kind: 'done' });
         registerWebSw();
+        offerWebPush(pageServer, () => (authState.kind === 'verified' ? authState.authHeader : authOf(readStoredToken(pageServer))));
       }, { once: true });
       bootPhase = 'start';
       await app.start(pageServer ?? undefined, token ?? undefined);

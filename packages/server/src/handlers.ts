@@ -37,6 +37,7 @@ import { MigrationHandler } from "./handlers/migration"
 import { ConfigHandler } from "./handlers/config"
 import { TransferHandler } from "./handlers/transfer"
 import { DevicesHandler } from "./handlers/devices"
+import { WebPushHandler } from "./handlers/webpush"
 
 export const handlers = Layer.mergeAll(
   ServerHandler,
@@ -75,4 +76,5 @@ export const handlers = Layer.mergeAll(
   ConfigHandler,
   TransferHandler,
   DevicesHandler,
+  WebPushHandler,
 )

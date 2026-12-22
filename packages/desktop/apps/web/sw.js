@@ -485,6 +485,21 @@ function clientServerOf(clientUrl, mountBase) {
   }
 }
 
+// CloseCode (see FORK.md): a notification the server sent through Web Push (PushWeb in packages/core). iOS stops
+// delivering to an app that receives a push without showing one, so a message that can't be read still shows.
+self.addEventListener('push', event => {
+  let message = null;
+  try { message = event.data?.json() ?? null; } catch {}
+  const title = typeof message?.title === 'string' && message.title ? message.title : 'CloseCode';
+  const id = typeof message?.id === 'string' ? message.id : undefined;
+  event.waitUntil(self.registration.showNotification(title, {
+    body: typeof message?.body === 'string' ? message.body : '',
+    tag: id,
+    icon: new URL('pwa/icons/icon-192.png', scope.href).href,
+    data: { id, session: typeof message?.session === 'string' ? message.session : undefined },
+  }));
+});
+
 self.addEventListener('notificationclick', event => {
   event.notification.close();
   const data = event.notification.data;

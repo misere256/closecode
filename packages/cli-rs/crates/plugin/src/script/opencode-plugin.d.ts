@@ -4726,6 +4726,10 @@ declare module "opencode:plugin" {
     type: "websocket"
   }
 
+  export type WebPushKey = {
+    publicKey: string
+  }
+
   export type WebSearchID = string
 
   export type WebSearchProvider = {
@@ -5772,6 +5776,20 @@ declare module "opencode:plugin" {
         }) => Promise<{
           transport: VoiceTransport
         }>
+      }
+      webpush: {
+        key: (input?: {}) => Promise<WebPushKey>
+        subscribe: (input: {
+          endpoint: string
+          keys: {
+            p256dh: string
+            auth: string
+          }
+          name?: string | null
+        }) => Promise<void>
+        unsubscribe: (input: {
+          endpoint: string
+        }) => Promise<void>
       }
     }
     file: {

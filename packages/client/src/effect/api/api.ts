@@ -2100,6 +2100,31 @@ export interface ExperimentalDevicesApi<E = never> {
   readonly revoke: ExperimentalDevicesRevokeOperation<E>
 }
 
+export type ExperimentalWebpushKeyOutput = { readonly publicKey: string }
+export type ExperimentalWebpushKeyOperation<E = never> = () => Effect.Effect<ExperimentalWebpushKeyOutput, E>
+
+export type ExperimentalWebpushSubscribeInput = {
+  readonly endpoint: string
+  readonly keys: { readonly p256dh: string; readonly auth: string }
+  readonly name?: string | undefined
+}
+export type ExperimentalWebpushSubscribeOutput = void
+export type ExperimentalWebpushSubscribeOperation<E = never> = (
+  input: ExperimentalWebpushSubscribeInput,
+) => Effect.Effect<ExperimentalWebpushSubscribeOutput, E>
+
+export type ExperimentalWebpushUnsubscribeInput = { readonly endpoint: string }
+export type ExperimentalWebpushUnsubscribeOutput = void
+export type ExperimentalWebpushUnsubscribeOperation<E = never> = (
+  input: ExperimentalWebpushUnsubscribeInput,
+) => Effect.Effect<ExperimentalWebpushUnsubscribeOutput, E>
+
+export interface ExperimentalWebpushApi<E = never> {
+  readonly key: ExperimentalWebpushKeyOperation<E>
+  readonly subscribe: ExperimentalWebpushSubscribeOperation<E>
+  readonly unsubscribe: ExperimentalWebpushUnsubscribeOperation<E>
+}
+
 export type FormListInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 export type FormListOutput = { readonly location: Location.PublicRef; readonly data: ReadonlyArray<Form.Info> }
 export type FormListOperation<E = never> = (input?: FormListInput) => Effect.Effect<FormListOutput, E>
@@ -3894,6 +3919,7 @@ export interface AppApi<E = never> {
     readonly mcp: ExperimentalMcpApi<E>
     readonly transfer: ExperimentalTransferApi<E>
     readonly devices: ExperimentalDevicesApi<E>
+    readonly webpush: ExperimentalWebpushApi<E>
     readonly file: ExperimentalFileApi<E>
     readonly migration: ExperimentalMigrationApi<E>
     readonly usage: ExperimentalUsageApi<E>

@@ -70,6 +70,7 @@ export const groupNames = {
   "server.config": "config",
   "server.transfer": "transfer",
   "server.devices": "devices",
+  "server.webpush": "webpush",
 } as const
 
 // Experimental routes carry no compatibility promise, so the generated clients nest them under

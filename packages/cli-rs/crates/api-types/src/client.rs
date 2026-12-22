@@ -1319,6 +1319,30 @@ pub fn experimental_devices_revoke(input: &ExperimentalDevicesRevokeInput) -> Ca
     call
 }
 
+/// `GET /api/experimental/webpush` (`key`)
+pub fn experimental_webpush_key() -> Call<ExperimentalWebpushKeyOutput> {
+    Call::new("GET", "/api/experimental/webpush".to_owned(), Reply::Data, 200, &[400, 401])
+}
+
+/// `PUT /api/experimental/webpush` (`subscribe`)
+pub fn experimental_webpush_subscribe(input: &ExperimentalWebpushSubscribeInput) -> Call<()> {
+    let mut call = Call::new("PUT", "/api/experimental/webpush".to_owned(), Reply::Empty, 204, &[400, 401]);
+    call.object();
+    call.field("endpoint", &input.endpoint);
+    call.field("keys", &input.keys);
+    if let Some(value) = &input.name {
+        call.field("name", value);
+    }
+    call
+}
+
+/// `DELETE /api/experimental/webpush` (`unsubscribe`)
+pub fn experimental_webpush_unsubscribe(input: &ExperimentalWebpushUnsubscribeInput) -> Call<()> {
+    let mut call = Call::new("DELETE", "/api/experimental/webpush".to_owned(), Reply::Empty, 204, &[400, 401]);
+    call.query("endpoint", &input.endpoint);
+    call
+}
+
 /// `GET /api/form` (`list`)
 pub fn form_list(input: &FormListInput) -> Call<FormListOutput> {
     let mut call = Call::new("GET", "/api/form".to_owned(), Reply::Json, 200, &[400, 401, 404]);
@@ -3478,6 +3502,21 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
         "experimental.devices.revoke" => Some((|| {
             Ok(experimental_devices_revoke(&ExperimentalDevicesRevokeInput { device_id: field(input, "deviceID")? })
                 .cast())
+        })()),
+        "experimental.webpush.key" => Some((|| Ok(experimental_webpush_key().cast()))()),
+        "experimental.webpush.subscribe" => Some((|| {
+            Ok(experimental_webpush_subscribe(&ExperimentalWebpushSubscribeInput {
+                endpoint: field(input, "endpoint")?,
+                keys: field(input, "keys")?,
+                name: field(input, "name")?,
+            })
+            .cast())
+        })()),
+        "experimental.webpush.unsubscribe" => Some((|| {
+            Ok(experimental_webpush_unsubscribe(&ExperimentalWebpushUnsubscribeInput {
+                endpoint: field(input, "endpoint")?,
+            })
+            .cast())
         })()),
         "form.list" => Some((|| Ok(form_list(&FormListInput { location: field(input, "location")? }).cast()))()),
         "permission.request.list" => Some((|| {

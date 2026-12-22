@@ -197,6 +197,11 @@ import type {
   ExperimentalDevicesListOutput,
   ExperimentalDevicesRevokeInput,
   ExperimentalDevicesRevokeOutput,
+  ExperimentalWebpushKeyOutput,
+  ExperimentalWebpushSubscribeInput,
+  ExperimentalWebpushSubscribeOutput,
+  ExperimentalWebpushUnsubscribeInput,
+  ExperimentalWebpushUnsubscribeOutput,
   FormListInput,
   FormListOutput,
   PermissionRequestListInput,
@@ -1631,6 +1636,43 @@ export function make(options: ClientOptions) {
             {
               method: "DELETE",
               path: `/api/experimental/devices/${encodeURIComponent(input.deviceID)}`,
+              successStatus: 204,
+              declaredStatuses: [400, 401],
+              empty: true,
+            },
+            requestOptions,
+          ),
+      },
+      webpush: {
+        key: (requestOptions?: RequestOptions) =>
+          request<{ readonly data: ExperimentalWebpushKeyOutput }>(
+            {
+              method: "GET",
+              path: `/api/experimental/webpush`,
+              successStatus: 200,
+              declaredStatuses: [400, 401],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
+        subscribe: (input: ExperimentalWebpushSubscribeInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalWebpushSubscribeOutput>(
+            {
+              method: "PUT",
+              path: `/api/experimental/webpush`,
+              body: { endpoint: input["endpoint"], keys: input["keys"], name: input["name"] },
+              successStatus: 204,
+              declaredStatuses: [400, 401],
+              empty: true,
+            },
+            requestOptions,
+          ),
+        unsubscribe: (input: ExperimentalWebpushUnsubscribeInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalWebpushUnsubscribeOutput>(
+            {
+              method: "DELETE",
+              path: `/api/experimental/webpush`,
+              query: { endpoint: input["endpoint"] },
               successStatus: 204,
               declaredStatuses: [400, 401],
               empty: true,

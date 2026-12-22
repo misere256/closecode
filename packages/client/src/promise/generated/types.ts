@@ -391,6 +391,8 @@ export type PairedDevice = {
   current?: boolean | undefined
 }
 
+export type WebPushKey = { publicKey: string }
+
 export type PermissionID = string
 
 export type PermissionSource = { type: "tool"; messageID: string; id: string }
@@ -5194,6 +5196,20 @@ export type ExperimentalDevicesListOutput = { data: Array<PairedDevice> }["data"
 export type ExperimentalDevicesRevokeInput = { readonly deviceID: string }
 
 export type ExperimentalDevicesRevokeOutput = void
+
+export type ExperimentalWebpushKeyOutput = { data: WebPushKey }["data"]
+
+export type ExperimentalWebpushSubscribeInput = {
+  readonly endpoint: string
+  readonly keys: { readonly p256dh: string; readonly auth: string }
+  readonly name?: string | undefined
+}
+
+export type ExperimentalWebpushSubscribeOutput = void
+
+export type ExperimentalWebpushUnsubscribeInput = { readonly endpoint: string }
+
+export type ExperimentalWebpushUnsubscribeOutput = void
 
 export type FormListInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 
