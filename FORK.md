@@ -75,28 +75,40 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
   - clé API DeepSeek : son solde prépayé, par devise, lu sur la route officielle `GET /user/balance` ;
   - un compte sans donnée n'apparaît pas encore dans la liste.
   Tests : `account-usage.test.ts`, `model-resolver-account.test.ts`.
-- Rotation automatique des comptes (`packages/core/src/account-limits.ts`) :
+- Rotation automatique des comptes (`account-limits.ts`, `account-rotation.ts`) :
   - quand le fournisseur refuse une étape pour une limite (`RateLimit` ou `QuotaExceeded` : HTTP 429, quota ou
     solde épuisé), le compte qui l'a servie est mis de côté jusqu'à la levée de la limite : délai `retry-after`
     du fournisseur, sinon `resets_in_seconds` / `resets_at` du corps de l'erreur (ChatGPT), sinon 1 h ; jamais
     moins d'une minute ;
   - le runner (`session/runner/retry.ts`, `llm.ts`) relance alors l'étape tout de suite si un autre compte est
     libre, même pour un quota que l'attente ne lèverait pas ; le hook `retry` des plugins peut refuser ;
-  - le résolveur (`selectConnection` dans `model-resolver.ts`) sert l'appel avec le premier autre compte libre
-    de la même intégration et du même type (abonnement pour abonnement, clé pour clé : un abonnement n'est jamais
-    remplacé par une clé payante), sans reconnexion ; un compte qui attend une reconnexion est sauté ;
+  - `AccountRotation.takeOver` (appelé par `session/runner/model.ts`) choisit le relais dans l'ordre enregistré :
+    tous les comptes de tous les fournisseurs (ChatGPT, Claude, DeepSeek, abonnements et clés), en sautant le
+    compte limité, les comptes hors rotation, ceux qui attendent une reconnexion et ceux qui sont limités. Un
+    compte du même fournisseur garde le modèle de la session ; un compte d'un autre fournisseur sert le modèle
+    choisi pour lui dans les Paramètres, sinon le premier modèle de son fournisseur ;
+  - l'ordre, l'interrupteur par compte et l'interrupteur général sont enregistrés dans
+    `<state>/account-rotation.json` (dossier d'état de l'app, jamais le dossier du projet) et exposés par
+    `GET` / `PUT /api/experimental/rotation` ; un compte ajouté plus tard se place en fin de liste, actif ;
   - l'épinglage de la session n'est pas modifié : son compte la sert de nouveau dès que sa limite est levée ;
-  - quand aucun autre compte n'est libre, le comportement d'origine s'applique (attente du délai ou erreur) ;
+  - quand aucun autre compte n'est libre, ou que la rotation est désactivée, le comportement d'origine s'applique
+    (attente du délai ou erreur) ;
   - les limites vivent en mémoire, partagées par tous les dossiers du processus : un redémarrage les oublie et le
     prochain refus remet le compte de côté ;
-  - les sources externes (dossiers `claude` du fournisseur `Claude Agent`) gardent leur propre rotation ;
-  - un titre de session généré pendant le refus n'est pas relancé : il manque pour cette session ;
-  - aucune nouvelle route : l'app voit la bascule dans les événements `session.retry.scheduled` (relance
-    immédiate) puis `session.step.started` (nouveau compte).
-  Tests : `model-resolver.test.ts` (« account rotation », « AccountLimits.limitEnd »), `session-runner-retry.test.ts`.
-  Vérifié de bout en bout contre un serveur isolé et un faux fournisseur qui refuse le compte A avec le 429
-  « usage limit » de ChatGPT : la session continue sur B, les sessions suivantes et une session épinglée sur A
-  partent directement sur B.
+  - en changeant de fournisseur, le raisonnement chiffré et les signatures d'un fournisseur ne sont pas rejoués à
+    l'autre, et le cache de prompt repart de zéro ; l'historique et le contexte sont conservés ;
+  - un titre de session généré pendant le refus n'est pas relancé : il manque pour cette session.
+  Tests : `account-rotation.test.ts`, `model-resolver.test.ts` (« AccountLimits.limitEnd »),
+  `session-runner-retry.test.ts`. Vérifié de bout en bout contre un serveur isolé et deux faux fournisseurs :
+  une session Claude limitée continue sur ChatGPT avec son modèle choisi, et plus aucune bascule n'a lieu une fois
+  ChatGPT mis hors rotation.
+- Comptes Claude par abonnement (`plugin/provider/claude-agent/subscription.ts`) : la méthode « Claude subscription
+  (Pro / Max) » de l'intégration `Claude Agent` lance le `claude auth login` officiel dans un dossier propre au
+  compte (`<data>/claude-accounts/<id>`). Claude Code y garde et renouvelle la connexion ; le compte enregistré
+  ne retient que ce dossier, que le résolveur passe à Claude Code (`CLAUDE_CONFIG_DIR`). Chaque abonnement est donc
+  un compte ordinaire, épinglable et pris en charge par la rotation. Supprimer le compte supprime son dossier.
+  Prérequis : Claude Code installé. Un code collé dans le dialogue de connexion sert quand le navigateur ne peut pas
+  joindre la machine. Test : `model-resolver.test.ts` (« Claude subscription »).
 
 ### Application de bureau (plugin `packages/desktop/plugins/accounts`)
 
@@ -110,6 +122,11 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
   limite » donne l'heure du nouvel essai automatique, ou invite à ajouter un compte. Le changement de compte
   manuel reste possible à tout moment.
 - Commande « Changer de compte » dans la palette.
+- Paramètres › Comptes et rotation (`rotation.js`) : tous les comptes, tous fournisseurs confondus, dans l'ordre où
+  ils prennent le relais. On les réordonne par glisser-déposer ou avec les flèches ; un interrupteur par compte le
+  retire de la bascule automatique (il reste choisissable dans la pastille), un menu choisit le modèle qu'il sert
+  quand il relaie un autre fournisseur, et un interrupteur général coupe la rotation. Chaque changement est
+  enregistré aussitôt. Commande « Comptes : ordre de rotation » dans la palette.
 - Barre latérale (`sidebar.js`) : une section « Comptes » liste chaque compte connecté, tous fournisseurs
   confondus, avec une barre par fenêtre de quota (pourcentage utilisé, délai avant réinitialisation ; orange à
   80 %, rouge à 100 %), relue chaque minute et après chaque étape. Le bouton « + » ouvre l'ajout de compte.
@@ -264,7 +281,7 @@ workflows dans `.github/workflows`, les retirer à nouveau (`git rm`), sauf `for
 
 Deux endroits portent un commentaire indicatif, sans aucune implémentation :
 
-- `packages/core/src/model-resolver.ts`, dans `prepare` : l'endroit où l'identifiant d'un appel est choisi (la rotation automatique s'y branche via `selectConnection`) ;
+- `packages/core/src/model-resolver.ts`, dans `prepare` : l'endroit où l'identifiant d'un appel est choisi (`selectConnection` applique l'épinglage de la session) ;
   d'autres stratégies de sélection de compte pourraient y être ajoutées.
 - `packages/plugin/src/effect/integration.ts`, au-dessus de `IntegrationOAuthMethodRegistration` : une nouvelle
   méthode de connexion s'ajoute comme un module enregistrant une méthode d'intégration.
@@ -275,27 +292,18 @@ Ces capacités sont la vision du fork : ce sont elles qui donnent à CloseCode u
 Les mentions « à construire » désignent les features qui restent à implémenter.
 
 - **Rotation automatique des comptes à l'atteinte des quotas (fait).** Quand un compte atteint sa limite,
-  CloseCode bascule automatiquement vers un autre compte disponible du même fournisseur et du même type : la session
-  continue sans interruption et l'utilisateur n'a rien à faire. Les jetons de chaque compte restent conservés :
-  basculer ne reconnecte rien. Le fournisseur `Claude Agent` garde sa propre rotation entre dossiers de
-  configuration ; les autres comptes (ChatGPT, clés API Anthropic, OpenAI, DeepSeek…) passent par
-  `packages/core/src/account-limits.ts` (détails dans « Moteur »).
-- **Identifiant d'appareil par profil (à construire).** Chaque profil pourra présenter son propre identifiant
-  d'appareil, ce qui permettra de connecter plus de comptes que le plafond par appareil du fournisseur.
-  L'utilisateur multi-comptes ne sera plus bridé par une limite d'appareil : il pourra enregistrer et utiliser tous
-  ses comptes. C'est un avantage concret face aux applications qui plafonnent le nombre de comptes connectables.
-- **Connexion avec un compte Claude à abonnement, pas seulement par clé API.** CloseCode doit permettre de se
-  connecter avec son compte Claude à abonnement via le fournisseur `Claude Agent` : le CLI officiel `claude` gère
-  l'authentification (`claude auth login`) et plusieurs dossiers de configuration permettent d'utiliser plusieurs
-  comptes. Pas besoin de clé API Anthropic : l'app s'appuie sur l'abonnement que l'utilisateur paie déjà. C'est un
-  vrai edge par rapport aux clients limités aux clés API. Le support `Claude Agent` existe déjà en amont ; le fork
-  doit en faire un compte de premier plan, choisi et pivoté comme les autres, au même titre que ChatGPT via
-  « Sign in with ChatGPT ».
-- **DeepSeek par compte, au-delà de la clé API (à construire).** En plus des clés API multiples (intégration
-  `deepseek` déjà présente dans OpenCode), CloseCode reprendra la connexion par compte de l'application DeepSeek
-  Harness (en-têtes propres à ce client) pour que l'abonnement DeepSeek fonctionne lui aussi dans l'app. Même
-  approche que pour Claude Code : accepter toutes les façons dont l'utilisateur accède à son fournisseur, sans lui
-  imposer une clé API.
+  CloseCode bascule automatiquement vers le compte suivant de la liste ordonnée dans les Paramètres, quel que soit
+  son fournisseur : la session continue sans interruption, historique et contexte compris. Chaque compte peut être
+  retiré de la rotation. Détails dans « Moteur ».
+- **Connexion avec un compte Claude à abonnement (fait).** Chaque abonnement Claude se connecte via le CLI officiel
+  `claude`, dans un dossier qui lui est propre : pas besoin de clé API Anthropic, et autant de comptes que voulu.
+- **DeepSeek : clés API officielles uniquement.** DeepSeek ne propose aucune connexion par compte pour les
+  applications tierces. Se connecter « comme l'application DeepSeek Harness » demanderait d'imiter les en-têtes
+  privés de ce client : ce n'est pas construit. Les clés API DeepSeek, en nombre illimité, entrent dans la rotation.
+- **Identifiant d'appareil par profil : non retenu.** Présenter un faux identifiant d'appareil pour dépasser le
+  plafond d'appareils d'un fournisseur contournerait une limite qu'il impose délibérément : ce n'est pas construit.
+- Les conditions d'OpenAI et d'Anthropic interdisent de contourner leurs limites d'usage : répartir le travail sur
+  plusieurs comptes reste à la discrétion et sous la responsabilité de l'utilisateur.
 
 ## Marques et licence
 
