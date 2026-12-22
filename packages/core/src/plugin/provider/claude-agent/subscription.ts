@@ -1,0 +1,137 @@
+export * as ClaudeSubscription from "./subscription.js"
+
+import type { IntegrationOAuthMethodRegistration } from "@opencode/plugin/effect/integration"
+import type { Context } from "@opencode/plugin/effect/plugin"
+import { Global } from "@opencode/util/global"
+import { Deferred, Effect, Schema } from "effect"
+import { spawn } from "node:child_process"
+import { mkdir, rm } from "node:fs/promises"
+import path from "node:path"
+import { Credential } from "../../../credential.js"
+import { Integration } from "../../../integration.js"
+import type { ClaudeIO } from "./claude/io.js"
+import { ClaudeProbe } from "./claude/probe.js"
+import { ClaudeQueryOptions } from "./claude/query-options.js"
+import { ClaudeProvider } from "./provider.js"
+
+// Fork (see FORK.md): one Claude subscription (Pro, Max, Team) per account. Each account gets its own Claude Code
+// folder under CloseCode's data directory, and the official `claude auth login` signs it in there: Claude Code keeps
+// that login (`.credentials.json`) and renews it, CloseCode only remembers the folder. The model resolver hands the
+// folder of the account serving a call to Claude Code as `CLAUDE_CONFIG_DIR`, so every account is an ordinary
+// credential that the session pill pins and `AccountRotation` moves between.
+export const METHOD_ID = Integration.MethodID.make("claude-subscription")
+
+// Where account folders live. Only folders under it are ever deleted.
+export const root = () => path.join(Global.Path.data, "claude-accounts")
+
+// How long the sign-in waits for `claude auth login` to print the address it opened.
+const URL_WAIT_MS = 15_000
+const FALLBACK_URL = "https://claude.ai/login"
+
+const Metadata = Schema.Struct({ configDir: Schema.String, email: Schema.optional(Schema.String) })
+const decodeMetadata = Schema.decodeUnknownOption(Metadata)
+
+/** The Claude Code folder a credential signs in with, if it is a subscription account. */
+export function configDir(credential: Credential.Value | undefined) {
+  if (credential?.type !== "oauth" || credential.methodID !== METHOD_ID) return undefined
+  const metadata = decodeMetadata(credential.metadata)
+  return metadata._tag === "Some" ? metadata.value.configDir : undefined
+}
+
+export const register = Effect.fn("ClaudeSubscription.register")(function* (ctx: Context, io: ClaudeIO.Interface) {
+  yield* ctx.integration.transform((editor) => {
+    editor.method.update(signIn(io))
+  })
+})
+
+const signIn = (io: ClaudeIO.Interface) =>
+  ({
+    integrationID: ClaudeProvider.ID,
+    method: { id: METHOD_ID, type: "oauth", label: "Claude subscription (Pro / Max)" },
+    authorize: () =>
+      Effect.gen(function* () {
+        const executable = io.which()
+        if (!executable)
+          return yield* Effect.fail(
+            new Error("Claude Code is not installed. Install it (https://code.claude.com/docs/en/setup), then try again."),
+          )
+        const dir = path.join(root(), crypto.randomUUID())
+        yield* Effect.promise(() => mkdir(dir, { recursive: true }))
+        const login = yield* start(executable, dir, io)
+        const url = yield* Deferred.await(login.url).pipe(
+          Effect.timeoutOrElse({ duration: URL_WAIT_MS, orElse: () => Effect.succeed(FALLBACK_URL) }),
+        )
+        return {
+          mode: "auto" as const,
+          url,
+          instructions:
+            "Sign in to your Claude account in the browser. If Claude shows a code instead of closing, paste it here.",
+          callback: Effect.gen(function* () {
+            yield* Deferred.await(login.exited)
+            const probe = yield* ClaudeProbe.run(
+              ClaudeQueryOptions.base({ executable, io, connection: { CLAUDE_CONFIG_DIR: dir } }),
+            )
+            if (!ClaudeProbe.isLoggedIn(probe.account))
+              return yield* Effect.fail(new Error("Claude Code finished without a signed-in account. Try again."))
+            return Credential.OAuth.make({
+              type: "oauth",
+              methodID: METHOD_ID,
+              // Claude Code holds and renews the tokens in the folder; `expires` 0 means nothing to renew here.
+              access: "",
+              refresh: "",
+              expires: 0,
+              metadata: { configDir: dir, ...(probe.account.email ? { email: probe.account.email } : {}) },
+            })
+          }).pipe(Effect.tapError(() => Effect.promise(() => rm(dir, { recursive: true, force: true })))),
+          // Claude Code asks for the code its page shows when the browser cannot reach this machine.
+          submit: (text: string) => Effect.sync(() => login.write(text.trim())),
+        }
+      }),
+    // The folder holds the account's login and its Claude Code transcripts; removing the account removes it.
+    revoke: (credential) =>
+      Effect.promise(async () => {
+        const dir = configDir(credential)
+        if (!dir || path.relative(root(), dir).startsWith("..")) return
+        await rm(dir, { recursive: true, force: true })
+      }),
+    label: (credential) => {
+      const metadata = decodeMetadata(credential.metadata)
+      return metadata._tag === "Some" && metadata.value.email ? `Claude · ${metadata.value.email}` : undefined
+    },
+  }) satisfies IntegrationOAuthMethodRegistration
+
+// Runs `claude auth login` signed into `dir`. It opens the browser itself and prints the address it opened; it ends
+// once the browser's callback (or a pasted code) completed the sign-in. Closing the attempt's scope stops it.
+const start = Effect.fn("ClaudeSubscription.start")(function* (executable: string, dir: string, io: ClaudeIO.Interface) {
+  const url = yield* Deferred.make<string>()
+  const exited = yield* Deferred.make<void, Error>()
+  const child = yield* Effect.acquireRelease(
+    Effect.sync(() =>
+      spawn(executable, ["auth", "login"], {
+        env: { ...io.env(), CLAUDE_CONFIG_DIR: dir },
+        stdio: ["pipe", "pipe", "pipe"],
+        windowsHide: true,
+      }),
+    ),
+    (child) => Effect.sync(() => child.exitCode === null && child.kill()),
+  )
+  const output: string[] = []
+  const read = (chunk: Buffer) => {
+    const text = chunk.toString("utf8")
+    output.push(text)
+    const found = /https:\/\/\S+/.exec(output.join(""))
+    if (found) Deferred.doneUnsafe(url, Effect.succeed(found[0]))
+  }
+  child.stdout.on("data", read)
+  child.stderr.on("data", read)
+  child.on("error", (error) => Deferred.doneUnsafe(exited, Effect.fail(error)))
+  child.on("exit", (code) =>
+    Deferred.doneUnsafe(
+      exited,
+      code === 0
+        ? Effect.void
+        : Effect.fail(new Error(`claude auth login failed: ${output.join("").trim().slice(-300) || `exit ${code}`}`)),
+    ),
+  )
+  return { url, exited, write: (text: string) => child.stdin.write(`${text}\n`) }
+})

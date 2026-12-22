@@ -531,6 +531,9 @@ function unresolvedProviderVariables(model: RuntimeInfo, baseURL: string) {
 
 const nativeCredentialSettings = (model: RuntimeInfo, specifier: string, credential: Credential.Value | undefined) => {
   if (!credential) return {}
+  // Fork (see FORK.md): a Claude subscription account signs in through its own Claude Code folder, not a token.
+  const folder = credential.type === "oauth" ? credential.metadata?.configDir : undefined
+  if (model.providerID === Provider.ID.claudeAgent && typeof folder === "string") return { configDir: folder }
   if (credential.type === "key") return { apiKey: credential.key }
   if (credential.type === "oauth") return tokenSettings(specifier, credential.access)
   // The Bedrock plugin projects the saved profile into settings; SigV4 keeps an ambient bearer token from taking over.

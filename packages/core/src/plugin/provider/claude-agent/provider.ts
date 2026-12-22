@@ -115,7 +115,14 @@ export const connection = Effect.fn("ClaudeProvider.connection")(function* (ctx:
   const provider = yield* ctx.provider.get({ providerID: ID }).pipe(Effect.option)
   if (Option.isNone(provider)) return {}
   const info = provider.value.data
-  return ClaudeQueryOptions.connectionEnv({ settings: info.settings, headers: info.headers, body: info.body })
+  const env = ClaudeQueryOptions.connectionEnv({ settings: info.settings, headers: info.headers, body: info.body })
+  // Fork (see FORK.md): the active account is a Claude subscription signed in to a folder of its own, so the login
+  // check and the model list read that folder.
+  const active = yield* ctx.integration.connection.active(ID)
+  const credential = active ? yield* ctx.integration.connection.resolve(active).pipe(Effect.orElseSucceed(() => undefined)) : undefined
+  const folder =
+    credential?.type === "oauth" && credential.methodID === "claude-subscription" ? credential.metadata?.configDir : undefined
+  return typeof folder === "string" ? { ...env, CLAUDE_CONFIG_DIR: folder } : env
 })
 
 export const configDirs = Effect.fn("ClaudeProvider.configDirs")(function* (ctx: Context) {

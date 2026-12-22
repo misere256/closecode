@@ -1844,6 +1844,39 @@ describe("ModelResolver", () => {
     }),
   )
 
+  it.effect("signs a Claude subscription account in through its own Claude Code folder", () =>
+    Effect.gen(function* () {
+      const native = yield* ModelResolver.fromCatalogModel(
+        model(Provider.aisdk("@ai-sdk/openai"), { settings: { baseURL: "https://openai.example/v1" } }),
+      )
+      const subscription = Credential.OAuth.make({
+        type: "oauth",
+        methodID: Integration.MethodID.make("claude-subscription"),
+        access: "",
+        refresh: "",
+        expires: 0,
+        metadata: { configDir: "/data/claude-accounts/one", email: "me@example.com" },
+      })
+      const seen: Array<Record<string, unknown> | undefined> = []
+      const load = (providerID: string) =>
+        ModelResolver.fromCatalogModel(
+          { ...model(Provider.aisdk("@opencode/claude-agent")), providerID: Provider.ID.make(providerID) },
+          subscription,
+          {
+            loadAISDK: (runtime) =>
+              Effect.sync(() => {
+                seen.push(runtime.settings)
+                return languageModel({ id: runtime.id, provider: runtime.providerID, api: native.api })
+              }),
+          },
+        )
+      yield* load("claude-agent")
+      expect(seen[0]).toMatchObject({ configDir: "/data/claude-accounts/one" })
+      expect(seen[0]).not.toHaveProperty("authToken")
+      expect(seen[0]).not.toHaveProperty("apiKey")
+    }),
+  )
+
   it.effect("rejects unresolved variables before loading opaque AISDK packages", () =>
     withEnv({ REQUIRED_HOST: undefined }, () =>
       Effect.gen(function* () {
