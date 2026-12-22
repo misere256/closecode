@@ -309,6 +309,7 @@ module.exports = plugin.defineWindow((ctx) => {
 
     Object.assign(env, { ctx, I18n, Server, Dialog, Commands, machine, state, dispatch, changed, currentServer, methodText, untilText });
     require("./sidebar")(env);
+    require("./rotation")(env);
 
     function view(props) {
         const session = Sessions.Get(props.sessionId);

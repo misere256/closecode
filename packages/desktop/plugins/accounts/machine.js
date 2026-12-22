@@ -139,12 +139,15 @@ machine.current = function (state, server, session, integration, list) {
     return { account: found || accounts[0], pinned: found != null };
 };
 
-// The account that served the session's last step in place of its limited chosen account, while
-// that account is free itself, or null.
+// The account that served the session's last step in place of its limited chosen account, of any
+// provider, while that account is free itself, or null.
 machine.standIn = function (state, server, session, integration, list, now) {
     const served = state.served[machine.key(server, session)];
-    const accounts = list && list[integration] ? list[integration].accounts : [];
-    const found = served ? accounts.find((a) => a.id === served) : null;
+    // The account standing in may belong to another provider: the rotation crosses providers.
+    let found = null;
+    for (const id of Object.keys(list || {})) {
+        found = found || (served ? list[id].accounts.find((a) => a.id === served) : null) || null;
+    }
     const current = machine.current(state, server, session, integration, list);
     if (!found || !current || found.id === current.account.id || machine.limitedUntil(state, server, found.id, now) != null) {
         return null;

@@ -2,6 +2,6 @@
 id = "accounts"
 name = "Accounts"
 version = "0.1.0"
-contract = "1.6"
-description = "Fork (see FORK.md): per-session account pill, sidebar account usage meters, account settings dialog"
+contract = "1.15"
+description = "Fork (see FORK.md): per-session account pill, sidebar account usage meters, account settings dialog, account rotation settings"
 entry = "init.js"
