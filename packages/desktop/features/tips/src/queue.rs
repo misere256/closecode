@@ -28,6 +28,10 @@ pub enum Tip {
 
 pub const TIPS: [Tip; 3] = [Tip::Browse, Tip::Hex, Tip::Mobile];
 
+/// CloseCode (see FORK.md): Hex is Anomaly's dictation app and the phone tip sends people to OpenCode's own phone
+/// app, while CloseCode's phone access is Settings › Pairing. Both tips stay in the code, never shown.
+const OPENCODE_PROMOS: bool = false;
+
 impl Tip {
     pub fn id(self) -> &'static str {
         match self {
@@ -75,8 +79,8 @@ impl Tip {
     fn applies(self, installed: &Installed) -> bool {
         match self {
             Tip::Browse => !installed.browse,
-            Tip::Hex => !installed.touch && installed.hex == Some(false),
-            Tip::Mobile => !installed.touch && !cfg!(target_arch = "wasm32"),
+            Tip::Hex => OPENCODE_PROMOS && !installed.touch && installed.hex == Some(false),
+            Tip::Mobile => OPENCODE_PROMOS && !installed.touch && !cfg!(target_arch = "wasm32"),
         }
     }
 }

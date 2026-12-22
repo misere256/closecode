@@ -9,6 +9,8 @@ $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 # service-local.json, que l'app ne lit qu'avec ce canal.
 $env:OPENCODE_DESKTOP_CLI_DEV = Join-Path $repo 'packages\cli'
 $env:OPENCODE_DESKTOP_SERVER_CHANNEL = 'local'
+# Titre de la fenêtre de la build de dev (la build d'installation dit « CloseCode »).
+$env:OPENCODE_RUNE_WINDOW_TITLE = 'CloseCode Dev'
 
 Set-Location (Join-Path $repo 'packages\desktop')
 

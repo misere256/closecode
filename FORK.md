@@ -172,6 +172,15 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   (installer, `claude auth login`, vérifier) ne sert plus qu'à un serveur qui n'offre que l'ancienne méthode.
 - Paramètres : « Comptes et rotation » ouvre le groupe du serveur, avant Fournisseurs ; « Appareils connectés »
   rejoint Pairing.
+- Sans compte, le sélecteur de modèle propose d'ajouter un compte ChatGPT, Claude ou DeepSeek (`FEATURED` dans
+  `features/connect/src/unpaid.rs`) au-dessus des modèles gratuits d'OpenCode Zen, et l'Accueil invite à ajouter
+  ses comptes.
+- Les conseils « Hex » (app de dictée d'Anomaly) et « mobile » (app téléphone d'OpenCode) ne sont plus affichés
+  (`OPENCODE_PROMOS` dans `features/tips/src/queue.rs`) : l'accès téléphone de CloseCode passe par Pairing.
+- Textes : la couche `locales/closecode` (fr, en) renomme l'app là où OpenCode la désignait (terminaux, mises à
+  jour, serveur local, appairage), traduit en français les notifications du serveur local et corrige les élisions
+  (« que CloseCode », « de CloseCode »). Les noms des services d'OpenCode (Go, Console, Zen) restent tels quels.
+- La build de dev s'intitule « CloseCode Dev » (`OPENCODE_RUNE_WINDOW_TITLE` dans `script/fork/dev.ps1`).
 
 ### Navigation (interface à la Codex / Claude)
 
