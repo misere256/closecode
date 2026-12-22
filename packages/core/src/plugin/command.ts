@@ -8,6 +8,7 @@ import { Location } from "../location.js"
 import { Mcp } from "../mcp/index.js"
 import PROMPT_INITIALIZE from "./command/initialize.txt"
 import PROMPT_REVIEW from "./command/review.txt"
+import PROMPT_SECURITY_REVIEW from "./command/security-review.txt"
 
 export const Plugin = define({
   id: "opencode.command",
@@ -30,6 +31,8 @@ export const Plugin = define({
       for (const [name, description, template] of [
         ["init", "guided AGENTS.md setup", PROMPT_INITIALIZE],
         ["review", "review changes [commit|branch|pr], defaults to uncommitted", PROMPT_REVIEW],
+        // Fork (see FORK.md): a security review, as Claude Code's /security-review.
+        ["security-review", "security review of changes [commit|branch|pr], defaults to uncommitted", PROMPT_SECURITY_REVIEW],
       ] as const) {
         editor.add({
           name,
