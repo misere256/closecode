@@ -145,3 +145,14 @@ export const authorizationLayer = Layer.effect(
     )
   }),
 )
+
+/** Fork (see FORK.md): the paired device a request signs in as, if it signs in with a pairing token. */
+export function requestDevice(request: HttpServerRequest.HttpServerRequest, config: ServerAuth.Info) {
+  return credentialFromRequest(request).pipe(
+    Effect.map((credential) =>
+      credential.username === config.username
+        ? ServerAuth.sessionDevice(Redacted.value(credential.password), config)
+        : undefined,
+    ),
+  )
+}

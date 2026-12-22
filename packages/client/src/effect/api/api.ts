@@ -2079,6 +2079,27 @@ export interface ExperimentalTransferApi<E = never> {
   readonly import: ExperimentalTransferImportOperation<E>
 }
 
+export type ExperimentalDevicesListOutput = ReadonlyArray<{
+  readonly id: string
+  readonly userAgent?: string | undefined
+  readonly address?: string | undefined
+  readonly created: number
+  readonly lastSeen: number
+  readonly current?: boolean | undefined
+}>
+export type ExperimentalDevicesListOperation<E = never> = () => Effect.Effect<ExperimentalDevicesListOutput, E>
+
+export type ExperimentalDevicesRevokeInput = { readonly deviceID: string }
+export type ExperimentalDevicesRevokeOutput = void
+export type ExperimentalDevicesRevokeOperation<E = never> = (
+  input: ExperimentalDevicesRevokeInput,
+) => Effect.Effect<ExperimentalDevicesRevokeOutput, E>
+
+export interface ExperimentalDevicesApi<E = never> {
+  readonly list: ExperimentalDevicesListOperation<E>
+  readonly revoke: ExperimentalDevicesRevokeOperation<E>
+}
+
 export type FormListInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 export type FormListOutput = { readonly location: Location.PublicRef; readonly data: ReadonlyArray<Form.Info> }
 export type FormListOperation<E = never> = (input?: FormListInput) => Effect.Effect<FormListOutput, E>
@@ -3811,6 +3832,7 @@ export interface AppApi<E = never> {
     readonly integration: ExperimentalIntegrationApi<E>
     readonly mcp: ExperimentalMcpApi<E>
     readonly transfer: ExperimentalTransferApi<E>
+    readonly devices: ExperimentalDevicesApi<E>
     readonly file: ExperimentalFileApi<E>
     readonly migration: ExperimentalMigrationApi<E>
     readonly usage: ExperimentalUsageApi<E>

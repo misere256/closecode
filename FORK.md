@@ -149,6 +149,28 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
 - `bun run generate` échouait sous Windows (chemins tirés de `URL.pathname`) : les scripts de
   `packages/cli-rs/script` utilisent `fileURLToPath`.
 
+### Appareils connectés et app iPhone (PWA)
+
+- Paramètres › Appareils connectés (plugin `packages/desktop/plugins/devices`) liste les appareils appairés par QR
+  code : système et navigateur (d'après leur user agent), date d'appairage, dernière activité, adresse si connue,
+  badge « Cet appareil ». « Déconnecter » (un appareil) ou « Tout déconnecter » coupe l'accès après confirmation.
+- Serveur : chez OpenCode, un jeton d'appairage était `<expiration>.<mac>`, enregistré nulle part, valable 400
+  jours et révocable seulement en changeant le mot de passe du serveur. Le fork le remplace par
+  `<appareil>.<mac>` (`packages/server/src/auth.ts`) : chaque code utilisé enregistre un appareil dans
+  `packages/server/src/devices.ts`, et le jeton n'est accepté que tant que l'appareil est enregistré. La liste est
+  dans le dossier d'état du serveur (`paired-devices-<empreinte du mot de passe>.json`, droits 0600), jamais dans
+  Documents. Les anciens jetons ne sont plus acceptés : un appareil appairé avant doit l'être de nouveau.
+- Routes `GET /api/experimental/devices` et `DELETE /api/experimental/devices/:deviceID`
+  (`packages/protocol/src/groups/devices.ts`, `packages/server/src/handlers/devices.ts`). Tests :
+  `packages/server/test/auth.test.ts`, `packages/server/test/process.test.ts`.
+- Limite : une connexion déjà ouverte (flux d'événements, terminal en direct) n'est pas coupée par la révocation ;
+  toute nouvelle demande de l'appareil est refusée.
+- App web (iPhone, « Sur l'écran d'accueil ») : `packages/desktop/apps/web` renommée CloseCode (manifeste, titre,
+  icônes `pwa/icons` tirées de `apps/desktop/assets/icon/logo.svg`). Compilation : `pwsh scripts/web.ps1 -NoServe`
+  dans `packages/desktop` (cible `wasm32-unknown-unknown` et `wasm-bindgen-cli` à la version du `Cargo.lock`), avec
+  `$env:WASM_BUDGET_RAW_MB = '36'` : avec les ajouts du fork, `app_bg.wasm` dépasse de peu le plafond de 35 Mio
+  d'OpenCode (35,03 Mio).
+
 ### Distribution Windows
 
 - Mises à jour automatiques désactivées (`packages/desktop/features/updater/src/config.rs`) : le service de mise

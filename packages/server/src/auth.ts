@@ -2,6 +2,7 @@ export * as ServerAuth from "./auth"
 
 import { Context, Layer, Option, Redacted } from "effect"
 import { createHash, createHmac, timingSafeEqual } from "node:crypto"
+import { ServerDevices } from "./devices"
 
 export type DecodedCredentials = {
   readonly username: string
@@ -11,15 +12,15 @@ export type DecodedCredentials = {
 export type Info = {
   readonly password: Option.Option<string>
   readonly username: string
+  // Fork (see FORK.md): the paired devices whose tokens are accepted. Without it no pairing token is.
+  readonly devices?: ServerDevices.Registry
 }
 
-// RFC 6265bis caps browser cookie Max-Age at 400 days.
-export const SESSION_COOKIE_SECONDS = 400 * 24 * 60 * 60
 export const FILE_TICKET_TTL_SECONDS = 60 * 60
 
 export class Config extends Context.Service<Config, Info>()("@opencode/ServerAuthConfig") {
   static configLayer(input: Pick<Info, "password">) {
-    return Layer.succeed(this, this.of({ ...input, username: "opencode" }))
+    return Layer.succeed(this, this.of(make(input.password)))
   }
 
   static get layer() {
@@ -48,20 +49,39 @@ export function authorized(credentials: DecodedCredentials, config: Info) {
   return equalSecret(password, expected) || verifySession(password, config)
 }
 
-// Sessions are signed with a key derived from the server password, so rotating the password revokes every session.
-// Keep the `<seconds>.<mac>` format with a future timestamp so already-paired tokens remain valid and newly minted
-// tokens stay accepted if the server rolls back to an older version that still checks expiry.
-export function issueSession(config: Info, now = Date.now()) {
+// Fork (see FORK.md): a pairing token is `<device>.<mac>`, signed with a key derived from the server password, and
+// works while its device is registered. Revoking the device cuts that token alone; rotating the password cuts them all.
+export function issueSession(config: Info, device: { readonly userAgent?: string; readonly address?: string }) {
   const password = passwordOf(config)
-  if (password === undefined) return
-  const stamp = String(Math.floor(now / 1000) + SESSION_COOKIE_SECONDS)
-  return `${stamp}.${sign(password, stamp)}`
+  if (password === undefined || config.devices === undefined) return
+  const id = config.devices.register(device)
+  return `${id}.${sign(password, id, DEVICE_KEY)}`
 }
 
 export function verifySession(token: string, config: Info) {
+  const id = sessionDevice(token, config)
+  if (id === undefined) return false
+  config.devices?.touch(id)
+  return true
+}
+
+/** The registered device a pairing token names, when the token is valid. */
+export function sessionDevice(token: string, config: Info) {
   const password = passwordOf(config)
-  if (password === undefined) return false
-  return verifySignature(token, (timestamp) => sign(password, timestamp)) !== undefined
+  if (password === undefined || config.devices === undefined) return
+  const parts = token.split(".")
+  if (parts.length !== 2 || parts[0] === "") return
+  const expected = Buffer.from(sign(password, parts[0], DEVICE_KEY))
+  const actual = Buffer.from(parts[1])
+  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return
+  if (!config.devices.active(parts[0])) return
+  return parts[0]
+}
+
+/** The auth a server with this password runs with, sharing one device list per password across the process. */
+export function make(password: Option.Option<string>): Info {
+  const value = Option.getOrUndefined(password)
+  return { password, username: "opencode", devices: value ? ServerDevices.forPassword(value) : undefined }
 }
 
 // File tickets stand in for credentials on media URLs, which cannot carry a header. Each is signed with its own key
@@ -95,10 +115,10 @@ function verifySignature(token: string, mac: (timestamp: string) => string) {
   return timestamp
 }
 
-const SESSION_KEY = "opencode-session-v1"
+const DEVICE_KEY = "closecode-device-v1"
 const FILE_TICKET_KEY = "opencode-machine-file-v1"
 
-function sign(password: string, payload: string, label = SESSION_KEY) {
+function sign(password: string, payload: string, label: string) {
   const key = createHmac("sha256", password).update(label).digest()
   return createHmac("sha256", key).update(payload).digest("base64url")
 }

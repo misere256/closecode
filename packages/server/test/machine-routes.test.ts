@@ -662,7 +662,7 @@ it.live("a file ticket reads its one path without credentials and authenticates 
       read({ path, ticket: `${ticket}x` }),
       read({ path, ticket: expired?.ticket ?? "" }),
       read({ path, ticket: rotated?.ticket ?? "" }),
-      read({ path, ticket: ServerAuth.issueSession(config) ?? "" }),
+      read({ path, ticket: ServerAuth.issueSession(ServerAuth.make(config.password), {}) ?? "" }),
     ]
     for (const target of rejected) {
       const response = yield* get(target)

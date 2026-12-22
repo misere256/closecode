@@ -35,6 +35,7 @@ import { SpaceStore } from "./space-store"
 import { MigrationHandler } from "./handlers/migration"
 import { ConfigHandler } from "./handlers/config"
 import { TransferHandler } from "./handlers/transfer"
+import { DevicesHandler } from "./handlers/devices"
 
 export const handlers = Layer.mergeAll(
   ServerHandler,
@@ -71,4 +72,5 @@ export const handlers = Layer.mergeAll(
   VcsHandler,
   ConfigHandler,
   TransferHandler,
+  DevicesHandler,
 )

@@ -1,5 +1,5 @@
 import { hostname } from "node:os"
-import { Effect } from "effect"
+import { Effect, Option } from "effect"
 import { HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import { PersistentPty } from "@opencode/core/persistent-pty"
@@ -49,7 +49,15 @@ export const ServerHandler = HttpApiBuilder.group(Api, "server.server", (handler
               HttpServerResponse.setHeader("cache-control", "no-store"),
             )
           }
-          const token = (yield* pairing.consume(ctx.params.code)) ? ServerAuth.issueSession(auth) : undefined
+          // Fork (see FORK.md): the token names a device registered with what the request tells about it. Tunnel
+          // traffic arrives over loopback, so the forwarded address, when the tunnel sets one, is the device's.
+          const forwarded = request.headers["x-forwarded-for"]?.split(",")[0]?.trim()
+          const token = (yield* pairing.consume(ctx.params.code))
+            ? ServerAuth.issueSession(auth, {
+                userAgent: request.headers["user-agent"],
+                address: forwarded || Option.getOrUndefined(request.remoteAddress),
+              })
+            : undefined
           if (token === undefined) {
             return yield* new UnauthorizedError({ message: "Pairing link expired or already used" })
           }

@@ -38,6 +38,8 @@ import { MigrationGroup } from "./groups/migration.js"
 import { ConfigGroup } from "./groups/config.js"
 // Fork (see FORK.md): conversations taken over from Claude Code and Codex.
 import { TransferGroup } from "./groups/transfer.js"
+// Fork (see FORK.md): the devices paired with this server, each revocable.
+import { DevicesGroup } from "./groups/devices.js"
 
 type LocationGroups<LocationId extends HttpApiMiddleware.AnyId> =
   | HttpApiGroup.AddMiddleware<typeof AgentGroup, LocationId>
@@ -108,6 +110,7 @@ type ApiGroups<
   | typeof CredentialGroup
   | typeof ProjectGroup
   | typeof TransferGroup
+  | typeof DevicesGroup
   | LocationGroups<LocationId>
   | LocationGroup<LocationId, LocationService>
   | PtyGroups<LocationId, LocationService>
@@ -185,6 +188,7 @@ const makeApiFromGroup = <
     .add(CredentialGroup)
     .add(ProjectGroup)
     .add(TransferGroup)
+    .add(DevicesGroup)
     .add(makeFormGroup(locationMiddleware))
     .add(makePermissionGroup(locationMiddleware, sessionLocationMiddleware))
     .add(FileSystemGroup.middleware(locationMiddleware))

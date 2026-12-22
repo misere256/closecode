@@ -100,6 +100,8 @@
 "project.update":{"method":"PATCH","path":"/api/project/:projectID","fields":[["projectID","params",false,"string"],["canonical","payload",true,null],["name","payload",true,null],["icon","payload",true,null],["commands","payload",true,null]],"body":"object","reply":"json"},
 "experimental.transfer.list":{"method":"GET","path":"/api/experimental/transfer","fields":[],"body":null,"reply":"data"},
 "experimental.transfer.import":{"method":"POST","path":"/api/experimental/transfer/import","fields":[["source","payload",false,null],["id","payload",false,null]],"body":"object","reply":"data"},
+"experimental.devices.list":{"method":"GET","path":"/api/experimental/devices","fields":[],"body":null,"reply":"data"},
+"experimental.devices.revoke":{"method":"DELETE","path":"/api/experimental/devices/:deviceID","fields":[["deviceID","params",false,"string"]],"body":null,"reply":"empty"},
 "form.list":{"method":"GET","path":"/api/form","fields":[["location","query",true,"{ directory: string? }?"]],"body":null,"reply":"json"},
 "permission.request.list":{"method":"GET","path":"/api/permission/request","fields":[["location","query",true,"{ directory: string? }?"]],"body":null,"reply":"json"},
 "permission.saved.list":{"method":"GET","path":"/api/permission/saved","fields":[["projectID","query",true,"string?"]],"body":null,"reply":"data"},

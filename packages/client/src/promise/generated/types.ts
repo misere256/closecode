@@ -382,6 +382,15 @@ export type ProjectTime = { created: number; updated: number; active: number; ar
 
 export type SessionExternalSource = "claude-code" | "codex"
 
+export type PairedDevice = {
+  id: string
+  userAgent?: string | undefined
+  address?: string | undefined
+  created: number
+  lastSeen: number
+  current?: boolean | undefined
+}
+
 export type PermissionID = string
 
 export type PermissionSource = { type: "tool"; messageID: string; id: string }
@@ -5159,6 +5168,12 @@ export type ExperimentalTransferListOutput = { data: Array<SessionExternalEntry>
 export type ExperimentalTransferImportInput = { readonly source: "claude-code" | "codex"; readonly id: string }
 
 export type ExperimentalTransferImportOutput = { data: SessionInfo }["data"]
+
+export type ExperimentalDevicesListOutput = { data: Array<PairedDevice> }["data"]
+
+export type ExperimentalDevicesRevokeInput = { readonly deviceID: string }
+
+export type ExperimentalDevicesRevokeOutput = void
 
 export type FormListInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 

@@ -1307,6 +1307,18 @@ pub fn experimental_transfer_import(input: &ExperimentalTransferImportInput) -> 
     call
 }
 
+/// `GET /api/experimental/devices` (`list`)
+pub fn experimental_devices_list() -> Call<ExperimentalDevicesListOutput> {
+    Call::new("GET", "/api/experimental/devices".to_owned(), Reply::Data, 200, &[400, 401])
+}
+
+/// `DELETE /api/experimental/devices/:deviceID` (`revoke`)
+pub fn experimental_devices_revoke(input: &ExperimentalDevicesRevokeInput) -> Call<()> {
+    let mut call = Call::new("DELETE", String::new(), Reply::Empty, 204, &[400, 401]);
+    call.path = format!("/api/experimental/devices/{}", call.param(&input.device_id));
+    call
+}
+
 /// `GET /api/form` (`list`)
 pub fn form_list(input: &FormListInput) -> Call<FormListOutput> {
     let mut call = Call::new("GET", "/api/form".to_owned(), Reply::Json, 200, &[400, 401, 404]);
@@ -3440,6 +3452,11 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
                 id: field(input, "id")?,
             })
             .cast())
+        })()),
+        "experimental.devices.list" => Some((|| Ok(experimental_devices_list().cast()))()),
+        "experimental.devices.revoke" => Some((|| {
+            Ok(experimental_devices_revoke(&ExperimentalDevicesRevokeInput { device_id: field(input, "deviceID")? })
+                .cast())
         })()),
         "form.list" => Some((|| Ok(form_list(&FormListInput { location: field(input, "location")? }).cast()))()),
         "permission.request.list" => Some((|| {

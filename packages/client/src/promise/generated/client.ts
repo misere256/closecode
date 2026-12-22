@@ -194,6 +194,9 @@ import type {
   ExperimentalTransferListOutput,
   ExperimentalTransferImportInput,
   ExperimentalTransferImportOutput,
+  ExperimentalDevicesListOutput,
+  ExperimentalDevicesRevokeInput,
+  ExperimentalDevicesRevokeOutput,
   FormListInput,
   FormListOutput,
   PermissionRequestListInput,
@@ -1606,6 +1609,30 @@ export function make(options: ClientOptions) {
             },
             requestOptions,
           ).then((value) => value.data),
+      },
+      devices: {
+        list: (requestOptions?: RequestOptions) =>
+          request<{ readonly data: ExperimentalDevicesListOutput }>(
+            {
+              method: "GET",
+              path: `/api/experimental/devices`,
+              successStatus: 200,
+              declaredStatuses: [400, 401],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
+        revoke: (input: ExperimentalDevicesRevokeInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalDevicesRevokeOutput>(
+            {
+              method: "DELETE",
+              path: `/api/experimental/devices/${encodeURIComponent(input.deviceID)}`,
+              successStatus: 204,
+              declaredStatuses: [400, 401],
+              empty: true,
+            },
+            requestOptions,
+          ),
       },
       file: {
         write: (input: ExperimentalFileWriteInput, requestOptions?: RequestOptions) =>

@@ -10,7 +10,8 @@ import { createRoutes } from "../src/routes"
 const deny = JSON.stringify({ policies: [{ action: "experimental.server.pair", resource: "*", effect: "deny" }] })
 const message = "Blocked by configuration policy: remote access is turned off"
 const password = `Basic ${btoa("opencode:secret")}`
-const token = ServerAuth.issueSession({ password: Option.some("secret"), username: "opencode" })
+// The routes below share this registry: one per server password in the process.
+const token = ServerAuth.issueSession(ServerAuth.make(Option.some("secret")), {})
 const session = `Basic ${btoa(`opencode:${token}`)}`
 const legacyCookie = `opencode_session_4096=${token}`
 

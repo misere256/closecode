@@ -1,0 +1,7 @@
+#:schema ../plugin.schema.json
+id = "devices"
+name = "Devices"
+version = "0.1.0"
+contract = "1.14"
+description = "CloseCode (see FORK.md): Settings › Connected devices lists the devices paired with the server and revokes their access"
+entry = "init.js"

@@ -280,6 +280,29 @@ it.live("pairing links sign in browsers with a cookie and API clients with a tok
     ).toBe(200)
     expect((yield* request(`/auth/connect/${client.code}`)).status).toBe(401)
     expect((yield* request("/auth/connect/unknown")).status).toBe(401)
+
+    // Fork (see FORK.md): each redeemed code is a device of its own, and revoking one cuts its token alone.
+    const owner = `Basic ${btoa("opencode:secret")}`
+    const asClient = `Basic ${btoa(`opencode:${session.token}`)}`
+    const asBrowser = `Basic ${btoa(`opencode:${browserSession.token}`)}`
+    const clientID = session.token.split(".")[0]
+    const devices = Effect.fnUntraced(function* (authorization: string) {
+      const response = yield* request("/api/experimental/devices", { headers: { authorization } })
+      expect(response.status).toBe(200)
+      return ((yield* Effect.promise(() => response.json())) as { data: Array<{ id: string; current?: boolean }> })
+        .data
+    })
+    expect((yield* devices(asClient)).find((device) => device.id === clientID)?.current).toBe(true)
+    expect((yield* devices(owner)).map((device) => device.id)).toEqual(
+      expect.arrayContaining([clientID, browserSession.token.split(".")[0]]),
+    )
+    const revoked = yield* request(`/api/experimental/devices/${encodeURIComponent(clientID)}`, {
+      method: "DELETE",
+      headers: { authorization: owner },
+    })
+    expect(revoked.status).toBe(204)
+    expect((yield* request("/api/info", { headers: { authorization: asClient } })).status).toBe(401)
+    expect((yield* request("/api/info", { headers: { authorization: asBrowser } })).status).toBe(200)
   }),
 )
 

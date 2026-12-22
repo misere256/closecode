@@ -200,6 +200,9 @@ import type {
   ExperimentalTransferListOutput,
   ExperimentalTransferImportInput,
   ExperimentalTransferImportOutput,
+  ExperimentalDevicesListOutput,
+  ExperimentalDevicesRevokeInput,
+  ExperimentalDevicesRevokeOutput,
   FormListInput,
   FormListOutput,
   PermissionRequestListInput,
@@ -1524,6 +1527,25 @@ const adaptGroupExperimentalTransfer = (raw: RawClient["server.transfer"]) => ({
   import: EndpointExperimentalTransferImport(raw),
 })
 
+const EndpointExperimentalDevicesList = (raw: RawClient["server.devices"]) => () =>
+  preserveEffect<ExperimentalDevicesListOutput>()(
+    raw["devices.list"]({}).pipe(
+      Effect.mapError(mapClientError),
+      Effect.map((value) => value.data),
+    ),
+  )
+
+const EndpointExperimentalDevicesRevoke =
+  (raw: RawClient["server.devices"]) => (input: ExperimentalDevicesRevokeInput) =>
+    preserveEffect<ExperimentalDevicesRevokeOutput>()(
+      raw["devices.revoke"]({ params: { deviceID: input["deviceID"] } }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const adaptGroupExperimentalDevices = (raw: RawClient["server.devices"]) => ({
+  list: EndpointExperimentalDevicesList(raw),
+  revoke: EndpointExperimentalDevicesRevoke(raw),
+})
+
 const EndpointFormList = (raw: RawClient["server.form"]) => (input?: FormListInput) =>
   preserveEffect<FormListOutput>()(
     raw["form.list"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError)),
@@ -2703,6 +2725,7 @@ const adaptClient = (raw: RawClient) => {
       integration: adaptGroupExperimentalIntegration(raw["server.integration"]),
       mcp: adaptGroupExperimentalMcp(raw["server.mcp"]),
       transfer: adaptGroupExperimentalTransfer(raw["server.transfer"]),
+      devices: adaptGroupExperimentalDevices(raw["server.devices"]),
       file: adaptGroupExperimentalFile(raw["server.fs"]),
       migration: adaptGroupExperimentalMigration(raw["server.migration"]),
       usage: adaptGroupExperimentalUsage(raw["server.usage"]),

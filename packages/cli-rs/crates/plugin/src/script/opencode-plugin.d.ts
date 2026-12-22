@@ -2888,6 +2888,15 @@ declare module "opencode:plugin" {
 
   export type MoneyUSDPerMillionTokens = number
 
+  export type PairedDevice = {
+    id: string
+    userAgent?: string | null
+    address?: string | null
+    created: number | "Infinity" | "-Infinity" | "NaN"
+    lastSeen: number | "Infinity" | "-Infinity" | "NaN"
+    current?: boolean | null
+  }
+
   export type PairingCode = {
     code: string
     expires_in: number
@@ -5255,6 +5264,12 @@ declare module "opencode:plugin" {
             mcp_apps?: boolean | null
             env_secrets?: boolean | null
           }
+        }) => Promise<void>
+      }
+      devices: {
+        list: (input?: {}) => Promise<PairedDevice[]>
+        revoke: (input: {
+          deviceID: string
         }) => Promise<void>
       }
       file: {

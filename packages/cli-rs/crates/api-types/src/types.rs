@@ -8392,6 +8392,30 @@ pub struct ExperimentalTransferImportInput {
 /// Output of `Client::experimental_transfer_import`.
 pub type ExperimentalTransferImportOutput = SessionInfo;
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct PairedDevice {
+    pub id: String,
+    #[serde(rename = "userAgent", default, skip_serializing_if = "Option::is_none")]
+    pub user_agent: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
+    #[serde(serialize_with = "crate::ser::number")]
+    pub created: f64,
+    #[serde(rename = "lastSeen", serialize_with = "crate::ser::number")]
+    pub last_seen: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current: Option<bool>,
+}
+
+/// Output of `Client::experimental_devices_list`.
+pub type ExperimentalDevicesListOutput = Vec<PairedDevice>;
+
+/// Input of `Client::experimental_devices_revoke`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalDevicesRevokeInput {
+    pub device_id: String,
+}
+
 /// Input of `Client::form_list`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct FormListInput {

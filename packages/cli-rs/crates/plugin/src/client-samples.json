@@ -100,6 +100,8 @@
 "project.update":{"projectID":"s0","canonical":"s0","name":"s0","icon":{"url":"s1","override":"s1","color":"s1"},"commands":{"start":"s1"}},
 "experimental.transfer.list":{},
 "experimental.transfer.import":{"source":"claude-code","id":"s0"},
+"experimental.devices.list":{},
+"experimental.devices.revoke":{"deviceID":"s0"},
 "form.list":{"location":{"directory":"s3"}},
 "permission.request.list":{"location":{"directory":"s3"}},
 "permission.saved.list":{"projectID":"s1"},

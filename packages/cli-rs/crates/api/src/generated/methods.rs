@@ -133,6 +133,14 @@ impl Client {
         ExperimentalTransferListOutput
     );
     endpoint!(" `POST /api/experimental/transfer/import` (`import`)", experimental_transfer_import, experimental_transfer_import_call, data, ExperimentalTransferImportOutput, input: ExperimentalTransferImportInput);
+    endpoint!(
+        " `GET /api/experimental/devices` (`list`)",
+        experimental_devices_list,
+        experimental_devices_list_call,
+        data,
+        ExperimentalDevicesListOutput
+    );
+    endpoint!(" `DELETE /api/experimental/devices/:deviceID` (`revoke`)", experimental_devices_revoke, experimental_devices_revoke_call, empty, (), input: ExperimentalDevicesRevokeInput);
     endpoint!(" `GET /api/form` (`list`)", form_list, form_list_call, json, FormListOutput, input: FormListInput);
     endpoint!(" `GET /api/permission/request` (`request.list`)", permission_request_list, permission_request_list_call, json, PermissionRequestListOutput, input: PermissionRequestListInput);
     endpoint!(" `GET /api/permission/saved` (`saved.list`)", permission_saved_list, permission_saved_list_call, data, PermissionSavedListOutput, input: PermissionSavedListInput);
