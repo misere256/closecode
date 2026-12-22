@@ -54,6 +54,8 @@ pub struct PluginPageMeta {
     pub in_server_group: bool,
     /// CloseCode (see FORK.md): stands where Extensions stood, which it replaces (Personalization).
     pub replaces_extensions: bool,
+    /// CloseCode (see FORK.md): opens the server group, ahead of Providers (Accounts and rotation).
+    pub leads_server_group: bool,
 }
 
 /// An HTTP server added by address (`servers.json` / global `server.list`).

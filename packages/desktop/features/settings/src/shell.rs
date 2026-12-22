@@ -68,7 +68,9 @@ pub fn groups(s: &dyn SettingsHost) -> Vec<Vec<Page>> {
 /// Like [`groups`], reusing a pre-fetched `plugin_pages` slice.
 pub(crate) fn groups_with(s: &dyn SettingsHost, plugin_pages: &[PluginPageMeta]) -> Vec<Vec<Page>> {
     let client = vec![Page::General, Page::Appearance, Page::Notifications, Page::Shortcuts];
-    let mut server = vec![Page::Providers, Page::Models];
+    // CloseCode (see FORK.md): Accounts and rotation comes first, ahead of the providers its accounts belong to.
+    let mut server: Vec<Page> = plugin_pages.iter().filter(|p| p.leads_server_group).map(|p| Page::Plugin(p.id.clone())).collect();
+    server.extend([Page::Providers, Page::Models]);
     if is_builtin_page_visible(s, &Page::Roles) {
         server.push(Page::Roles);
     }
@@ -80,7 +82,7 @@ pub(crate) fn groups_with(s: &dyn SettingsHost, plugin_pages: &[PluginPageMeta])
     server.extend([Page::Projects, Page::Worktrees, Page::Servers]);
     let mut plugins = Vec::new();
     let mut last = Vec::new();
-    for p in plugin_pages.iter().filter(|p| !p.replaces_extensions) {
+    for p in plugin_pages.iter().filter(|p| !p.replaces_extensions && !p.leads_server_group) {
         if p.in_about_group {
             last.push(Page::Plugin(p.id.clone()));
         } else if p.in_server_group {

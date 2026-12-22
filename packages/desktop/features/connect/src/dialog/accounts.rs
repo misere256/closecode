@@ -47,7 +47,7 @@ pub(super) fn account(d: &Dialog, p: &Provider, action: &AccountAction, connect:
         Event::RemoveConfirmed(id) if *action == AccountAction::Confirming(id.clone()) => remove(id),
         Event::RemoveRequested(id) if *action == AccountAction::Idle => remove(id),
         Event::AccountAdd => {
-            if p.id == CLAUDE {
+            if p.id == CLAUDE && super::claude_setup(connect) {
                 return (with_step(d, p, Step::Claude { back: ReturnTo::Accounts, phase: ClaudePhase::Idle, connect: connect.clone() }), vec![]);
             }
             let methods = conn::catalog(connect).map_or(0, |c| c.methods.len());

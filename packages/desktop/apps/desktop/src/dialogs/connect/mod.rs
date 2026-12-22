@@ -546,7 +546,7 @@ impl Feature<App> for ConnectFeature {
             CommandEntry::<App>::from_key(
                 "closecode.accounts.connect",
                 opencode_i18n::key!("command.provider.connect"),
-                crate::commands::order::PROVIDER_CONNECT,
+                crate::commands::order::CLOSECODE_ACCOUNTS_CONNECT,
                 |s, tx| {
                     let from_settings = !s.has_composer();
                     s.open_connect(None, from_settings, tx);

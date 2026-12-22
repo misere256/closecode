@@ -288,10 +288,17 @@ fn entry(provider: &str, from_picker: bool, accounts: &Accounts, connect: Conn) 
 }
 
 fn fresh(provider: &str, back: ReturnTo, connect: Conn) -> Step {
-    if provider == CLAUDE {
+    if provider == CLAUDE && claude_setup(&connect) {
         return Step::Claude { back, phase: ClaudePhase::Idle, connect };
     }
     Step::Connect { back, copied: None, connect }
+}
+
+/// CloseCode (see FORK.md): Claude Code's own setup screen (install, `claude auth login`, check) serves a server
+/// that offers only Claude Code's current sign-in. A CloseCode server also offers a Claude subscription sign-in per
+/// account, so Claude goes through the method list like every other provider (also while its methods load).
+pub(crate) fn claude_setup(connect: &Conn) -> bool {
+    conn::catalog(connect).is_some_and(|c| c.methods.len() <= 1)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -343,14 +343,18 @@ impl SettingsHost for App {
         let pairing = crate::plugin_host::settings_page_key(self, "pairing");
         // CloseCode (see FORK.md): Personalization takes the place of Extensions in the server group.
         let personalize = crate::plugin_host::settings_page_key(self, "personalize");
+        // CloseCode (see FORK.md): Accounts and rotation opens the server group; Connected devices joins Pairing.
+        let accounts = crate::plugin_host::settings_page_key(self, "accounts");
+        let devices = crate::plugin_host::settings_page_key(self, "devices");
         crate::plugin_host::settings_page_ids(self)
             .into_iter()
             .map(|(id, in_about_group)| {
                 let title = crate::plugin_host::settings_page_title(self, &id).unwrap_or_else(|| id.clone());
                 let icon = crate::plugin_host::settings_page_icon(self, &id).unwrap_or_else(|| (&rune_theme_opencode::icons::EXTENSIONS).into());
                 let replaces_extensions = !in_about_group && id == personalize;
-                let in_server_group = !in_about_group && (id == pairing || replaces_extensions);
-                PluginPageMeta { id, title, icon, in_about_group, in_server_group, replaces_extensions }
+                let leads_server_group = !in_about_group && id == accounts;
+                let in_server_group = !in_about_group && (id == pairing || id == devices || replaces_extensions || leads_server_group);
+                PluginPageMeta { id, title, icon, in_about_group, in_server_group, replaces_extensions, leads_server_group }
             })
             .collect()
     }
