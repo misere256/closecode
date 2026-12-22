@@ -236,6 +236,32 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   `$env:WASM_BUDGET_RAW_MB = '36'` : avec les ajouts du fork, `app_bg.wasm` dépasse de peu le plafond de 35 Mio
   d'OpenCode (35,03 Mio).
 
+### Fonctions reprises de Claude Code et Codex
+
+- `/security-review` (`packages/core/src/plugin/command/security-review.txt`) : revue de sécurité des changements
+  non commités, d'un commit, d'une branche ou d'une PR, comme celle de Claude Code. Seules les failles exploitables
+  sont signalées, avec gravité, scénario d'attaque et correctif.
+- `/merge-worktree` (`packages/core/src/plugin/command/merge-worktree.txt`) : une session lancée dans son propre
+  arbre de travail (« Exécuter la session dans » › nouvel arbre de travail, ou Préférences pour toutes les nouvelles
+  sessions) commite son travail et fusionne sa branche dans le checkout principal. Elle s'arrête plutôt que de
+  toucher à des changements non commités, de changer de branche, de pousser ou de supprimer l'arbre.
+- Mémoire automatique : la « home memory » d'OpenCode (dossier `files/memory` dans le dossier de données de l'app,
+  jamais Documents, et une session de maintenance quotidienne) est activée aussi dans les versions publiées
+  (`onInReleases` dans `packages/schema/src/config/flag.ts`). Son index `memory/MEMORY.md` (200 lignes au plus)
+  est chargé dans chaque session (`core/memory-index` dans `packages/core/src/instructions/builtins.ts`), comme le
+  `MEMORY.md` de Claude Code. Désactivation : `OPENCODE_FLAGS=-home_memory` ou `experimental.home_memory: false`.
+- Notifications sur iPhone (iOS 16.4 et plus, app ajoutée à l'écran d'accueil) et Android : Web Push standard
+  (`packages/core/src/push/web.ts`, chiffrement RFC 8291 vérifié par l'exemple de la RFC dans
+  `packages/core/test/push-web.test.ts`, clé VAPID gardée dans la base de l'app). L'app web propose une fois
+  d'activer les notifications (`offerWebPush` dans `packages/desktop/apps/web/boot.js`) puis envoie son abonnement
+  à `/api/experimental/webpush` ; son service worker affiche les notifications et ouvre la session touchée. Le
+  serveur envoie ce qu'il envoie à l'app téléphone d'OpenCode (session terminée, question ou permission en
+  attente), selon la cloche de chaque session. Le téléphone doit joindre le serveur par HTTPS, comme pour la PWA.
+- Bac à sable Windows : pas encore fait. Un vrai bac à sable (jeton restreint, niveau d'intégrité bas ou comptes
+  dédiés avec ACL et pare-feu, comme Codex) demande des appels Win32 natifs et souvent les droits administrateur ;
+  Windows Sandbox n'existe pas sur Windows Home. Les permissions d'OpenCode (demander avant une commande ou un accès
+  hors du projet) restent la protection en place.
+
 ### Distribution Windows
 
 - Mises à jour automatiques désactivées (`packages/desktop/features/updater/src/config.rs`) : le service de mise
