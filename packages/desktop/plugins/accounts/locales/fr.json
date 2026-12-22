@@ -10,7 +10,7 @@
   "methodKey": "Clé API",
   "limitedUntil": "Limité jusqu'à {{time}}",
   "limitTitle": "{{account}} a atteint une limite",
-  "limitDescription": "Choisissez un autre compte dans la pastille de compte au-dessus du champ de saisie, puis renvoyez votre message.",
+  "limitDescription": "Aucun autre compte de ce fournisseur n'est libre. Ajoutez un compte, ou attendez la réinitialisation et renvoyez votre message.",
   "rename": "Renommer ce compte",
   "renamePlaceholder": "Renommer {{account}}, puis Entrée",
   "add": "Ajouter un compte",
@@ -54,5 +54,10 @@
   "removeConfirm": "Déconnecter {{account}} ? Ses identifiants sont retirés de cette app.",
   "cancel": "Annuler",
   "close": "Fermer",
-  "balance": "Solde : {{amount}}"
+  "balance": "Solde : {{amount}}",
+  "limitWaiting": "Aucun autre compte de ce fournisseur n'est libre : nouvel essai automatique à {{time}}.",
+  "movedTitle": "La session continue sur {{account}}",
+  "movedDescription": "{{account}} a atteint sa limite : CloseCode a basculé automatiquement, sans rien interrompre. Il y reviendra une fois sa limite levée.",
+  "pillMoved": "{{account}} (bascule auto)",
+  "pillMovedTitle": "{{account}} est limité jusqu'à {{time}} : ce compte le remplace d'ici là"
 }

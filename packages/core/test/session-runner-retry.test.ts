@@ -117,6 +117,37 @@ describe("SessionRunnerRetry.policy", () => {
   )
 })
 
+// Fork (see FORK.md): automatic account rotation.
+describe("SessionRunnerRetry.policy account rotation", () => {
+  const quota = new AIError({ reason: new AIError.QuotaExceeded({ message: "The usage limit has been reached" }) })
+
+  it.effect("retries at once on another account, even for a quota that waiting would not lift", () =>
+    Effect.gen(function* () {
+      const policy = yield* SessionRunnerRetry.policy(SessionSchema.ID.make("ses_retry"))
+      expect(quota.isRetryable).toBe(false)
+      expect(yield* policy({ ...input(quota), rotate: Effect.succeed(true) })).toEqual({
+        retry: true,
+        attempt: 1,
+        delay: 0,
+      })
+      // Once no other account is free, the usual decision applies: a used-up quota is not retried.
+      expect((yield* policy({ ...input(quota), rotate: Effect.succeed(false) })).retry).toBe(false)
+    }),
+  )
+
+  it.effect("lets a plugin's retry hook refuse the move to another account", () =>
+    Effect.gen(function* () {
+      const policy = yield* SessionRunnerRetry.policy(SessionSchema.ID.make("ses_retry"))
+      const decision = yield* policy({
+        ...input(quota),
+        rotate: Effect.succeed(true),
+        hook: (event) => Effect.sync(() => void (event.decision = { retry: false })),
+      })
+      expect(decision.retry).toBe(false)
+    }),
+  )
+})
+
 describe("ModelRetry.retryOneShot", () => {
   it.effect("doesn't replay a call whose response was cut off by the network going down", () =>
     Effect.gen(function* () {

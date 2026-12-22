@@ -10,6 +10,9 @@
 //   (`opencode_fork.accounts` in its metadata, `packages/core/src/session/account.ts`).
 // - `served`: per server and session, the credential that served its last step.
 // - `limited`: per server and credential, when a provider refused it for a limit.
+// - `moving`: per server and session, the limited credential the server is moving the session's step
+//   away from (core retries at once on another account, `packages/core/src/account-limits.ts`), until
+//   the next step starts and names the account that took over.
 
 const machine = {};
 
@@ -18,6 +21,9 @@ machine.METADATA_KEY = "opencode_fork.accounts";
 machine.REQUEST_TIMEOUT = 15;
 // A limit the provider gave no reset time for is assumed to last this long.
 machine.DEFAULT_LIMIT_MS = 60 * 60 * 1000;
+// A retry scheduled sooner than this after a limit is core moving the step to another account; a
+// later one is core waiting for the limit to lift because no other account was free.
+machine.MOVE_WINDOW_MS = 5000;
 // A list that lacks the session's integration is read again this often, this many times.
 machine.MISSING_RETRY_MS = 3000;
 machine.MISSING_RETRIES = 10;
@@ -26,7 +32,7 @@ machine.MISSING_RETRIES = 10;
 machine.USAGE_REFRESH_MS = 60 * 1000;
 
 machine.new = function () {
-    return { integrations: {}, sessions: {}, served: {}, limited: {}, usage: {}, dialog: { kind: "closed" }, attempt: 0 };
+    return { integrations: {}, sessions: {}, served: {}, limited: {}, moving: {}, usage: {}, dialog: { kind: "closed" }, attempt: 0 };
 };
 
 machine.key = function (server, id) {
@@ -131,6 +137,19 @@ machine.current = function (state, server, session, integration, list) {
     const chosen = pinned[integration];
     const found = chosen ? accounts.find((a) => a.id === chosen) : null;
     return { account: found || accounts[0], pinned: found != null };
+};
+
+// The account that served the session's last step in place of its limited chosen account, while
+// that account is free itself, or null.
+machine.standIn = function (state, server, session, integration, list, now) {
+    const served = state.served[machine.key(server, session)];
+    const accounts = list && list[integration] ? list[integration].accounts : [];
+    const found = served ? accounts.find((a) => a.id === served) : null;
+    const current = machine.current(state, server, session, integration, list);
+    if (!found || !current || found.id === current.account.id || machine.limitedUntil(state, server, found.id, now) != null) {
+        return null;
+    }
+    return found;
 };
 
 // When the credential's limit lifts, in ms since the epoch, or null when it is not limited.
@@ -280,8 +299,15 @@ machine.step = function (state, event) {
             break;
         }
         case "step.started": {
+            const key = machine.key(event.server, event.session);
+            const moving = state.moving[key];
+            delete state.moving[key];
             if (typeof event.credential === "string" && event.credential !== "") {
-                state.served[machine.key(event.server, event.session)] = event.credential;
+                state.served[key] = event.credential;
+                if (moving && moving.from !== event.credential) {
+                    effects.push({ type: "toast-moved", server: event.server, from: moving.from, to: event.credential });
+                    effects.push({ type: "redraw" });
+                }
             }
             break;
         }
@@ -297,14 +323,23 @@ machine.step = function (state, event) {
             const ckey = machine.key(event.server, credential);
             const known = state.limited[ckey];
             state.limited[ckey] = { until: event.now + wait };
-            if (!known || known.until <= event.now) {
-                effects.push({ type: "toast-limit", server: event.server, session: event.session, credential });
+            const moving = typeof event.retryAt === "number" && event.retryAt - event.now < machine.MOVE_WINDOW_MS;
+            if (moving) {
+                state.moving[machine.key(event.server, event.session)] = { from: credential };
+            } else if (!known || known.until <= event.now) {
+                effects.push({
+                    type: "toast-limit",
+                    server: event.server,
+                    session: event.session,
+                    credential,
+                    retryAt: typeof event.retryAt === "number" ? event.retryAt : null,
+                });
             }
             effects.push({ type: "redraw" });
             break;
         }
         case "server.reset": {
-            for (const map of [state.integrations, state.sessions, state.served, state.usage]) {
+            for (const map of [state.integrations, state.sessions, state.served, state.moving, state.usage]) {
                 for (const key of Object.keys(map)) {
                     if (key.startsWith(`${event.server}\n`)) {
                         delete map[key];

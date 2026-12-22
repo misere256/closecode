@@ -3,7 +3,9 @@
 // of that provider, with a search field, so the user can pin another one for this session before
 // sending a prompt. A pin is written to the session's metadata (`opencode_fork.accounts`), which
 // core reads when it resolves the model (`packages/core/src/session/account.ts`). An account a
-// provider refused for a limit is marked until its reset time; switching stays the user's choice.
+// provider refused for a limit is marked until its reset time, and core moves the session's steps to
+// another free account of the same kind meanwhile (`packages/core/src/account-limits.ts`): the pill
+// then names the account that serves them, and a toast says the session moved.
 
 const plugin = require("@opencode/plugin");
 const ui = require("@opencode/ui");
@@ -171,9 +173,18 @@ module.exports = plugin.defineWindow((ctx) => {
                 const label = accountLabel(effect.server, effect.credential);
                 Toast.Show({
                     title: I18n.T("limitTitle", { account: label }),
-                    description: I18n.T("limitDescription"),
+                    description: effect.retryAt == null
+                        ? I18n.T("limitDescription")
+                        : I18n.T("limitWaiting", { time: clock(effect.retryAt) }),
                     variant: "default",
                     icon: "warning",
+                });
+            } else if (effect.type === "toast-moved") {
+                Toast.Show({
+                    title: I18n.T("movedTitle", { account: accountLabel(effect.server, effect.to) }),
+                    description: I18n.T("movedDescription", { account: accountLabel(effect.server, effect.from) }),
+                    variant: "default",
+                    icon: "refresh",
                 });
             }
         }
@@ -258,7 +269,15 @@ module.exports = plugin.defineWindow((ctx) => {
     const failed = (event) => {
         const data = payloadOf(event);
         if (data && typeof data.sessionID === "string" && data.error) {
-            dispatch({ type: "step.failed", server: serverOf(event), session: data.sessionID, error: data.error, now: Date.now() });
+            dispatch({
+                type: "step.failed",
+                server: serverOf(event),
+                session: data.sessionID,
+                error: data.error,
+                // Set for a retry: when core sends the step again.
+                retryAt: typeof data.at === "number" ? data.at : undefined,
+                now: Date.now(),
+            });
         }
     };
     Server.OnEvent("session.step.failed").Connect(failed);
@@ -269,11 +288,13 @@ module.exports = plugin.defineWindow((ctx) => {
     Server.OnEvent("session.retry.scheduled").Connect(failed);
     Server.OnEvent("session.execution.failed").Connect(failed);
 
+    function clock(ms) {
+        const d = new Date(ms);
+        return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    }
+
     function untilText(until) {
-        const d = new Date(until);
-        const hh = String(d.getHours()).padStart(2, "0");
-        const mm = String(d.getMinutes()).padStart(2, "0");
-        return I18n.T("limitedUntil", { time: `${hh}:${mm}` });
+        return I18n.T("limitedUntil", { time: clock(until) });
     }
 
     function methodText(method) {
@@ -325,6 +346,15 @@ module.exports = plugin.defineWindow((ctx) => {
             }
             const now = Date.now();
             const limited = machine.limitedUntil(state, v.server, v.current.account.id, now) != null;
+            // While the chosen account is limited, core serves the session with another one: name it.
+            const stand = limited ? machine.standIn(state, v.server, props.sessionId, v.integration, v.list, now) : null;
+            if (stand) {
+                return {
+                    label: I18n.T("pillMoved", { account: stand.label }),
+                    icon: "refresh",
+                    title: I18n.T("pillMovedTitle", { account: v.current.account.label, time: clock(machine.limitedUntil(state, v.server, v.current.account.id, now)) }),
+                };
+            }
             const label = v.current.pinned ? v.current.account.label : I18n.T("pillDefault", { account: v.current.account.label });
             return {
                 label,

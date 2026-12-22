@@ -10,7 +10,7 @@
   "methodKey": "API key",
   "limitedUntil": "Limited until {{time}}",
   "limitTitle": "{{account}} reached a limit",
-  "limitDescription": "Pick another account from the account pill above the composer, then send your prompt again.",
+  "limitDescription": "No other account of this provider is free. Add an account, or wait for the reset and send your prompt again.",
   "rename": "Rename this account",
   "renamePlaceholder": "Rename {{account}}, then press Enter",
   "add": "Add account",
@@ -54,5 +54,10 @@
   "removeConfirm": "Disconnect {{account}}? Its credentials are removed from this app.",
   "cancel": "Cancel",
   "close": "Close",
-  "balance": "Balance: {{amount}}"
+  "balance": "Balance: {{amount}}",
+  "limitWaiting": "No other account of this provider is free: retrying automatically at {{time}}.",
+  "movedTitle": "The session continues on {{account}}",
+  "movedDescription": "{{account}} reached its limit: CloseCode switched automatically without interrupting anything. It moves back once that limit lifts.",
+  "pillMoved": "{{account}} (auto switch)",
+  "pillMovedTitle": "{{account}} is limited until {{time}}: this account stands in until then"
 }

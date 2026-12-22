@@ -1,10 +1,12 @@
 import { describe, expect } from "bun:test"
-import { AI, ai, type LanguageModel, Message } from "@opencode/ai/effect"
+import { AI, AIError, ai, type LanguageModel, Message } from "@opencode/ai/effect"
 import { ChatCompletions } from "@opencode/ai/apis"
 import { compileRequest } from "@opencode/ai/testing"
-import { ConfigProvider, Effect, Exit, Layer } from "effect"
+import { ConfigProvider, Duration, Effect, Exit, Layer } from "effect"
+import { TestClock } from "effect/testing"
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible"
+import { AccountLimits } from "@opencode/core/account-limits"
 import { AISDKNative } from "@opencode/core/aisdk-native"
 import { Credential } from "@opencode/core/credential"
 import { Identity } from "@opencode/core/identity"
@@ -2319,6 +2321,111 @@ describe("ModelResolver", () => {
       expect(ModelResolver.hasPackage(model(Provider.aisdk("@ai-sdk/openai")))).toBe(true)
       expect(ModelResolver.hasPackage(model("@opencode/ai/providers/custom"))).toBe(true)
       expect(ModelResolver.hasPackage(model(undefined))).toBe(false)
+    }),
+  )
+})
+
+// Fork (see FORK.md): automatic account rotation when a provider refuses an account for a limit.
+describe("ModelResolver account rotation", () => {
+  const unused = () => Effect.die("unused")
+  const providerID = Provider.ID.make("acme")
+  const selection = model("@opencode/ai/providers/openai-compatible", {
+    providerID,
+    settings: { baseURL: "https://acme.example.com/v1" },
+    headers: {},
+  })
+  const id = (value: string) => Credential.ID.make(value)
+  const connection = (value: string, method: "key" | "oauth" = "key") =>
+    ({ type: "credential", id: id(value), label: value, method }) as const
+  const connections = [connection("cred_a"), connection("cred_b"), connection("cred_sub", "oauth")]
+  const layer = ModelResolver.layer.pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        Layer.mock(Provider.Service, {
+          get: () =>
+            Effect.succeed(
+              Provider.Info.make({ ...Provider.Info.empty(providerID), activation: "enabled", package: "" }),
+            ),
+        }),
+        Layer.mock(Model.Service, {}),
+        Layer.mock(Integration.Service, {
+          revision: () => 0,
+          get: () => Effect.succeed({ connections } as never),
+          connection: {
+            active: () => Effect.succeed(connections[0]),
+            resolve: (chosen) =>
+              Effect.succeed(
+                Credential.Key.make({ type: "key", key: `key-${chosen.type === "credential" ? chosen.id : ""}` }),
+              ),
+            key: unused,
+            external: unused,
+            activate: unused,
+            remove: unused,
+            status: unused,
+          },
+          oauth: { connect: unused, status: unused, complete: unused, cancel: unused },
+          command: { connect: unused, status: unused, cancel: unused },
+        }),
+        noIdentities,
+        Layer.mock(Npm.Service, { add: unused, which: unused }),
+        Layer.mock(AISDK.Service, { hook: { sdk: unused, language: unused }, model: unused }),
+        AccountLimits.layer,
+      ),
+    ),
+  )
+  const limit = new AIError.RateLimit({ message: "Too many requests", retryAfterMs: 5 * 60 * 1000 })
+  const throttled = new AIError.Network({ message: "reset", transport: "http", operation: "read" })
+
+  it.effect("serves the next steps with another account of the same kind while the refused one is limited", () =>
+    withConfigEnv({}, () =>
+      Effect.gen(function* () {
+        const resolver = yield* ModelResolver.Service
+        const first = yield* resolver.resolveModel(selection)
+        expect(first.credentialID).toBe(id("cred_a"))
+        // Only a limit sets an account aside.
+        expect(yield* resolver.rotate(first, throttled)).toBe(false)
+        expect((yield* resolver.resolveModel(selection)).credentialID).toBe(id("cred_a"))
+
+        expect(yield* resolver.rotate(first, limit)).toBe(true)
+        const second = yield* resolver.resolveModel(selection)
+        expect(second.credentialID).toBe(id("cred_b"))
+        expect((yield* sent(second.model)).headers.authorization).toBe("Bearer key-cred_b")
+        // A session pinned to the limited account is served by the free one too, and keeps its pin.
+        expect((yield* resolver.resolveModel(selection, undefined, { acme: id("cred_a") })).credentialID).toBe(
+          id("cred_b"),
+        )
+
+        // The subscription is another kind of account, so it never replaces the keys: with both keys limited the
+        // call stays on the preferred one and its own limit decides.
+        expect(yield* resolver.rotate(second, limit)).toBe(false)
+        expect((yield* resolver.resolveModel(selection)).credentialID).toBe(id("cred_a"))
+
+        yield* TestClock.adjust(Duration.minutes(6))
+        expect((yield* resolver.resolveModel(selection)).credentialID).toBe(id("cred_a"))
+      }).pipe(Effect.provide(layer)),
+    ),
+  )
+})
+
+describe("AccountLimits.limitEnd", () => {
+  it.effect("reads the reset time from the delay asked for or from ChatGPT's error body", () =>
+    Effect.sync(() => {
+      const now = 1_000_000_000_000
+      expect(AccountLimits.limitEnd(new AIError.RateLimit({ message: "slow down", retryAfterMs: 120_000 }), now)).toBe(
+        now + 120_000,
+      )
+      const chatgpt = new AIError.QuotaExceeded({
+        message: "The usage limit has been reached",
+        body: '{"error":{"type":"usage_limit_reached","resets_in_seconds":5400}}',
+      })
+      expect(AccountLimits.limitEnd(chatgpt, now)).toBe(now + 5_400_000)
+      const at = new AIError.QuotaExceeded({ message: "limit", body: '{"error":{"resets_at":1000000900}}' })
+      expect(AccountLimits.limitEnd(at, now)).toBe(1_000_000_900_000)
+      // No reset time: an hour. A throttle of a few seconds still sets the account aside for a minute.
+      expect(AccountLimits.limitEnd(new AIError.QuotaExceeded({ message: "quota" }), now)).toBe(now + AccountLimits.DEFAULT_MS)
+      expect(AccountLimits.limitEnd(new AIError.RateLimit({ message: "slow", retryAfterMs: 2000 }), now)).toBe(
+        now + AccountLimits.MINIMUM_MS,
+      )
     }),
   )
 })

@@ -19,6 +19,11 @@ interface Input {
   readonly model: Model.Ref
   readonly hook: (event: PluginHooks.Domains["session"]["retry"]) => Effect.Effect<void>
   readonly retry: boolean
+  /**
+   * Fork (see FORK.md): sets aside the account that served the call when the provider refused it for a limit, and
+   * tells whether another account can serve the next attempt. A step that can move to another account retries at once.
+   */
+  readonly rotate?: Effect.Effect<boolean>
 }
 
 export interface Decision {
@@ -30,9 +35,12 @@ export interface Decision {
 export const policy = (sessionID: SessionSchema.ID) =>
   Effect.gen(function* () {
     const decide = yield* ModelRetry.policy
+    let rotations = 0
     return (input: Input) =>
       Effect.gen(function* () {
-        const next = yield* decide(input)
+        // A refused account always leaves the rotation for good, so these retries end once every account is limited.
+        const rotated = input.rotate !== undefined && (yield* input.rotate)
+        const next = rotated ? { attempt: ++rotations, delay: 0, retry: true } : yield* decide(input)
         if (!next) return { retry: false as const }
         const event: PluginHooks.Domains["session"]["retry"] = {
           sessionID,

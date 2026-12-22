@@ -12,7 +12,8 @@ import {
   AIError,
   ProviderID,
 } from "@opencode/ai/effect"
-import { Context, Effect, Layer, Schema, Struct } from "effect"
+import { Context, Effect, Layer, Option, Schema, Struct } from "effect"
+import { AccountLimits } from "./account-limits.js"
 import { AISDK } from "./aisdk.js"
 import { AISDKNative } from "./aisdk-native.js"
 import { Credential } from "./credential.js"
@@ -161,6 +162,11 @@ export interface Interface {
   /** The model used when nothing is selected: the configured default, or the first available text model. */
   readonly fallback: () => Effect.Effect<Info | undefined>
   readonly resolveModel: (model: Info, variant?: VariantID, accounts?: Accounts) => Effect.Effect<Resolved, Error>
+  /**
+   * Fork (see FORK.md): sets aside the credential that served `resolved` after the provider refused it for a limit,
+   * and tells whether another stored credential of its integration can serve the next attempt.
+   */
+  readonly rotate: (resolved: Resolved, reason: AIError["reason"]) => Effect.Effect<boolean>
   /** An enabled image model by ref, or undefined when no image model has that ref. */
   readonly resolveImage: (ref: Ref) => Effect.Effect<ImageModel | undefined, MediaError>
   /** An enabled video model by ref, or undefined when no video model has that ref. */
@@ -605,27 +611,51 @@ export const layer = Layer.effect(
     const identities = yield* Identity.Service
     const npm = yield* Npm.Service
     const aisdk = yield* AISDK.Service
+    const limits = Option.getOrUndefined(yield* Effect.serviceOption(AccountLimits.Service))
     const dependencies: Dependencies = {
       loadPackage: (specifier) => Provider.loadPackage(specifier, npm),
       loadAISDK: (model) => aisdk.model(model),
     }
     // Fork (see FORK.md): a Session may pin one of the integration's stored credentials; otherwise the active one
-    // serves the call. A pinned credential that was removed falls back to the active one rather than failing.
+    // serves the call. A pinned credential that was removed falls back to the active one rather than failing. Either
+    // one, while a limit sets it aside, gives way to another free credential of the same kind (`AccountLimits.pick`).
     const selectConnection = Effect.fn("ModelResolver.selectConnection")(function* (
       integrationID: Integration.ID,
       preferred: Credential.ID | undefined,
     ) {
-      if (preferred !== undefined) {
-        const pinned = (yield* integrations.get(integrationID))?.connections.find(
-          (connection) => connection.type === "credential" && connection.id === preferred,
-        )
-        if (pinned) return pinned
+      const pinned =
+        preferred === undefined
+          ? undefined
+          : (yield* integrations.get(integrationID))?.connections.find(
+              (connection) => connection.type === "credential" && connection.id === preferred,
+            )
+      if (preferred !== undefined && !pinned)
         yield* Effect.logWarning("pinned credential unavailable, using the active one", {
           integrationID,
           credentialID: preferred,
         })
-      }
-      return yield* integrations.connection.active(integrationID)
+      const chosen = pinned ?? (yield* integrations.connection.active(integrationID))
+      if (!limits || chosen?.type !== "credential" || (yield* limits.until(chosen.id)) === undefined) return chosen
+      const serving = yield* limits.choose((yield* integrations.get(integrationID))?.connections ?? [], chosen)
+      if (serving !== chosen && serving?.type === "credential")
+        yield* Effect.logInfo("account limited, serving the call with another one", {
+          integrationID,
+          from: chosen.id,
+          to: serving.id,
+        })
+      return serving
+    })
+    const rotate = Effect.fn("ModelResolver.rotate")(function* (resolved: Resolved, reason: AIError["reason"]) {
+      if (!limits || resolved.credentialID === undefined || !AccountLimits.isLimit(reason)) return false
+      const credentialID = resolved.credentialID
+      yield* limits.mark(credentialID, reason)
+      const provider = yield* providers.get(resolved.ref.providerID)
+      const connections =
+        (yield* integrations.get(provider?.integrationID ?? Integration.ID.make(resolved.ref.providerID)))?.connections ??
+        []
+      const served = connections.find((connection) => connection.type === "credential" && connection.id === credentialID)
+      const next = yield* limits.choose(connections, served)
+      return next !== undefined && next !== served
     })
     const prepare = Effect.fn("ModelResolver.prepare")(function* (
       selected: Info,
@@ -639,8 +669,8 @@ export const layer = Layer.effect(
       // Only an identity the provider names explicitly is used; one it doesn't define fails rather than falling back.
       const named = provider?.experimental?.identity
       const token = named === undefined ? undefined : yield* authorized(identities.token(named))
-      // Fork extension point (see FORK.md): this is where the account serving a call is chosen. Other account
-      // selection strategies (for example automatic rotation when a quota is reached) could be added here later.
+      // Fork extension point (see FORK.md): this is where the account serving a call is chosen; `selectConnection`
+      // applies the Session's pin and moves a limited account's calls to another one (`AccountLimits`).
       const integrationID = provider?.integrationID ?? Integration.ID.make(selected.providerID)
       const connection = token === undefined ? yield* selectConnection(integrationID, accounts?.[integrationID]) : undefined
       const credential = connection ? yield* integrations.connection.resolve(connection) : undefined
@@ -746,6 +776,7 @@ export const layer = Layer.effect(
       }),
       fallback,
       resolveModel: load,
+      rotate,
       resolveImage: Effect.fn("ModelResolver.resolveImage")(function* (ref) {
         return yield* loadMedia(ref, "image")
       }),
@@ -781,5 +812,5 @@ function usesAPIKeyAuth(packageName: string | undefined) {
 export const node = makeLocationNode({
   service: Service,
   layer,
-  deps: [Provider.node, Model.node, Integration.node, Identity.node, Npm.node, AISDK.node],
+  deps: [Provider.node, Model.node, Integration.node, Identity.node, Npm.node, AISDK.node, AccountLimits.node],
 })
