@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "OpenCode",
-  "short_name": "OpenCode",
+  "name": "CloseCode",
+  "short_name": "CloseCode",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

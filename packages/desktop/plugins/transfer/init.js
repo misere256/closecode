@@ -91,11 +91,6 @@ module.exports = plugin.defineWindow((ctx) => {
         return directory.split(/[\\/]/).filter(Boolean).pop() || directory;
     }
 
-    function when(ms) {
-        const d = new Date(ms);
-        const pad = (n) => String(n).padStart(2, "0");
-        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-    }
 
     function size(bytes) {
         return bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -124,7 +119,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 ui.text(entry.title, TITLE),
                 ui.row({ w: "full", align: "center", gap: 6 }, [
                     ui.badge({ text: SOURCES[entry.source] || entry.source, variant: entry.source === "codex" ? "subtle" : "accent" }),
-                    ui.text(`${when(entry.updated)} · ${size(entry.size)}`, { size: 12, lineHeight: 16, color: "text-weak" }),
+                    ui.text(`${I18n.Date(entry.updated, "dateTime")} · ${size(entry.size)}`, { size: 12, lineHeight: 16, color: "text-weak" }),
                     ui.text(entry.directory, MONO),
                 ]),
             ]),
