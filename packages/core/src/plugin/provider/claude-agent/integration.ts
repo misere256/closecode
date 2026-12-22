@@ -16,11 +16,17 @@ export const register = Effect.fn("ClaudeIntegration.register")(function* (
 ) {
   yield* ctx.integration.transform((editor) => {
     editor.update(ClaudeProvider.ID, (integration) => {
-      integration.name = "Claude Agent"
+      integration.name = "Claude Code"
     })
+    // CloseCode (see FORK.md): Anthropic's API keys and Claude subscriptions are both "Claude" to the user; the
+    // apps list this integration under Anthropic's.
+    if (editor.get("anthropic"))
+      editor.update("anthropic", (integration) => {
+        integration.name = "Claude"
+      })
     editor.method.update({
       integrationID: ClaudeProvider.ID,
-      method: { id: METHOD_ID, type: "external", label: "Claude Agent" },
+      method: { id: METHOD_ID, type: "external", label: "Claude Code (its current sign-in)" },
     })
   })
 

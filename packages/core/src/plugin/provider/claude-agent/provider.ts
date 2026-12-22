@@ -57,7 +57,7 @@ export const register = Effect.fn("ClaudeProvider.register")(function* (
     editor.add({
       info: {
         id: ID,
-        name: "Claude Agent",
+        name: "Claude Code",
         activation: "auto",
         package: Provider.aisdk(PACKAGE),
       },

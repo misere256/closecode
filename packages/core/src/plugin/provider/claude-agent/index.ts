@@ -62,8 +62,9 @@ export const make = (io: ClaudeIO.Interface, registry = ClaudeSessions.registry(
         }),
       )
       yield* ClaudeProvider.register(ctx, status, io)
-      yield* ClaudeIntegration.register(ctx, status)
+      // The subscription sign-in registers first so the apps list it first (fork, see FORK.md).
       yield* ClaudeSubscription.register(ctx, io)
+      yield* ClaudeIntegration.register(ctx, status)
       yield* ClaudeAISDK.register(ctx, sessions)
       yield* ClaudeSessionHooks.register(ctx)
       yield* ClaudeInstructions.register(ctx)

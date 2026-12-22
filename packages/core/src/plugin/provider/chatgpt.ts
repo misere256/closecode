@@ -251,6 +251,11 @@ export const ChatGPTPlugin = define({
 
     yield* ctx.integration.transform((editor) => {
       editor.method.update(signIn(ctx.app, () => chatgpt, ctx.storage))
+      // CloseCode (see FORK.md): the integration is named for the product people sign in to.
+      if (editor.get("openai"))
+        editor.update("openai", (integration) => {
+          integration.name = "ChatGPT"
+        })
     })
     yield* Effect.forEach(
       yield* credentials.list(Integration.ID.make("openai")),
