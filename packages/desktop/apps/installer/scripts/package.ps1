@@ -249,6 +249,10 @@ if ($Payload) {
         & $js (Join-Path $root 'scripts/fetch-cli.mjs') --target "windows-$Arch" --dest $stage --channel $channel
         if ($LASTEXITCODE -ne 0) { throw 'fetching bundled opencode-cli failed' }
     }
+    # Fork (see FORK.md): the Windows sandbox for the agent's shell commands (apps/sandbox). The server looks for it
+    # beside its own executable.
+    Invoke-Cargo (@('build', '-p', 'closecode-sandbox') + $flags)
+    Copy-Item (Join-Path $bin 'closecode-sandbox.exe') (Join-Path $stage 'closecode-sandbox.exe')
     $toastIcon = if ($channel -eq 'stable') { 'apps/desktop/assets/icon-prod/art-512.png' } else { 'apps/desktop/assets/icon-dev/art-512.png' }
     Copy-Item (Join-Path $root $toastIcon) (Join-Path $stage 'notification-icon.png')
     Copy-Item (Join-Path $root 'LICENSE') (Join-Path $stage 'LICENSE')

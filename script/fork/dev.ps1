@@ -14,6 +14,16 @@ $env:OPENCODE_RUNE_WINDOW_TITLE = 'CloseCode Dev'
 
 Set-Location (Join-Path $repo 'packages\desktop')
 
+# Bac à sable Windows des commandes de l'agent (apps/sandbox), copié hors du dépôt : lancé depuis un dossier
+# d'intégrité basse, il donnerait ce niveau aux commandes. Le serveur le trouve par OPENCODE_SANDBOX_BIN.
+cargo build -q -p closecode-sandbox
+if ($LASTEXITCODE -eq 0) {
+  $sandboxDir = Join-Path $env:LOCALAPPDATA 'Temp\closecode-dev'
+  New-Item -ItemType Directory -Force $sandboxDir | Out-Null
+  Copy-Item 'target\debug\closecode-sandbox.exe' $sandboxDir -Force
+  $env:OPENCODE_SANDBOX_BIN = Join-Path $sandboxDir 'closecode-sandbox.exe'
+}
+
 # Moteurs du navigateur intégré (port 47981) et des aperçus Office (port 47982) construits par engines.ps1 :
 # une build de dev les télécharge depuis ces serveurs locaux.
 $engines = @()
