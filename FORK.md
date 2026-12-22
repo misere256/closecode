@@ -160,6 +160,19 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
 - Menu « + » de la zone de saisie : « Skills… » et « Serveurs MCP… » ouvrent l'onglet voulu. Les projets viennent
   de `GET /api/project`, les skills chargés ailleurs (plugins, autres dossiers) sont listés en lecture seule.
 
+### Interface centrée sur ChatGPT, Claude et DeepSeek
+
+- Le dialogue de connexion s'appelle « Ajouter un compte » ; lui, le sélecteur de modèle et Paramètres ›
+  Fournisseurs placent ChatGPT, Claude et DeepSeek en tête (`POPULAR` dans `features/connect/src/view.rs`,
+  `crates/opencode-pickers/src/host/models.rs`, `features/settings/src/pages/models.rs`) ; tous les autres
+  fournisseurs restent disponibles sous « Autres fournisseurs », rien n'est supprimé.
+- Côté serveur, les intégrations s'appellent ChatGPT (`openai`), Claude (`anthropic`) et Claude Code
+  (`claude-agent`, listée sous Claude) ; la connexion par abonnement Claude y passe en premier.
+- Claude passe par la liste des méthodes quand le serveur propose l'abonnement ; l'écran propre à Claude Code
+  (installer, `claude auth login`, vérifier) ne sert plus qu'à un serveur qui n'offre que l'ancienne méthode.
+- Paramètres : « Comptes et rotation » ouvre le groupe du serveur, avant Fournisseurs ; « Appareils connectés »
+  rejoint Pairing.
+
 ### Navigation (interface à la Codex / Claude)
 
 - Toujours la barre latérale, jamais les onglets en haut d'OpenCode : `NavMode` vaut `Sessions` par défaut et un
