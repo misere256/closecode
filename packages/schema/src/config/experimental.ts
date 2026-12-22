@@ -7,6 +7,21 @@ import { ConfigFlag } from "./flag.js"
 import { ConfigModel } from "./model.js"
 import { ConfigPolicy } from "./policy.js"
 
+// Fork (see FORK.md): CloseCode's Windows sandbox for the agent's shell commands, set as Codex's.
+export const Sandbox = Schema.Struct({
+  mode: Schema.Literals(["off", "read-only", "workspace-write"]).pipe(optional).annotate({
+    description:
+      'On Windows, where the agent\'s shell commands may write: "workspace-write" (the project and writable_roots), "read-only" (nowhere but their own temporary folder) or "off" (anywhere the user can, the default). Reads are not restricted.',
+  }),
+  network: Schema.Boolean.pipe(optional).annotate({
+    description:
+      "Whether sandboxed commands keep network access (default false). Without it, proxies and package managers are pointed offline, which most tools follow but a program can ignore.",
+  }),
+  writable_roots: Schema.Array(Schema.String).pipe(optional).annotate({
+    description: "Folders sandboxed commands may also write in, with workspace-write.",
+  }),
+}).annotate({ identifier: "ConfigExperimental.Sandbox", description: "The Windows sandbox for the agent's shell commands." })
+
 export class Info extends Schema.Class<Info>("ConfigExperimental.Info")({
   portable_shell_scanner: Schema.Boolean.pipe(optional).annotate({
     description: "Deprecated: the built-in shell permission scanner is now always enabled.",
@@ -80,6 +95,7 @@ export class Info extends Schema.Class<Info>("ConfigExperimental.Info")({
       description:
         "Iroh relay server URLs (`http://` or `https://`) for machine connections. Omit to use n0's public relays, set to `false` or `[]` to disable relays (direct UDP only), or provide one or more custom relay URLs. Changes take effect on server restart.",
     }),
+  sandbox: Sandbox.pipe(optional),
   policies: ConfigPolicy.Info.pipe(Schema.Array, optional).annotate({
     description: "Deprecated: use top-level policies. Ordered policies controlling access to configured resources",
   }),

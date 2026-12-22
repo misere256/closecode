@@ -2071,6 +2071,42 @@ describe("ShellTool", () => {
     }),
   )
 
+  // Fork (see FORK.md): leaving the Windows sandbox is the user's call, as Codex's escalation request.
+  ;(isWindows ? it.live : it.live.skip)("asks before running a command outside the Windows sandbox", () =>
+    withTempDir((tmp) =>
+      Effect.gen(function* () {
+        yield* Effect.promise(() =>
+          Bun.write(
+            path.join(tmp.path, "opencode.json"),
+            JSON.stringify({ experimental: { sandbox: { mode: "workspace-write" } } }),
+          ),
+        )
+        const marker = path.join(tmp.path, "..", `unsandboxed-${path.basename(tmp.path)}`)
+        const command = `Set-Content -LiteralPath '${marker}' -Value x`
+
+        reset()
+        denyAction = "unsandboxed"
+        yield* withSession(tmp.path, (registry) => executeTool(registry, call({ command, unsandboxed: true })))
+        expect(assertions.at(-1)).toMatchObject({ action: "unsandboxed", resources: [command] })
+        expect(yield* Effect.promise(() => Bun.file(marker).exists())).toBe(false)
+
+        reset()
+        yield* withSession(tmp.path, (registry) => executeTool(registry, call({ command, unsandboxed: true })))
+        expect(yield* Effect.promise(() => Bun.file(marker).exists())).toBe(true)
+        yield* Effect.promise(() => fs.rm(marker))
+
+        // Without the sandbox on, the parameter asks nothing more.
+        reset()
+        yield* Effect.promise(() => Bun.write(path.join(tmp.path, "opencode.json"), "{}"))
+        yield* withSession(tmp.path, (registry) =>
+          executeTool(registry, call({ command: helloCommand, unsandboxed: true })),
+        )
+        expect(assertions.map((item) => item.action)).not.toContain("unsandboxed")
+      }),
+    ),
+    { timeout: 30_000 },
+  )
+
   it.live(
     "does not execute after external-directory or shell denial",
     () =>

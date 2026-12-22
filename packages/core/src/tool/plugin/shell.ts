@@ -14,7 +14,9 @@ import { Bus } from "../../bus.js"
 import { CodeModeAgents } from "../../codemode/agents.js"
 import { CodeModeTool } from "../../codemode/tool.js"
 import { Environment } from "../../environment/index.js"
+import { Config } from "../../config.js"
 import { Flag } from "../../flag.js"
+import { Sandbox } from "../../sandbox.js"
 import { waitOffered } from "../wait-guidance.js"
 import { Job } from "../../job.js"
 import { FileAccess } from "../../file-access.js"
@@ -100,6 +102,11 @@ const input = (wait: boolean, persistent = false) => {
       description: `Optional timeout in milliseconds. The foreground wait defaults to ${DEFAULT_TIMEOUT_MS} and is capped at ${MAX_TIMEOUT_MS} (10 minutes). After that, the command moves to the background and you will be notified when it finishes. With background: true, an explicit timeout stops the command.`,
     }),
     background: Schema.optionalKey(Schema.Boolean).annotate({ description: backgroundParameter(wait) }),
+    // Fork (see FORK.md): asking to leave the Windows sandbox, as Codex's escalation request.
+    unsandboxed: Schema.optionalKey(Schema.Boolean).annotate({
+      description:
+        "Only when the Windows sandbox blocked this command (writing outside the project or in .git, or reaching the network) and it must run as the user. The user is asked to approve it. Leave unset otherwise.",
+    }),
   })
   return persistent ? withPersistent(base) : base
 }
@@ -443,6 +450,7 @@ export const Plugin = {
     const shellSelect = yield* ShellSelect.Service
     const compatibleShell = shellSelect.resolve({ priority: "compat" })
     const permission = yield* Permission.Service
+    const config = yield* Config.Service
     const flags = yield* Flag.Service
     const ripgrep = yield* RipgrepBinary.Service
 
@@ -471,6 +479,7 @@ export const Plugin = {
       invocation: ShellCreateBefore,
       context: Tool.Context,
       requested: { readonly cwd: string; readonly target: FileAccess.Target },
+      unsandboxed = false,
     ) {
       const workingDirectory = yield* currentWorkingDirectory
       // Resolved before the hooks ran; only a hook that moved the working directory needs it resolved again. It always
@@ -503,6 +512,18 @@ export const Plugin = {
         (request) => permission.assert({ ...request, ...Permission.invocation(context) }),
         { discard: true },
       )
+      // Fork (see FORK.md): leaving the Windows sandbox is the user's call, asked unless a rule settles it.
+      if (
+        unsandboxed &&
+        target.environment.local &&
+        Sandbox.active(Config.latest(yield* config.entries(), "experimental")?.sandbox)
+      )
+        yield* permission.assert({
+          action: "unsandboxed",
+          resources: [invocation.command],
+          save: undefined,
+          ...Permission.invocation(context),
+        })
       // Local and workspace targets validate the directory upfront so a missing cwd fails before spawning.
       // Paired machines skip the upfront stat RPC (saving 1 full wire RTT per shell call) because the worker
       // validates cwd on spawn; we stat only on spawn failure to report the exact directory error.
@@ -652,6 +673,7 @@ export const Plugin = {
                 environment: target.environment,
                 timeout,
                 shell: yield* compatibleShell,
+                unsandboxed: input.unsandboxed === true,
                 // The call in the transcript that started the command, so clients can tell whose it is.
                 metadata: {
                   sessionID: context.sessionID,
@@ -681,7 +703,10 @@ export const Plugin = {
                   }
                   // Asking for permission can take a while; a stop then ends the call before any command starts.
                   const prepared = yield* restore(
-                    Effect.raceFirst(prepare(invocation, context, { cwd, target }), stoppedBeforeStart),
+                    Effect.raceFirst(
+                      prepare(invocation, context, { cwd, target }, input.unsandboxed === true),
+                      stoppedBeforeStart,
+                    ),
                   )
                   const final = persistent ? 0 : prepared.timeout
                   finalTimeout.value = final

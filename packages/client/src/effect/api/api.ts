@@ -3532,7 +3532,18 @@ export type ExperimentalConfigUpdateInput = {
   readonly shell?: string | null | undefined
   readonly agents?: { readonly [x: string]: { readonly model?: string | null | undefined } } | undefined
   readonly experimental?:
-    | { readonly mcp_apps?: boolean | null | undefined; readonly env_secrets?: boolean | null | undefined }
+    | {
+        readonly mcp_apps?: boolean | null | undefined
+        readonly env_secrets?: boolean | null | undefined
+        readonly sandbox?:
+          | {
+              readonly mode?: "off" | "read-only" | "workspace-write" | undefined
+              readonly network?: boolean | undefined
+              readonly writable_roots?: ReadonlyArray<string> | undefined
+            }
+          | null
+          | undefined
+      }
     | undefined
 }
 export type ExperimentalConfigUpdateOutput = void

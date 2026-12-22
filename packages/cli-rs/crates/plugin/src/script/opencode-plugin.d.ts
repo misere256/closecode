@@ -1422,6 +1422,13 @@ declare module "opencode:plugin" {
 
   export type ConfigEntry = ConfigDocumentEncoded | ConfigDirectoryEncoded
 
+  /** The Windows sandbox for the agent's shell commands. */
+  export type ConfigExperimentalSandbox = {
+    mode?: "off" | "read-only" | "workspace-write"
+    network?: boolean
+    writable_roots?: string[]
+  }
+
   export type ConfigFormatterEntryEncoded = {
     disabled?: boolean
     command?: string[]
@@ -1573,6 +1580,7 @@ declare module "opencode:plugin" {
       subagent_depth?: number
       location_idle_timeout?: string | false
       machine_relays?: string[] | false
+      sandbox?: ConfigExperimentalSandbox
       policies?: Array<{
         action: "provider.use" | "tool.use" | "experimental.tool.auto" | "experimental.permission.save" | "experimental.server.pair" | "integration.connect" | "integration.use" | "mcp.use" | "skill.use" | "plugin.use" | "websearch.use"
         resource: string
@@ -5296,6 +5304,7 @@ declare module "opencode:plugin" {
           experimental?: {
             mcp_apps?: boolean | null
             env_secrets?: boolean | null
+            sandbox?: ConfigExperimentalSandbox | null
           }
         }) => Promise<void>
       }

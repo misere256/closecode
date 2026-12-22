@@ -346,6 +346,8 @@ impl SettingsHost for App {
         // CloseCode (see FORK.md): Accounts and rotation opens the server group; Connected devices joins Pairing.
         let accounts = crate::plugin_host::settings_page_key(self, "accounts");
         let devices = crate::plugin_host::settings_page_key(self, "devices");
+        // CloseCode (see FORK.md): the Windows sandbox for the agent's commands sits with them.
+        let sandbox = crate::plugin_host::settings_page_key(self, "sandbox");
         crate::plugin_host::settings_page_ids(self)
             .into_iter()
             .map(|(id, in_about_group)| {
@@ -353,7 +355,7 @@ impl SettingsHost for App {
                 let icon = crate::plugin_host::settings_page_icon(self, &id).unwrap_or_else(|| (&rune_theme_opencode::icons::EXTENSIONS).into());
                 let replaces_extensions = !in_about_group && id == personalize;
                 let leads_server_group = !in_about_group && id == accounts;
-                let in_server_group = !in_about_group && (id == pairing || id == devices || replaces_extensions || leads_server_group);
+                let in_server_group = !in_about_group && (id == pairing || id == devices || id == sandbox || replaces_extensions || leads_server_group);
                 PluginPageMeta { id, title, icon, in_about_group, in_server_group, replaces_extensions, leads_server_group }
             })
             .collect()

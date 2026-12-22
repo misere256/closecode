@@ -257,10 +257,23 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   à `/api/experimental/webpush` ; son service worker affiche les notifications et ouvre la session touchée. Le
   serveur envoie ce qu'il envoie à l'app téléphone d'OpenCode (session terminée, question ou permission en
   attente), selon la cloche de chaque session. Le téléphone doit joindre le serveur par HTTPS, comme pour la PWA.
-- Bac à sable Windows : pas encore fait. Un vrai bac à sable (jeton restreint, niveau d'intégrité bas ou comptes
-  dédiés avec ACL et pare-feu, comme Codex) demande des appels Win32 natifs et souvent les droits administrateur ;
-  Windows Sandbox n'existe pas sur Windows Home. Les permissions d'OpenCode (demander avant une commande ou un accès
-  hors du projet) restent la protection en place.
+- Bac à sable Windows des commandes de l'agent, comme le mode « non élevé » de Codex (`windows-sandbox-rs`) :
+  `closecode-sandbox.exe` (`packages/desktop/apps/sandbox`) lance la commande avec un jeton restreint
+  (`CreateRestrictedToken` avec `WRITE_RESTRICTED` et `LUA_TOKEN`), dans un job qui la tue avec tout son arbre.
+  Chaque dossier inscriptible reçoit un SID de capacité aléatoire (gardé dans `sandbox/cap_sid.json` du dossier
+  d'état de l'app) et une ACE qui l'autorise ; `.git`, `.opencode` et `.agents` reçoivent une ACE qui le refuse.
+  Les lectures ne sont pas limitées. Sans réseau, proxys, pip, npm, cargo et git sont mis hors ligne et ssh/scp
+  remplacés par des scripts qui échouent : comme chez Codex, c'est consultatif, un programme peut passer outre.
+  Réglages › Bac à sable (`packages/desktop/plugins/sandbox`) écrit `experimental.sandbox` (`mode` :
+  `off` par défaut, `workspace-write` ou `read-only` ; `network` ; `writable_roots`). `Shell.create`
+  (`packages/core/src/shell.ts`, `packages/core/src/sandbox.ts`) n'enveloppe que les commandes locales de
+  l'agent, pas les terminaux de l'utilisateur. Quand le bac à sable bloque une commande légitime, l'agent peut la
+  relancer avec `unsandboxed: true`, ce qui demande la permission `unsandboxed` (règles de permission
+  habituelles). Sans `closecode-sandbox.exe` (posé à côté de `opencode-cli.exe` par l'installateur, ou nommé par
+  `OPENCODE_SANDBOX_BIN`, ce que fait `script/fork/dev.ps1`), une commande à mettre en bac à sable échoue au lieu de
+  tourner sans. Vérifié par `packages/core/test/sandbox.test.ts`, sous Windows avec `OPENCODE_SANDBOX_BIN`.
+  Pas fait : le mode « élevé » de Codex (comptes Windows dédiés, pare-feu bloquant vraiment le réseau), qui demande
+  les droits administrateur à l'installation.
 
 ### Distribution Windows
 

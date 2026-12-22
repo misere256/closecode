@@ -23725,6 +23725,9 @@
                   }
                 ]
               },
+              "sandbox": {
+                "$ref": "#/components/schemas/ConfigExperimental.Sandbox"
+              },
               "policies": {
                 "type": "array",
                 "items": {
@@ -24142,6 +24145,16 @@
                     "type": "null"
                   }
                 ]
+              },
+              "sandbox": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ConfigExperimental.Sandbox"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "additionalProperties": false
@@ -24360,6 +24373,26 @@
         },
         "required": ["directory"],
         "additionalProperties": false
+      },
+      "ConfigExperimental.Sandbox": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": ["off", "read-only", "workspace-write"]
+          },
+          "network": {
+            "type": "boolean"
+          },
+          "writable_roots": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "description": "The Windows sandbox for the agent's shell commands."
       },
       "ConfigShell.Option": {
         "type": "object",

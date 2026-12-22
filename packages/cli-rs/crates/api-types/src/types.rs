@@ -15154,6 +15154,24 @@ impl ConfigEntryDocumentInfoExperimentalMachineRelays {
     }
 }
 
+literal_enum! {
+ConfigExperimentalSandboxMode {
+    Off => "off",
+    ReadOnly => "read-only",
+    WorkspaceWrite => "workspace-write",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ConfigExperimentalSandbox {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<ConfigExperimentalSandboxMode>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub network: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub writable_roots: Option<Vec<String>>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct ConfigEntryDocumentInfoExperimental {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -15234,6 +15252,8 @@ pub struct ConfigEntryDocumentInfoExperimental {
     pub location_idle_timeout: Option<ConfigEntryDocumentInfoExperimentalLocationIdleTimeout>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machine_relays: Option<ConfigEntryDocumentInfoExperimentalMachineRelays>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sandbox: Option<ConfigExperimentalSandbox>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub policies: Option<Vec<ConfigEntryDocumentInfoPoliciesItem>>,
 }
@@ -15382,6 +15402,8 @@ pub struct ExperimentalConfigUpdateInputExperimental {
     pub mcp_apps: Option<Option<bool>>,
     #[serde(default, deserialize_with = "crate::de::double_option", skip_serializing_if = "Option::is_none")]
     pub env_secrets: Option<Option<bool>>,
+    #[serde(default, deserialize_with = "crate::de::double_option", skip_serializing_if = "Option::is_none")]
+    pub sandbox: Option<Option<ConfigExperimentalSandbox>>,
 }
 
 /// Input of `Client::experimental_config_update`.

@@ -29,6 +29,7 @@ import { Global } from "@opencode/util/global"
 import type { ShellCreateBefore } from "@opencode/plugin/effect/shell"
 import { Bus } from "./bus.js"
 import { Config } from "./config.js"
+import { Sandbox } from "./sandbox.js"
 import { EnvironmentHost } from "./environment/host.js"
 import { Environment } from "./environment/index.js"
 import { EnvironmentPath } from "./environment/path.js"
@@ -95,6 +96,8 @@ export type ToolCall = typeof ToolCall.Type
 
 type CreateInput = Shell.CreateInput & {
   shell?: string
+  // Fork (see FORK.md): run an agent's command outside the Windows sandbox, once the user approved it.
+  unsandboxed?: boolean
   toolCall?: ToolCall
   // A call waits on the command; a restart moves it to the background and drops its timeout deadline.
   waited?: boolean
@@ -148,6 +151,8 @@ type Run = {
 }
 type RunCreateInput = {
   readonly info: Info
+  // What runs: the shell, or the Windows sandbox helper wrapping it (`info.shell` stays the shell).
+  readonly program: string
   readonly args: readonly string[]
   readonly env: Readonly<Record<string, string>>
   readonly timeout: number
@@ -659,7 +664,7 @@ export const daemonNode = makeGlobalNode({
           start: (input) =>
             pty
               .createPipe({
-                program: input.info.shell,
+                program: input.program,
                 args: input.args,
                 cwd: input.info.cwd,
                 env: input.env,
@@ -1036,9 +1041,35 @@ const layer = () =>
         }
         yield* annotate(info)
 
+        // Fork (see FORK.md): the agent's local commands go through the Windows sandbox when it is on.
+        const sandbox = Config.latest(yield* config.entries(), "experimental")?.sandbox
+        const sandboxed = target.local && input.toolCall !== undefined && !input.unsandboxed && Sandbox.active(sandbox)
+        const helper = sandboxed ? Sandbox.helper() : undefined
+        if (sandboxed && (!helper || !sandbox))
+          return yield* new AppProcess.AppProcessError({
+            command: invocation.command,
+            cause: new Error(
+              "The Windows sandbox is on but closecode-sandbox.exe was not found. Reinstall CloseCode, set OPENCODE_SANDBOX_BIN, or set experimental.sandbox.mode to off.",
+            ),
+          })
+        const launch =
+          helper && sandbox
+            ? {
+                program: helper,
+                args: Sandbox.args({
+                  settings: sandbox,
+                  state: path.join(global.state, "sandbox"),
+                  roots: [location.directory],
+                  shell: invocation.shell,
+                  args,
+                }),
+              }
+            : { program: invocation.shell, args }
+
         const baseInput: RunCreateInput = {
           info,
-          args,
+          program: launch.program,
+          args: launch.args,
           env: Object.fromEntries(
             Object.entries(invocation.env).filter((entry): entry is [string, string] => entry[1] !== undefined),
           ),
@@ -1187,7 +1218,7 @@ const spawnProcess = (
       if (input.target.local) {
         const handle = yield* input.target.spawner
           .spawn(
-            ChildProcess.make(input.info.shell, input.args, {
+            ChildProcess.make(input.program, input.args, {
               cwd: input.info.cwd,
               env: input.env,
               // Local invocations already include the base host/session env (with hook removals applied).

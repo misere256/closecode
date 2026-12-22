@@ -560,6 +560,12 @@ export type ConfigModelReasoning =
 
 export type ConfigIdentityToken = "access" | "id"
 
+export type ConfigExperimentalSandbox = {
+  mode?: "off" | "read-only" | "workspace-write"
+  network?: boolean
+  writable_roots?: Array<string>
+}
+
 export type ConfigShellOption = { path: string; name: string; acceptable: boolean }
 
 export type CustomizeInstructions = { scope: "global" | "project"; path: string; text: string }
@@ -3290,6 +3296,7 @@ export type ConfigEntry =
           subagent_depth?: number
           location_idle_timeout?: string | false
           machine_relays?: Array<string> | false
+          sandbox?: ConfigExperimentalSandbox
           policies?: Array<{
             action:
               | "provider.use"
@@ -6079,7 +6086,17 @@ export type ConfigShellsOutput = Array<ConfigShellOption>
 export type ExperimentalConfigUpdateInput = {
   readonly shell?: string | null | undefined
   readonly agents?: { readonly [x: string]: { readonly model?: string | null } } | undefined
-  readonly experimental?: { readonly mcp_apps?: boolean | null; readonly env_secrets?: boolean | null } | undefined
+  readonly experimental?:
+    | {
+        readonly mcp_apps?: boolean | null
+        readonly env_secrets?: boolean | null
+        readonly sandbox?: {
+          readonly mode?: "off" | "read-only" | "workspace-write"
+          readonly network?: boolean
+          readonly writable_roots?: ReadonlyArray<string>
+        } | null
+      }
+    | undefined
 }
 
 export type ExperimentalConfigUpdateOutput = void

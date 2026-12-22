@@ -1,0 +1,7 @@
+#:schema ../plugin.schema.json
+id = "sandbox"
+name = "Sandbox"
+version = "0.1.0"
+contract = "1.15"
+description = "CloseCode (see FORK.md): Settings › Sandbox turns on the Windows sandbox for the agent's shell commands, as Codex's"
+entry = "init.js"
