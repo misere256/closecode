@@ -3410,6 +3410,67 @@ export interface ExperimentalUsageApi<E = never> {
   readonly accounts: ExperimentalUsageAccountsOperation<E>
 }
 
+export type ExperimentalRotationGetInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+export type ExperimentalRotationGetOutput = {
+  readonly location: Location.PublicRef
+  readonly data: {
+    readonly enabled: boolean
+    readonly entries: ReadonlyArray<{
+      readonly credentialID: Credential.ID
+      readonly integrationID: Integration.ID
+      readonly provider: string
+      readonly label: string
+      readonly method: "key" | "oauth" | "external"
+      readonly enabled: boolean
+      readonly model?: Model.Ref | undefined
+      readonly limitedUntil?: number | undefined
+      readonly needsAuth?: boolean | undefined
+    }>
+    readonly models: { readonly [x: string]: ReadonlyArray<{ readonly ref: Model.Ref; readonly name: string }> }
+  }
+}
+export type ExperimentalRotationGetOperation<E = never> = (
+  input?: ExperimentalRotationGetInput,
+) => Effect.Effect<ExperimentalRotationGetOutput, E>
+
+export type ExperimentalRotationUpdateInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly enabled: boolean
+  readonly entries: ReadonlyArray<{
+    readonly credentialID: Credential.ID
+    readonly enabled: boolean
+    readonly model?: Model.Ref | undefined
+  }>
+}
+export type ExperimentalRotationUpdateOutput = {
+  readonly location: Location.PublicRef
+  readonly data: {
+    readonly enabled: boolean
+    readonly entries: ReadonlyArray<{
+      readonly credentialID: Credential.ID
+      readonly integrationID: Integration.ID
+      readonly provider: string
+      readonly label: string
+      readonly method: "key" | "oauth" | "external"
+      readonly enabled: boolean
+      readonly model?: Model.Ref | undefined
+      readonly limitedUntil?: number | undefined
+      readonly needsAuth?: boolean | undefined
+    }>
+    readonly models: { readonly [x: string]: ReadonlyArray<{ readonly ref: Model.Ref; readonly name: string }> }
+  }
+}
+export type ExperimentalRotationUpdateOperation<E = never> = (
+  input: ExperimentalRotationUpdateInput,
+) => Effect.Effect<ExperimentalRotationUpdateOutput, E>
+
+export interface ExperimentalRotationApi<E = never> {
+  readonly get: ExperimentalRotationGetOperation<E>
+  readonly update: ExperimentalRotationUpdateOperation<E>
+}
+
 export type ExperimentalFlagGetInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 export type ExperimentalFlagGetOutput = {
   readonly location: Location.PublicRef
@@ -3836,6 +3897,7 @@ export interface AppApi<E = never> {
     readonly file: ExperimentalFileApi<E>
     readonly migration: ExperimentalMigrationApi<E>
     readonly usage: ExperimentalUsageApi<E>
+    readonly rotation: ExperimentalRotationApi<E>
     readonly flag: ExperimentalFlagApi<E>
     readonly config: ExperimentalConfigApi<E>
   }

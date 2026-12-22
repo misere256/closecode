@@ -20060,6 +20060,190 @@
         "summary": "Get account usage"
       }
     },
+    "/api/experimental/rotation": {
+      "get": {
+        "tags": ["rotation"],
+        "operationId": "experimental.rotation.get",
+        "parameters": [
+          {
+            "name": "location",
+            "in": "query",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "directory": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Absolute path of the directory."
+                }
+              },
+              "additionalProperties": false
+            },
+            "required": false,
+            "style": "deepObject",
+            "explode": true,
+            "description": "Location to run the request in, sent as location[directory]. Omit to use the server's default location."
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "location": {
+                      "$ref": "#/components/schemas/Location.PublicRef"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/AccountRotation.Info"
+                    }
+                  },
+                  "required": ["location", "data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "LocationNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationNotFoundErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Experimental: may change without compatibility guarantees. Every stored account of a provider that serves models, in the order they take over a Session whose account reached a limit, with whether each may take over, the model it serves with, and its current limit.",
+        "summary": "Get account rotation"
+      },
+      "put": {
+        "tags": ["rotation"],
+        "operationId": "experimental.rotation.update",
+        "parameters": [
+          {
+            "name": "location",
+            "in": "query",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "directory": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Absolute path of the directory."
+                }
+              },
+              "additionalProperties": false
+            },
+            "required": false,
+            "style": "deepObject",
+            "explode": true,
+            "description": "Location to run the request in, sent as location[directory]. Omit to use the server's default location."
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "location": {
+                      "$ref": "#/components/schemas/Location.PublicRef"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/AccountRotation.Info"
+                    }
+                  },
+                  "required": ["location", "data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "LocationNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationNotFoundErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Experimental: may change without compatibility guarantees. Save the rotation order, whether each account may take over, and the model it serves with. Accounts left out keep their default place after the others.",
+        "summary": "Update account rotation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountRotation.Settings"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
     "/api/experimental/flag": {
       "get": {
         "tags": ["flag"],
@@ -21167,6 +21351,111 @@
     "schemas": {
       "AbsolutePath": {
         "type": "string"
+      },
+      "AccountRotation.Entry": {
+        "type": "object",
+        "properties": {
+          "credentialID": {
+            "$ref": "#/components/schemas/Credential.ID"
+          },
+          "integrationID": {
+            "$ref": "#/components/schemas/Integration.ID"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string",
+            "enum": ["key", "oauth", "external"]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "model": {
+            "$ref": "#/components/schemas/Model.Ref"
+          },
+          "limitedUntil": {
+            "type": "number"
+          },
+          "needsAuth": {
+            "type": "boolean"
+          }
+        },
+        "required": ["credentialID", "integrationID", "provider", "label", "method", "enabled"],
+        "additionalProperties": false
+      },
+      "AccountRotation.Info": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountRotation.Entry"
+            }
+          },
+          "models": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/AccountRotation.ModelChoice"
+              }
+            }
+          }
+        },
+        "required": ["enabled", "entries", "models"],
+        "additionalProperties": false
+      },
+      "AccountRotation.ModelChoice": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "$ref": "#/components/schemas/Model.Ref"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["ref", "name"],
+        "additionalProperties": false
+      },
+      "AccountRotation.Setting": {
+        "type": "object",
+        "properties": {
+          "credentialID": {
+            "$ref": "#/components/schemas/Credential.ID"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "model": {
+            "$ref": "#/components/schemas/Model.Ref"
+          }
+        },
+        "required": ["credentialID", "enabled"],
+        "additionalProperties": false
+      },
+      "AccountRotation.Settings": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountRotation.Setting"
+            }
+          }
+        },
+        "required": ["enabled", "entries"],
+        "additionalProperties": false
       },
       "AccountUsage.Balance": {
         "type": "object",
@@ -40004,6 +40293,10 @@
     {
       "name": "usage",
       "description": "Experimental usage limit routes."
+    },
+    {
+      "name": "rotation",
+      "description": "Experimental routes for automatic account rotation."
     },
     {
       "name": "flag",

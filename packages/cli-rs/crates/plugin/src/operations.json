@@ -212,6 +212,8 @@
 "websearch.query":{"method":"POST","path":"/api/websearch","fields":[["location","query",true,"{ directory: string? }?"],["query","payload",false,null],["providerID","payload",true,null]],"body":"object","reply":"json"},
 "experimental.usage.limits":{"method":"GET","path":"/api/experimental/usage/limits","fields":[["location","query",true,"{ directory: string? }?"]],"body":null,"reply":"json"},
 "experimental.usage.accounts":{"method":"GET","path":"/api/experimental/usage/accounts","fields":[["location","query",true,"{ directory: string? }?"]],"body":null,"reply":"json"},
+"experimental.rotation.get":{"method":"GET","path":"/api/experimental/rotation","fields":[["location","query",true,"{ directory: string? }?"]],"body":null,"reply":"json"},
+"experimental.rotation.update":{"method":"PUT","path":"/api/experimental/rotation","fields":[["location","query",true,"{ directory: string? }?"],["enabled","payload",false,null],["entries","payload",false,null]],"body":"object","reply":"json"},
 "experimental.flag.get":{"method":"GET","path":"/api/experimental/flag","fields":[["location","query",true,"{ directory: string? }?"]],"body":null,"reply":"json"},
 "config.get":{"method":"GET","path":"/api/config","fields":[["location","query",true,"{ directory: string? }?"]],"body":null,"reply":"json"},
 "config.shells":{"method":"GET","path":"/api/config/shell","fields":[],"body":null,"reply":"json"},

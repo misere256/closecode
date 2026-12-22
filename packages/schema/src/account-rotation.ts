@@ -1,0 +1,61 @@
+export * as AccountRotation from "./account-rotation.js"
+
+// Fork (see FORK.md): the order in which stored accounts take over a Session whose account reached a limit, across
+// every provider, and which of them may take over at all.
+
+import { Schema } from "effect"
+import { Credential } from "./credential.js"
+import { IntegrationID } from "./integration-id.js"
+import { Ref } from "./model.js"
+import { optional } from "./schema.js"
+
+/** One account's place in the rotation, as the user saved it. The order of the list is the rotation order. */
+export interface Setting extends Schema.Schema.Type<typeof Setting> {}
+export const Setting = Schema.Struct({
+  credentialID: Credential.ID,
+  /** Whether the account may take over a Session automatically. */
+  enabled: Schema.Boolean,
+  /** The model the account serves a Session with when it takes over from another provider's account. */
+  model: optional(Ref),
+}).annotate({ identifier: "AccountRotation.Setting" })
+
+export interface Settings extends Schema.Schema.Type<typeof Settings> {}
+export const Settings = Schema.Struct({
+  /** Whether accounts take over from one another at all. */
+  enabled: Schema.Boolean,
+  entries: Schema.Array(Setting),
+}).annotate({ identifier: "AccountRotation.Settings" })
+
+/** A model an account can serve a Session with. */
+export interface ModelChoice extends Schema.Schema.Type<typeof ModelChoice> {}
+export const ModelChoice = Schema.Struct({
+  ref: Ref,
+  name: Schema.String,
+}).annotate({ identifier: "AccountRotation.ModelChoice" })
+
+/** One stored account in rotation order, with what the settings page shows of it. */
+export interface Entry extends Schema.Schema.Type<typeof Entry> {}
+export const Entry = Schema.Struct({
+  credentialID: Credential.ID,
+  integrationID: IntegrationID,
+  /** The provider's name, such as "OpenAI" or "Anthropic". */
+  provider: Schema.String,
+  label: Schema.String,
+  /** A subscription sign-in (`oauth`), an API key (`key`), or an account managed outside CloseCode (`external`). */
+  method: Schema.Literals(["key", "oauth", "external"]),
+  enabled: Schema.Boolean,
+  /** The model chosen for the account; unset, it serves with the first model its provider lists. */
+  model: optional(Ref),
+  /** When the account's limit lifts, in ms since the epoch, while a provider refused it for a limit. */
+  limitedUntil: optional(Schema.Finite),
+  /** The account waits for the user to sign in again, so it cannot take over. */
+  needsAuth: optional(Schema.Boolean),
+}).annotate({ identifier: "AccountRotation.Entry" })
+
+export interface Info extends Schema.Schema.Type<typeof Info> {}
+export const Info = Schema.Struct({
+  enabled: Schema.Boolean,
+  entries: Schema.Array(Entry),
+  /** The models each provider's accounts can serve with, per integration ID. */
+  models: Schema.Record(Schema.String, Schema.Array(ModelChoice)),
+}).annotate({ identifier: "AccountRotation.Info" })

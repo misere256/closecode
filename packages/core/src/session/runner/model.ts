@@ -3,8 +3,10 @@ export * as SessionRunnerModel from "./model.js"
 import { makeLocationNode } from "@opencode/util/effect/app-node"
 import type { LanguageModel } from "@opencode/ai/effect"
 import { Model } from "@opencode/schema/model"
-import { Context, Effect, Layer, Schema } from "effect"
+import { Context, Effect, Layer, Option, Schema } from "effect"
 import type { SessionRequestKind } from "@opencode/plugin/effect/session"
+import { AccountLimits } from "../../account-limits.js"
+import { AccountRotation } from "../../account-rotation.js"
 import { Agent } from "../../agent.js"
 import { Identity } from "../../identity.js"
 import { Integration } from "../../integration.js"
@@ -93,6 +95,33 @@ const layer = Layer.effect(
     const store = yield* SessionStore.Service
     const providers = yield* Provider.Service
     const identities = yield* Identity.Service
+    const limits = Option.getOrUndefined(yield* Effect.serviceOption(AccountLimits.Service))
+    const rotation = Option.getOrUndefined(yield* Effect.serviceOption(AccountRotation.Service))
+    // Fork (see FORK.md): while the account that would serve the step is set aside for a limit, the next account of
+    // the rotation serves it instead, on another provider's model when it belongs to another provider. The Session's
+    // model and pinned accounts are left as they are, so it returns to them once the limit lifts.
+    const takeOver = Effect.fnUntraced(function* (
+      resolved: Resolved,
+      selected: { readonly info: Model.Info; readonly variant: Model.VariantID | undefined },
+      accounts: ModelResolver.Accounts,
+    ) {
+      if (!limits || !rotation || resolved.credentialID === undefined) return resolved
+      if ((yield* limits.until(resolved.credentialID)) === undefined) return resolved
+      const integrationID =
+        (yield* providers.get(resolved.ref.providerID))?.integrationID ?? Integration.ID.make(resolved.ref.providerID)
+      const next = yield* rotation.takeOver(resolved.credentialID, {
+        integrationID,
+        model: selected.info,
+        ...(selected.variant === undefined ? {} : { variant: selected.variant }),
+      })
+      if (!next) return resolved
+      yield* Effect.logInfo("account limited, the next account of the rotation serves the step", {
+        from: resolved.credentialID,
+        to: next.credentialID,
+        model: `${next.model.providerID}/${next.model.id}`,
+      })
+      return yield* resolver.resolveModel(next.model, next.variant, { ...accounts, [next.integrationID]: next.credentialID })
+    })
     // Location plugins populate and filter the catalog asynchronously during layer startup.
     const select = Effect.fn("SessionRunnerModel.select")(function* (
       session: SessionSchema.Info,
@@ -140,7 +169,7 @@ const layer = Layer.effect(
         })).model
         const accounts = SessionAccount.pinned(session.metadata)
         if (model.providerID === ref.providerID && model.id === ref.id && model.variant === ref.variant)
-          return yield* resolver.resolveModel(selected.info, selected.variant, accounts)
+          return yield* takeOver(yield* resolver.resolveModel(selected.info, selected.variant, accounts), selected, accounts)
         // Same provider only: the model may be hidden from the picker, and its credentials and hooks stay the selection's.
         const resolved = model.providerID === ref.providerID ? yield* resolver.resolve(model, accounts) : undefined
         if (resolved) return resolved
@@ -153,5 +182,14 @@ const layer = Layer.effect(
 export const node = makeLocationNode({
   service: Service,
   layer,
-  deps: [ModelResolver.node, Agent.node, PluginHooks.node, SessionStore.node, Provider.node, Identity.node],
+  deps: [
+    ModelResolver.node,
+    Agent.node,
+    PluginHooks.node,
+    SessionStore.node,
+    Provider.node,
+    Identity.node,
+    AccountLimits.node,
+    AccountRotation.node,
+  ],
 })

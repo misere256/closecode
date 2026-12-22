@@ -404,6 +404,10 @@ import type {
   ExperimentalUsageLimitsOutput,
   ExperimentalUsageAccountsInput,
   ExperimentalUsageAccountsOutput,
+  ExperimentalRotationGetInput,
+  ExperimentalRotationGetOutput,
+  ExperimentalRotationUpdateInput,
+  ExperimentalRotationUpdateOutput,
   ExperimentalFlagGetInput,
   ExperimentalFlagGetOutput,
   ConfigGetInput,
@@ -2592,6 +2596,25 @@ const adaptGroupExperimentalUsage = (raw: RawClient["server.usage"]) => ({
   accounts: EndpointExperimentalUsageAccounts(raw),
 })
 
+const EndpointExperimentalRotationGet = (raw: RawClient["server.rotation"]) => (input?: ExperimentalRotationGetInput) =>
+  preserveEffect<ExperimentalRotationGetOutput>()(
+    raw["rotation.get"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError)),
+  )
+
+const EndpointExperimentalRotationUpdate =
+  (raw: RawClient["server.rotation"]) => (input: ExperimentalRotationUpdateInput) =>
+    preserveEffect<ExperimentalRotationUpdateOutput>()(
+      raw["rotation.update"]({
+        query: { location: input["location"] },
+        payload: { enabled: input["enabled"], entries: input["entries"] },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const adaptGroupExperimentalRotation = (raw: RawClient["server.rotation"]) => ({
+  get: EndpointExperimentalRotationGet(raw),
+  update: EndpointExperimentalRotationUpdate(raw),
+})
+
 const EndpointExperimentalFlagGet = (raw: RawClient["server.flag"]) => (input?: ExperimentalFlagGetInput) =>
   preserveEffect<ExperimentalFlagGetOutput>()(
     raw["experimental.flag.get"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError)),
@@ -2729,6 +2752,7 @@ const adaptClient = (raw: RawClient) => {
       file: adaptGroupExperimentalFile(raw["server.fs"]),
       migration: adaptGroupExperimentalMigration(raw["server.migration"]),
       usage: adaptGroupExperimentalUsage(raw["server.usage"]),
+      rotation: adaptGroupExperimentalRotation(raw["server.rotation"]),
       flag: adaptGroupExperimentalFlag(raw["server.flag"]),
       config: adaptGroupExperimentalConfig(raw["server.config"]),
     },

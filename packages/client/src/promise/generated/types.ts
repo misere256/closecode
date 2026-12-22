@@ -1501,6 +1501,20 @@ export type SessionContextUsageWindow = {
   model?: ModelRef
 }
 
+export type AccountRotationEntry = {
+  credentialID: CredentialID
+  integrationID: IntegrationID
+  provider: string
+  label: string
+  method: "key" | "oauth" | "external"
+  enabled: boolean
+  model?: ModelRef
+  limitedUntil?: number
+  needsAuth?: boolean
+}
+
+export type AccountRotationModelChoice = { ref: ModelRef; name: string }
+
 export type ProviderSettings = {
   timeout?: number | false
   headerTimeout?: number | false
@@ -2919,6 +2933,12 @@ export type SessionStatsInfo = {
   streak: number
   activity: Array<SessionStatsActivity>
   models: Array<SessionStatsModelUsage>
+}
+
+export type AccountRotationInfo = {
+  enabled: boolean
+  entries: Array<AccountRotationEntry>
+  models: { [x: string]: Array<AccountRotationModelChoice> }
 }
 
 export type ProviderRequest = {
@@ -6011,6 +6031,24 @@ export type ExperimentalUsageAccountsInput = {
 }
 
 export type ExperimentalUsageAccountsOutput = { location: LocationPublicRef; data: Array<AccountUsageEntry> }
+
+export type ExperimentalRotationGetInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ExperimentalRotationGetOutput = { location: LocationPublicRef; data: AccountRotationInfo }
+
+export type ExperimentalRotationUpdateInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly enabled: boolean
+  readonly entries: ReadonlyArray<{
+    readonly credentialID: string
+    readonly enabled: boolean
+    readonly model?: { readonly id: string; readonly providerID: string; readonly variant?: string }
+  }>
+}
+
+export type ExperimentalRotationUpdateOutput = { location: LocationPublicRef; data: AccountRotationInfo }
 
 export type ExperimentalFlagGetInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 

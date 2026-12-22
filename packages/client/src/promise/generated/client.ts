@@ -408,6 +408,10 @@ import type {
   ExperimentalUsageLimitsOutput,
   ExperimentalUsageAccountsInput,
   ExperimentalUsageAccountsOutput,
+  ExperimentalRotationGetInput,
+  ExperimentalRotationGetOutput,
+  ExperimentalRotationUpdateInput,
+  ExperimentalRotationUpdateOutput,
   ExperimentalFlagGetInput,
   ExperimentalFlagGetOutput,
   ConfigGetInput,
@@ -2520,6 +2524,33 @@ export function make(options: ClientOptions) {
               method: "GET",
               path: `/api/experimental/usage/accounts`,
               query: { location: input?.["location"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404],
+              empty: false,
+            },
+            requestOptions,
+          ),
+      },
+      rotation: {
+        get: (input?: ExperimentalRotationGetInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalRotationGetOutput>(
+            {
+              method: "GET",
+              path: `/api/experimental/rotation`,
+              query: { location: input?.["location"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        update: (input: ExperimentalRotationUpdateInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalRotationUpdateOutput>(
+            {
+              method: "PUT",
+              path: `/api/experimental/rotation`,
+              query: { location: input["location"] },
+              body: { enabled: input["enabled"], entries: input["entries"] },
               successStatus: 200,
               declaredStatuses: [400, 401, 404],
               empty: false,

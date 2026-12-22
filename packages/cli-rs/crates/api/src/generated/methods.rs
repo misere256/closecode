@@ -305,6 +305,8 @@ impl Client {
     endpoint!(" `POST /api/websearch` (`query`)", websearch_query, websearch_query_call, json, WebsearchQueryOutput, input: WebsearchQueryInput);
     endpoint!(" `GET /api/experimental/usage/limits` (`limits`)", experimental_usage_limits, experimental_usage_limits_call, json, ExperimentalUsageLimitsOutput, input: ExperimentalUsageLimitsInput);
     endpoint!(" `GET /api/experimental/usage/accounts` (`accounts`)", experimental_usage_accounts, experimental_usage_accounts_call, json, ExperimentalUsageAccountsOutput, input: ExperimentalUsageAccountsInput);
+    endpoint!(" `GET /api/experimental/rotation` (`get`)", experimental_rotation_get, experimental_rotation_get_call, json, ExperimentalRotationGetOutput, input: ExperimentalRotationGetInput);
+    endpoint!(" `PUT /api/experimental/rotation` (`update`)", experimental_rotation_update, experimental_rotation_update_call, json, ExperimentalRotationUpdateOutput, input: ExperimentalRotationUpdateInput);
     endpoint!(" `GET /api/experimental/flag` (`get`)", experimental_flag_get, experimental_flag_get_call, json, ExperimentalFlagGetOutput, input: ExperimentalFlagGetInput);
     endpoint!(" `GET /api/config` (`get`)", config_get, config_get_call, json, ConfigGetOutput, input: ConfigGetInput);
     endpoint!(" `GET /api/config/shell` (`shells`)", config_shells, config_shells_call, json, ConfigShellsOutput);

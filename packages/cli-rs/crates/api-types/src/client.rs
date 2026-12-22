@@ -2592,6 +2592,27 @@ pub fn experimental_usage_accounts(input: &ExperimentalUsageAccountsInput) -> Ca
     call
 }
 
+/// `GET /api/experimental/rotation` (`get`)
+pub fn experimental_rotation_get(input: &ExperimentalRotationGetInput) -> Call<ExperimentalRotationGetOutput> {
+    let mut call = Call::new("GET", "/api/experimental/rotation".to_owned(), Reply::Json, 200, &[400, 401, 404]);
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call
+}
+
+/// `PUT /api/experimental/rotation` (`update`)
+pub fn experimental_rotation_update(input: &ExperimentalRotationUpdateInput) -> Call<ExperimentalRotationUpdateOutput> {
+    let mut call = Call::new("PUT", "/api/experimental/rotation".to_owned(), Reply::Json, 200, &[400, 401, 404]);
+    call.object();
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call.field("enabled", &input.enabled);
+    call.field("entries", &input.entries);
+    call
+}
+
 /// `GET /api/experimental/flag` (`get`)
 pub fn experimental_flag_get(input: &ExperimentalFlagGetInput) -> Call<ExperimentalFlagGetOutput> {
     let mut call = Call::new("GET", "/api/experimental/flag".to_owned(), Reply::Json, 200, &[400, 401, 404]);
@@ -4075,6 +4096,17 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
         "experimental.usage.accounts" => Some((|| {
             Ok(experimental_usage_accounts(&ExperimentalUsageAccountsInput { location: field(input, "location")? })
                 .cast())
+        })()),
+        "experimental.rotation.get" => Some((|| {
+            Ok(experimental_rotation_get(&ExperimentalRotationGetInput { location: field(input, "location")? }).cast())
+        })()),
+        "experimental.rotation.update" => Some((|| {
+            Ok(experimental_rotation_update(&ExperimentalRotationUpdateInput {
+                location: field(input, "location")?,
+                enabled: field(input, "enabled")?,
+                entries: field(input, "entries")?,
+            })
+            .cast())
         })()),
         "experimental.flag.get" => Some((|| {
             Ok(experimental_flag_get(&ExperimentalFlagGetInput { location: field(input, "location")? }).cast())

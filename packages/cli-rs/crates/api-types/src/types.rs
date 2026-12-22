@@ -14084,6 +14084,77 @@ pub struct ExperimentalUsageAccountsOutput {
     pub data: Vec<AccountUsageEntry>,
 }
 
+/// Input of `Client::experimental_rotation_get`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalRotationGetInput {
+    pub location: Option<LocationQueryInput>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AccountRotationEntry {
+    #[serde(rename = "credentialID")]
+    pub credential_id: CredentialID,
+    #[serde(rename = "integrationID")]
+    pub integration_id: IntegrationID,
+    pub provider: String,
+    pub label: String,
+    pub method: ConnectionCredentialInfoMethod,
+    pub enabled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<ModelRef>,
+    #[serde(
+        rename = "limitedUntil",
+        default,
+        serialize_with = "crate::ser::option_number",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub limited_until: Option<f64>,
+    #[serde(rename = "needsAuth", default, skip_serializing_if = "Option::is_none")]
+    pub needs_auth: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AccountRotationModelChoice {
+    pub r#ref: ModelRef,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AccountRotationInfo {
+    pub enabled: bool,
+    pub entries: Vec<AccountRotationEntry>,
+    pub models: IndexMap<String, Vec<AccountRotationModelChoice>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ExperimentalRotationGetOutput {
+    pub location: LocationPublicRef,
+    pub data: AccountRotationInfo,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AccountRotationSetting {
+    #[serde(rename = "credentialID")]
+    pub credential_id: CredentialID,
+    pub enabled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<ModelRef>,
+}
+
+/// Input of `Client::experimental_rotation_update`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalRotationUpdateInput {
+    pub location: Option<LocationQueryInput>,
+    pub enabled: bool,
+    pub entries: Vec<AccountRotationSetting>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ExperimentalRotationUpdateOutput {
+    pub location: LocationPublicRef,
+    pub data: AccountRotationInfo,
+}
+
 /// Input of `Client::experimental_flag_get`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ExperimentalFlagGetInput {

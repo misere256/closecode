@@ -1029,6 +1029,35 @@ declare module "opencode:plugin" {
 
   export type AbsolutePath = string
 
+  export type AccountRotationEntry = {
+    credentialID: CredentialID
+    integrationID: IntegrationID
+    provider: string
+    label: string
+    method: "key" | "oauth" | "external"
+    enabled: boolean
+    model?: ModelRef
+    limitedUntil?: number
+    needsAuth?: boolean
+  }
+
+  export type AccountRotationInfo = {
+    enabled: boolean
+    entries: AccountRotationEntry[]
+    models: Record<string, AccountRotationModelChoice[]>
+  }
+
+  export type AccountRotationModelChoice = {
+    ref: ModelRef
+    name: string
+  }
+
+  export type AccountRotationSetting = {
+    credentialID: CredentialID
+    enabled: boolean
+    model?: ModelRef
+  }
+
   export type AccountUsageBalance = {
     currency: string
     total: number
@@ -5571,6 +5600,22 @@ declare module "opencode:plugin" {
             until?: number
           }) => Promise<PushSettings>
         }
+      }
+      rotation: {
+        get: (input?: {
+          location?: { directory?: string }
+        }) => Promise<{
+          location: LocationPublicRef
+          data: AccountRotationInfo
+        }>
+        update: (input: {
+          location?: { directory?: string }
+          enabled: boolean
+          entries: AccountRotationSetting[]
+        }) => Promise<{
+          location: LocationPublicRef
+          data: AccountRotationInfo
+        }>
       }
       secret: {
         list: (input?: {
