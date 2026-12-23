@@ -1113,3 +1113,14 @@ pub struct VideoState {
     pub error: Option<String>,
 }
 impl_record!(VideoState, ["status", "playing", "muted", "loop", "volume", "time", "duration", "width", "height", "error"], [], []);
+
+/// Options for `Audio.SpeakAsync`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AudioSpeakOptions {
+    /// Optional platform voice name.
+    pub voice: Option<String>,
+    /// Speech rate multiplier (1.0 is normal speed).
+    pub rate: Option<f64>,
+}
+impl_record!(AudioSpeakOptions, ["voice", "rate"], [], []);

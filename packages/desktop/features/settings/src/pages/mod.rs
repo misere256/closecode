@@ -11,6 +11,7 @@ pub mod general;
 pub mod go_usage;
 pub mod models;
 pub mod notifications;
+mod parts;
 pub mod plugin_update;
 pub mod project;
 pub mod project_extensions;
@@ -134,7 +135,7 @@ pub fn show_page(host: &mut dyn SettingsHost, page: Page) {
     } else if page == Page::Secrets && host.env_secrets_flag(&server_key) == Some(false) {
         Page::General
     } else {
-        page
+        parts::holder(host, &page).unwrap_or(page)
     };
     if host.settings_pages().page == Page::Appearance {
         appearance::commit_terminal_font_on_leave(host);
@@ -701,14 +702,15 @@ pub(crate) fn resolved_page(s: &dyn SettingsHost) -> Page {
     } else if st.page == Page::Secrets && s.env_secrets_flag(&st.server.key) == Some(false) {
         Page::General
     } else {
-        st.page.clone()
+        parts::holder(s, &st.page).unwrap_or_else(|| st.page.clone())
     }
 }
 
 /// Whether `page` embeds plugin-contributed surfaces whose internal revisions live outside
-/// `SettingsHost`'s tracked cells (`General`, `Servers`, `Extensions`, `Plugin`).
+/// `SettingsHost`'s tracked cells (`General`, `Servers`, `Extensions`, `Plugin`, `Providers`, which holds the accounts' order, and
+/// a project's Personalization).
 pub(crate) fn page_uses_plugin_surfaces(page: &Page) -> bool {
-    matches!(page, Page::General | Page::Servers | Page::Extensions | Page::Plugin(_))
+    matches!(page, Page::General | Page::Servers | Page::Extensions | Page::Providers | Page::Plugin(_) | Page::Project(_, project::Tab::Extensions))
 }
 
 #[inline(never)]
@@ -757,6 +759,12 @@ pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
 /// A plugin's own page: its title, description, optional header actions, and body.
 fn plugin_page(s: &dyn SettingsHost, p: &Pal, id: &str) -> El {
     let (title, description, body, actions) = s.plugin_page_view(p, id).unwrap_or_else(|| (id.to_owned(), String::new(), el(), None));
+    let parts = parts::parts_of(s, p, &Page::Plugin(id.to_owned()));
+    let body = if parts.is_empty() {
+        body
+    } else {
+        parts.into_iter().fold(col().w_full().gap(32.0).child(body), |c, (key, title, part)| c.child(section(p, &key, Some(&title), part)))
+    };
     page_with(p, &format!("settings-{}-page", id.rsplit('.').next().unwrap_or(id)), header_with(p, &title, &description, actions), body, true)
 }
 

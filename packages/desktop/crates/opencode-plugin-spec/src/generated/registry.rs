@@ -298,7 +298,7 @@ impl ServiceName {
             Self::Menu => &["OpenAsync"],
             Self::Layout => &["OpenPanel", "TogglePanel", "ClosePanel", "HidePanel", "PanelState", "SideWidth", "ResizeSide", "SetPanelCompact", "StoredPanels", "ScrollGet", "ScrollSet", "OpenSettings", "NewDraft", "OpenDraft", "OpenProject", "Narrow", "PanelSidebar", "TogglePanelSidebar", "MovePanelSidebar", "OpenDrawerView", "RegionOpen", "RegionFocused", "Focus"],
             Self::Links => &["Open", "Exists"],
-            Self::Commands => &["Run", "Keybind"],
+            Self::Commands => &["Run", "Keybind", "Slash"],
             Self::Theme => &["Current", "IsDark", "Resolve", "Font", "Scheme", "SetScheme", "Changed"],
             Self::App => &["Version", "Channel", "Platform", "Commit", "BetaNotes", "Locale", "Arg", "LogsDir", "DownloadsDir", "ReducedMotion", "Announce", "LocaleChanged", "ReducedMotionChanged", "CliCommand", "HostWindowCount", "PluginOptions", "PluginDataDir", "TempDir", "ReadDataFileAsync", "ReadDataBytesAsync", "WriteDataFileAsync", "ListDataDirAsync", "DeleteDataFileAsync", "SetBadge", "BeforeQuit", "HostWindowClosed", "Route", "RouteChanged", "VisibilityChanged"],
             Self::System => &["CopyText", "ClipboardImageAsync", "ClipboardTextAsync", "OpenExternal", "Reveal", "Now", "UtcOffset", "FreePort", "RandomId", "OpenPath"],

@@ -256,7 +256,7 @@ fn plugin_server_row_impl(s: &App, p: &Pal, key: &str) -> Option<El> {
 }
 
 fn plugin_page_view_impl(s: &App, p: &Pal, id: &str) -> Option<(String, String, El, Option<El>)> {
-    let (title, description, body) = crate::plugin_host::settings_page(s, p, id)?;
+    let (title, description, body) = crate::plugin_host::settings_page(s, p, id, None)?;
     Some((title, description, body, crate::plugin_host::settings_page_actions(s, p, id)))
 }
 

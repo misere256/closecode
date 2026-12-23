@@ -6,7 +6,7 @@
 const ui = require("@opencode/ui");
 
 const TEXT = Object.freeze({ size: 13, lineHeight: 18, color: "text-strong", w: "full", wrap: true });
-const MUTED = Object.freeze({ size: 12, lineHeight: 16, color: "text-weak", w: "full", wrap: true });
+const MUTED = Object.freeze({ size: 13, lineHeight: 18, color: "text-muted", w: "full", wrap: true });
 
 // By integration, then by how the account signs in (`oauth` for a subscription, `key` for an API key).
 const PAGES = Object.freeze({

@@ -119,12 +119,20 @@
   "settings.general.row.keepServiceRunning.description": "Laisser les sessions, les terminaux et les serveurs MCP actifs après avoir quitté l’application. Désactivez cette option pour arrêter CloseCode à la fermeture de l’application, y compris pour l’interface en ligne de commande.",
   "settings.general.row.language.description": "Changer la langue d'affichage pour CloseCode",
   "settings.general.row.theme.description": "Personnaliser le thème de CloseCode.",
-  "settings.providers.section.popular": "ChatGPT, Claude et DeepSeek",
+  "settings.providers.section.popular": "Ajouter un compte",
   "settings.secrets.dialog.description": "Stocké en écriture uniquement dans la base de données locale d’CloseCode. Injecté dans process.env du processus shell et supprimé au mieux des sorties des outils.",
   "settings.secrets.dock.hint": "Accessible en écriture uniquement. Enregistré directement dans le coffre de secrets d’CloseCode ; jamais partagé avec le modèle.",
   "settings.secrets.field.value.description": "Stocké en écriture uniquement dans la base de données locale d’CloseCode, jamais dans opencode.json ni dans l’historique des conversations.",
   "settings.workspaces.empty.description": "Les espaces de travail créés dans CloseCode apparaîtront ici",
   "tips.browse.description": "Laissez CloseCode travailler dans votre navigateur, avec vos onglets, vos connexions et vos extensions.",
   "ui.secret.card.tooltip": "Enregistré dans les secrets CloseCode ; supprimer cette pastille la détache uniquement de ce message.",
-  "voice.assistant": "CloseCode :"
+  "voice.assistant": "CloseCode :",
+  "settings.providers.title": "Comptes",
+  "settings.providers.description": "Vos comptes ChatGPT, Claude et DeepSeek, et l'ordre dans lequel ils prennent le relais",
+  "settings.providers.section.connected": "Autres fournisseurs connectés",
+  "settings.models.description": "Choisir les modèles proposés dans le sélecteur",
+  "dialog.provider.openai.note": "Abonnement ChatGPT ou clé API",
+  "dialog.provider.anthropic.note": "Abonnement Claude ou clé API",
+  "closecode.settings.project.personalize": "Personnalisation",
+  "closecode.settings.project.personalize.description": "Les instructions, skills, serveurs MCP et plugins propres à {{project}}"
 }

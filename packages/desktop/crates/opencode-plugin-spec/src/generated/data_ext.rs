@@ -11,17 +11,6 @@ use serde_json::Value;
 use super::*;
 use crate::{ColorSpec, impl_record};
 
-/// Options for `Audio.SpeakAsync`.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AudioSpeakOptions {
-    /// Optional platform voice name.
-    pub voice: Option<String>,
-    /// Speech rate multiplier (1.0 is normal speed).
-    pub rate: Option<f64>,
-}
-impl_record!(AudioSpeakOptions, ["voice", "rate"], [], []);
-
 /// Options for `Audio.PlayFileAsync` and `Audio.PlayBytesAsync`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -147,6 +136,19 @@ pub struct PanelTab {
     pub hidden: Option<bool>,
 }
 impl_record!(PanelTab, ["instance", "title", "pinned", "missing", "file", "icon", "transient", "draggable", "fallback", "hidden"], [], []);
+
+/// A `/` command of the app or of a plugin (CloseCode, see FORK.md).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SlashCommandInfo {
+    /// Its name, without the slash.
+    pub name: String,
+    /// Its title in the palette.
+    pub title: String,
+    /// What it does; empty when it says nothing more than its title.
+    pub description: String,
+}
+impl_record!(SlashCommandInfo, ["name", "title", "description"], [], []);
 
 /// What a titlebar item shows.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

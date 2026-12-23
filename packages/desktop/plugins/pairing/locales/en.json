@@ -1,7 +1,7 @@
 {
   "command.title": "Pair device",
-  "title": "Pairing",
-  "description": "Connect another device to this machine's CloseCode server.",
+  "title": "Devices",
+  "description": "Connect your phone or another computer to this machine, and manage the ones already paired",
   "pair.title": "Pair a device",
   "pair.description": "Connect a phone, tablet, or another computer from anywhere through an end-to-end encrypted tunnel.",
   "pair.open": "Pair device",

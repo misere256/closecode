@@ -6,8 +6,8 @@ const plugin = require("@opencode/plugin");
 const ui = require("@opencode/ui");
 
 const TITLE = Object.freeze({ size: 13, lineHeight: 18, color: "text-strong", weight: "medium", truncate: true, shrink: true, minW: 0 });
-const MUTED = Object.freeze({ size: 12, lineHeight: 16, color: "text-weak", w: "full", wrap: true });
-const DETAIL = Object.freeze({ size: 12, lineHeight: 16, color: "text-weak", truncate: true, shrink: true, minW: 0 });
+const MUTED = Object.freeze({ size: 13, lineHeight: 18, color: "text-muted", w: "full", wrap: true });
+const DETAIL = Object.freeze({ size: 12, lineHeight: 16, color: "text-muted", truncate: true, shrink: true, minW: 0 });
 
 module.exports = plugin.defineWindow((ctx) => {
     const I18n = ctx.GetService("I18n");
@@ -189,18 +189,22 @@ module.exports = plugin.defineWindow((ctx) => {
         ]);
     }
 
+    // Rows of one card, a rule between them.
+    function ruled(rows) {
+        return rows.flatMap((row, i) => (i > 0 ? [ui.divider({ key: `rule-${i}` }), row] : [row]));
+    }
+
     function body() {
         if (store.phase === "idle" || store.phase === "loading") {
             return ui.text(I18n.T("loading"), MUTED);
         }
         if (store.phase === "failed") {
-            return ui.col({ key: "devices-failed", w: "full", gap: 8 }, [
+            return ui.col({ key: "devices-failed", w: "full", gap: 8, align: "start" }, [
                 ui.text(I18n.T("loadFailed", { error: store.error }), Object.assign({}, MUTED, { color: "status-danger" })),
                 ui.button({ key: "devices-retry", text: I18n.T("retry"), size: "small", onPress: () => task.spawn(load) }),
             ]);
         }
         const toolbar = ui.row({ key: "devices-toolbar", w: "full", align: "center", gap: 8 }, [
-            ui.button({ key: "devices-pair", text: I18n.T("pair"), size: "small", variant: "neutral", icon: "plus", onPress: () => Layout.OpenSettings("pairing") }),
             ui.row({ grow: 1 }, []),
             ui.button({ key: "devices-refresh", text: I18n.T("refresh"), size: "small", variant: "ghost", icon: "refresh", onPress: () => task.spawn(load) }),
             ui.button({
@@ -216,7 +220,7 @@ module.exports = plugin.defineWindow((ctx) => {
         return ui.col({ key: "devices-list", w: "full", gap: 10 }, [
             toolbar,
             rows.length > 0
-                ? ui.col({ key: "devices-rows", w: "full", radius: 8, fill: "bg-weak", border: "border-weak" }, rows)
+                ? ui.col({ key: "devices-rows", w: "full", radius: 8, fill: "surface-1", border: "border-weak" }, ruled(rows))
                 : ui.text(I18n.T("empty"), MUTED),
         ]);
     }

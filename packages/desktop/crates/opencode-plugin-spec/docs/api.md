@@ -357,6 +357,7 @@ Published commands, as the palette runs them. Halves: window.
 |---|---|---|
 | `.Run` | `(commandId: string, input?: string) => boolean` | Runs a command by id: `<plugin>.<id>` or one of the app's. False when it is unknown or disabled. Unprivileged (`User`/`Package`) plugins may pass `input` only to their own commands; host calls disallow `input` and allow non-destructive UI/navigation commands without extra capabilities, while `session.undo`, `session.redo`, `session.compact`, and `prompt.stop` require `server-write`. |
 | `.Keybind` | `(commandId: string) => string \| null` | A command's effective keybind. |
+| `.Slash` | `() => SlashCommandInfo[]` | The app's and the plugins' `/` commands, whether or not the open conversation can run them now (CloseCode, see FORK.md). The server's are in `/api/command`. |
 
 ### Theme
 
@@ -4682,6 +4683,17 @@ What a settings page's render receives.
 | Field | Type | Description |
 |---|---|---|
 | `target` | `string \| undefined` | The entry id settings search is revealing. |
+| `directory` | `string \| undefined` | The project whose own settings show the page (CloseCode, see FORK.md); none on the general page. |
+
+### SlashCommandInfo
+
+A `/` command of the app or of a plugin (CloseCode, see FORK.md).
+
+| Field | Type | Description |
+|---|---|---|
+| `name` | `string` | Its name, without the slash. |
+| `title` | `string` | Its title in the palette. |
+| `description` | `string` | What it does; empty when it says nothing more than its title. |
 
 ### SettingsPageSpec
 

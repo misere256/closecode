@@ -6,7 +6,7 @@
 const plugin = require("@opencode/plugin");
 const ui = require("@opencode/ui");
 
-const MUTED = Object.freeze({ size: 12, lineHeight: 16, color: "text-weak", w: "full", wrap: true });
+const MUTED = Object.freeze({ size: 13, lineHeight: 18, color: "text-muted", w: "full", wrap: true });
 const PATH = Object.freeze({ size: 12, lineHeight: 16, color: "text-strong", truncate: true, shrink: true, minW: 0 });
 const MODES = ["off", "workspace-write", "read-only"];
 
@@ -125,9 +125,14 @@ module.exports = plugin.defineWindow((ctx) => {
                 }),
             ]),
             rows.length > 0
-                ? ui.col({ key: "sandbox-folder-rows", w: "full", radius: 8, fill: "bg-weak", border: "border-weak" }, rows)
+                ? ui.col({ key: "sandbox-folder-rows", w: "full", radius: 8, fill: "surface-1", border: "border-weak" }, ruled(rows))
                 : null,
         ]);
+    }
+
+    // Rows of one card, a rule between them.
+    function ruled(rows) {
+        return rows.flatMap((row, i) => (i > 0 ? [ui.divider({ key: `rule-${i}` }), row] : [row]));
     }
 
     function body() {
@@ -135,7 +140,7 @@ module.exports = plugin.defineWindow((ctx) => {
             return ui.text(I18n.T("loading"), MUTED);
         }
         if (store.phase === "failed") {
-            return ui.col({ key: "sandbox-failed", w: "full", gap: 8 }, [
+            return ui.col({ key: "sandbox-failed", w: "full", gap: 8, align: "start" }, [
                 ui.text(I18n.T("loadFailed", { error: store.error }), Object.assign({}, MUTED, { color: "status-danger" })),
                 ui.button({ key: "sandbox-retry", text: I18n.T("retry"), size: "small", onPress: () => task.spawn(load) }),
             ]);

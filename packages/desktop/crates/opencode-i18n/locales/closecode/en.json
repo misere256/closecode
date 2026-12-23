@@ -117,12 +117,19 @@
   "settings.general.row.keepServiceRunning.description": "Keep sessions, terminals and MCP servers going after you quit. Turn off to stop CloseCode, including for the CLI, when the app quits",
   "settings.general.row.language.description": "Change the display language for CloseCode",
   "settings.general.row.theme.description": "Customise how CloseCode is themed.",
-  "settings.providers.section.popular": "ChatGPT, Claude and DeepSeek",
+  "settings.providers.section.popular": "Add an account",
   "settings.secrets.dialog.description": "Stored write-only in CloseCode's local database. Injected into shell process.env and best-effort scrubbed from tool output.",
   "settings.secrets.dock.hint": "Write-only. Saved directly to CloseCode's secret store; never shared with the model.",
   "settings.secrets.field.value.description": "Stored write-only in CloseCode's local database, never written to opencode.json or chat history.",
   "settings.workspaces.empty.description": "Worktrees created in CloseCode will appear here",
   "tips.browse.description": "Let CloseCode work in your browser with your tabs, logins, and extensions.",
   "ui.secret.card.tooltip": "Saved to CloseCode Secrets; removing this chip only detaches it from this message.",
-  "voice.assistant": "CloseCode:"
+  "voice.assistant": "CloseCode:",
+  "settings.providers.title": "Accounts",
+  "settings.providers.description": "Your ChatGPT, Claude and DeepSeek accounts, and the order in which they take over",
+  "settings.providers.section.connected": "Other connected providers",
+  "dialog.provider.openai.note": "ChatGPT subscription or API key",
+  "dialog.provider.anthropic.note": "Claude subscription or API key",
+  "closecode.settings.project.personalize": "Personalization",
+  "closecode.settings.project.personalize.description": "The instructions, skills, MCP servers and plugins of {{project}} alone"
 }

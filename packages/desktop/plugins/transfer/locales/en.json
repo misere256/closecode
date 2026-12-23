@@ -1,5 +1,5 @@
 {
-  "title": "Transfer",
+  "title": "Import",
   "description": "Continue here the conversations of Claude Code and Codex found on this computer",
   "intro": "Each conversation is imported with its whole history (messages, reasoning and tool calls) into the folder it worked in, and continues with any model and account. The original stays untouched in its app.",
   "where": "Looked for in {{claude}} (Claude Code) and {{codex}} (Codex), on the server's computer.",
@@ -19,5 +19,5 @@
   "importedHint": "It is in the sidebar, in the project {{project}}.",
   "importedAllToast": "{{count}} conversations imported",
   "importFailed": "Import failed",
-  "cmdOpen": "Transfer: import conversations from Claude Code or Codex"
+  "cmdOpen": "Import conversations from Claude Code or Codex"
 }

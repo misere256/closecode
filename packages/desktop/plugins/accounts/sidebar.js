@@ -110,6 +110,14 @@ module.exports = function install(env) {
         dispatch({ type: "dialog.open", server, directory, credential: row.account.id, integration: row.integration });
     }
 
+    // The same dialog, from the accounts' list in the settings.
+    env.openAccount = (integration, credential) => {
+        const server = currentServer();
+        dispatch({ type: "integrations.fetch", server, directory: "", force: false });
+        dispatch({ type: "usage.fetch", server, directory: "", force: false });
+        openSettings(server, "", { account: { id: credential }, integration });
+    };
+
     function accountRow(server, directory, row, usage, now) {
         const until = machine.limitedUntil(state, server, row.account.id, now);
         const meters = machine.meters(usage);

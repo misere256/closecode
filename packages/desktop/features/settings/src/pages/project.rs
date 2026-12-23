@@ -25,6 +25,10 @@ use crate::{input_lift, list, setting};
 
 pub use menu::{options, options_with};
 
+/// CloseCode (see FORK.md): the plugin page a project's settings show for that project alone, in place of OpenCode's
+/// read-only Extensions tab: Personalization (its instructions, skills, MCP servers and plugins).
+pub const PLUGIN_PAGE: &str = "personalize";
+
 /// A project page's tab (`SettingsProjectTab`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Tab {
@@ -35,7 +39,7 @@ pub enum Tab {
 }
 
 impl Tab {
-    pub const ALL: [Tab; 3] = [Tab::General, Tab::Worktrees, Tab::Extensions];
+    pub const ALL: [Tab; 3] = [Tab::General, Tab::Extensions, Tab::Worktrees];
 
     pub fn id(self) -> &'static str {
         match self { Tab::General => "project-general", Tab::Worktrees => "project-workspaces", Tab::Extensions => "project-extensions" }
@@ -44,7 +48,7 @@ impl Tab {
         match self {
             Tab::General => t!("settings.general.section.general"),
             Tab::Worktrees => t!("settings.tab.workspaces"),
-            Tab::Extensions => t!("settings.tab.extensions"),
+            Tab::Extensions => t!("closecode.settings.project.personalize"),
         }
     }
     pub fn icon(self) -> &'static Icon {
@@ -139,8 +143,8 @@ pub fn load(s: &mut dyn SettingsHost, dir: &str, tab: Tab) {
                 s.list_worktrees(&id);
             }
         }
-        Tab::Extensions => super::project_extensions::load(s, dir),
-        Tab::General => {}
+        // The plugin's page reads what it shows.
+        Tab::General | Tab::Extensions => {}
     }
 }
 
@@ -152,7 +156,11 @@ pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, dir: &str, ta
     match tab {
         Tab::General => general(s, p, &x),
         Tab::Worktrees => super::worktrees::view_for(s, p, Some(&x.id)),
-        Tab::Extensions => super::project_extensions::view(s, p, &x),
+        Tab::Extensions => {
+            let body = s.project_plugin_page(p, &x.directory).map_or_else(el, |(_, _, body)| body);
+            let head = header(p, t!("closecode.settings.project.personalize"), &t!("closecode.settings.project.personalize.description", project = super::projects::name(&x)));
+            page(p, "settings-project-extensions-page", head, body)
+        }
     }
 }
 

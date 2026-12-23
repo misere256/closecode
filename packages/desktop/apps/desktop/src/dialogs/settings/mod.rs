@@ -28,6 +28,7 @@ use rune::{El, Tx};
 use session_view::palette::Pal;
 
 use crate::App;
+use self::pages::Page;
 use crate::pickers::PickerHost as _;
 
 /// Configures the extracted settings crate with desktop's build metadata.
@@ -343,31 +344,42 @@ impl SettingsHost for App {
     }
 
     fn plugin_pages(&self) -> Vec<PluginPageMeta> {
-        let pairing = crate::plugin_host::settings_page_key(self, "pairing");
-        // CloseCode (see FORK.md): Personalization takes the place of Extensions in the server group.
-        let personalize = crate::plugin_host::settings_page_key(self, "personalize");
-        // CloseCode (see FORK.md): Accounts and rotation opens the server group; Connected devices joins Pairing.
-        let accounts = crate::plugin_host::settings_page_key(self, "accounts");
-        let devices = crate::plugin_host::settings_page_key(self, "devices");
-        // CloseCode (see FORK.md): the Windows sandbox for the agent's commands sits with them.
-        let sandbox = crate::plugin_host::settings_page_key(self, "sandbox");
-        // CloseCode (see FORK.md): so does Privacy.
-        let privacy = crate::plugin_host::settings_page_key(self, "privacy");
-        crate::plugin_host::settings_page_ids(self)
+        // CloseCode (see FORK.md): each page of the app's own plugins stands with what it sets, and two are parts of
+        // another page: the accounts' order of Accounts, and the paired devices of Devices (the pairing plugin's page).
+        let key = |id: &str| crate::plugin_host::settings_page_key(self, id);
+        let pairing = key("pairing");
+        let places = [
+            (key("accounts"), PluginPagePlace::Inside(Page::Providers)),
+            (key("privacy"), PluginPagePlace::Rail(RailGroup::Accounts)),
+            (key("personalize"), PluginPagePlace::Rail(RailGroup::Agent)),
+            (key("sandbox"), PluginPagePlace::Rail(RailGroup::Agent)),
+            (key("browser"), PluginPagePlace::Rail(RailGroup::Agent)),
+            (key("transfer"), PluginPagePlace::Rail(RailGroup::Projects)),
+            (key("devices"), PluginPagePlace::Inside(Page::Plugin(pairing.clone()))),
+            (pairing, PluginPagePlace::Rail(RailGroup::Connections)),
+        ];
+        let mut pages: Vec<(usize, PluginPageMeta)> = crate::plugin_host::settings_page_ids(self)
             .into_iter()
             .map(|(id, in_about_group)| {
                 let title = crate::plugin_host::settings_page_title(self, &id).unwrap_or_else(|| id.clone());
                 let icon = crate::plugin_host::settings_page_icon(self, &id).unwrap_or_else(|| (&rune_theme_opencode::icons::EXTENSIONS).into());
-                let replaces_extensions = !in_about_group && id == personalize;
-                let leads_server_group = !in_about_group && id == accounts;
-                let in_server_group = !in_about_group && (id == pairing || id == devices || id == sandbox || id == privacy || replaces_extensions || leads_server_group);
-                PluginPageMeta { id, title, icon, in_about_group, in_server_group, replaces_extensions, leads_server_group }
+                let at = places.iter().position(|(key, _)| *key == id);
+                let other = if in_about_group { RailGroup::Advanced } else { RailGroup::Plugins };
+                let place = at.map_or(PluginPagePlace::Rail(other), |i| places[i].1.clone());
+                (at.unwrap_or(places.len()), PluginPageMeta { id, title, icon, place })
             })
-            .collect()
+            .collect();
+        pages.sort_by_key(|(at, _)| *at);
+        pages.into_iter().map(|(_, page)| page).collect()
     }
 
     fn plugin_page_view(&self, p: &Pal, id: &str) -> Option<(String, String, El, Option<El>)> {
         split::plugin_page_view(self, p, id)
+    }
+
+    fn project_plugin_page(&self, p: &Pal, dir: &str) -> Option<(String, String, El)> {
+        let key = crate::plugin_host::settings_page_key(self, pages::project::PLUGIN_PAGE);
+        crate::plugin_host::settings_page(self, p, &key, Some(dir))
     }
 
     fn plugin_sections_for_page(&self, p: &Pal, page_id: &str) -> Vec<El> {

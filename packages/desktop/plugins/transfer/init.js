@@ -6,8 +6,8 @@ const plugin = require("@opencode/plugin");
 const ui = require("@opencode/ui");
 
 const TITLE = Object.freeze({ size: 13, lineHeight: 18, color: "text-strong", weight: "medium", truncate: true, shrink: true, minW: 0 });
-const MUTED = Object.freeze({ size: 12, lineHeight: 16, color: "text-weak", w: "full", wrap: true });
-const MONO = Object.freeze({ size: 12, lineHeight: 16, color: "text-weak", mono: true, truncate: true, shrink: true, minW: 0 });
+const MUTED = Object.freeze({ size: 13, lineHeight: 18, color: "text-muted", w: "full", wrap: true });
+const MONO = Object.freeze({ size: 12, lineHeight: 16, color: "text-muted", mono: true, truncate: true, shrink: true, minW: 0 });
 const SOURCES = Object.freeze({ "claude-code": "Claude Code", codex: "Codex" });
 
 module.exports = plugin.defineWindow((ctx) => {
@@ -118,8 +118,8 @@ module.exports = plugin.defineWindow((ctx) => {
             ui.col({ grow: 1, shrink: true, minW: 0, gap: 3 }, [
                 ui.text(entry.title, TITLE),
                 ui.row({ w: "full", align: "center", gap: 6 }, [
-                    ui.badge({ text: SOURCES[entry.source] || entry.source, variant: entry.source === "codex" ? "subtle" : "accent" }),
-                    ui.text(`${I18n.Date(entry.updated, "dateTime")} · ${size(entry.size)}`, { size: 12, lineHeight: 16, color: "text-weak" }),
+                    ui.badge({ text: SOURCES[entry.source] || entry.source, variant: "subtle" }),
+                    ui.text(`${I18n.Date(entry.updated, "dateTime")} · ${size(entry.size)}`, { size: 12, lineHeight: 16, color: "text-muted" }),
                     ui.text(entry.directory, MONO),
                 ]),
             ]),
@@ -155,12 +155,17 @@ module.exports = plugin.defineWindow((ctx) => {
         });
     }
 
+    // Rows of one card, a rule between them.
+    function ruled(rows) {
+        return rows.flatMap((row, i) => (i > 0 ? [ui.divider({ key: `rule-${i}` }), row] : [row]));
+    }
+
     function body() {
         if (store.phase === "idle" || store.phase === "loading") {
             return ui.text(I18n.T("loading"), MUTED);
         }
         if (store.phase === "failed") {
-            return ui.col({ key: "transfer-failed", w: "full", gap: 8 }, [
+            return ui.col({ key: "transfer-failed", w: "full", gap: 8, align: "start" }, [
                 ui.text(I18n.T("loadFailed", { error: store.error }), Object.assign({}, MUTED, { color: "status-danger" })),
                 ui.button({ key: "transfer-retry", text: I18n.T("retry"), size: "small", onPress: () => task.spawn(load) }),
             ]);
@@ -197,7 +202,7 @@ module.exports = plugin.defineWindow((ctx) => {
         return ui.col({ key: "transfer-list", w: "full", gap: 10 }, [
             toolbar,
             rows.length > 0
-                ? ui.col({ key: "transfer-rows", w: "full", radius: 8, fill: "bg-weak", border: "border-weak" }, rows)
+                ? ui.col({ key: "transfer-rows", w: "full", radius: 8, fill: "surface-1", border: "border-weak" }, ruled(rows))
                 : ui.text(store.entries.length > 0 ? I18n.T("emptyFilter") : I18n.T("empty"), MUTED),
         ]);
     }

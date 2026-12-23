@@ -296,7 +296,11 @@ pub(super) fn apply(app: &mut App, plugin: &std::rc::Rc<str>, request: Request, 
         Request::OpenSettings(page) => {
             tx.instant();
             app.open_settings();
-            if let Some((page, target)) = page.as_deref().map(|s| s.split_once('#').unwrap_or((s, ""))).filter(|(p, _)| !p.is_empty()) {
+            // CloseCode (see FORK.md): `project-extensions#<folder>` is the Personalization tab of that folder's project.
+            let project = page.as_deref().and_then(|s| s.strip_prefix("project-extensions#")).and_then(|dir| app.project_at(dir)).map(|x| x.directory.clone());
+            if let Some(dir) = project {
+                app.open_settings_page(crate::settings::pages::Page::Project(dir, crate::settings::pages::project::Tab::Extensions), tx);
+            } else if let Some((page, target)) = page.as_deref().map(|s| s.split_once('#').unwrap_or((s, ""))).filter(|(p, _)| !p.is_empty()) {
                 let page = match crate::settings::pages::Page::parse(page) {
                     crate::settings::pages::Page::Plugin(other) if !other.contains('.') => {
                         crate::settings::pages::Page::Plugin(format!("{plugin}.{other}"))

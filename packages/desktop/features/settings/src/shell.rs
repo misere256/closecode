@@ -13,13 +13,18 @@ use rune::{Color, Drag, El, Phase, PointerButton, Tx, col, el, icon, row, text};
 use rune_theme_opencode::icons as ic;
 use opencode_ui::palette::Pal;
 
-use crate::host::{PluginPageMeta, PluginSearchItem, ServerEntry, SettingsHost};
+use crate::host::{PluginPageMeta, PluginPagePlace, PluginSearchItem, RailGroup, ServerEntry, SettingsHost};
 use crate::pages::{self, Page};
 use crate::search;
 
 /// `tabs-v2-trigger`: 13 on 16 at 440, -0.04 tracking.
 const TAB: rune::TextStyle = opencode_ui::style::UI;
 const BACK: rune::TextStyle = opencode_ui::style::UI;
+/// A rail group's title, and the height it takes.
+const GROUP_TITLE: rune::TextStyle = rune::TextStyle::new(12.0, 530.0).lh(16.0);
+const GROUP_TITLE_H: f32 = 24.0;
+/// Between Back and the search field, on top of the rail's own gap.
+const NAV_HEADER_GAP: f32 = 4.0;
 /// A page row's hover lands immediately with no hover fade.
 const NAV_FADE: rune::Anim = opencode_ui::style::INSTANT;
 
@@ -59,7 +64,7 @@ impl FrameData {
     }
 }
 
-/// `RootSettings`'s groups: client preferences, server pages, plugin pages and about.
+/// Settings' pages in rail order, by group.
 pub fn groups(s: &dyn SettingsHost) -> Vec<Vec<Page>> {
     let plugin_pages = s.plugin_pages();
     groups_with(s, &plugin_pages)
@@ -67,32 +72,30 @@ pub fn groups(s: &dyn SettingsHost) -> Vec<Vec<Page>> {
 
 /// Like [`groups`], reusing a pre-fetched `plugin_pages` slice.
 pub(crate) fn groups_with(s: &dyn SettingsHost, plugin_pages: &[PluginPageMeta]) -> Vec<Vec<Page>> {
-    let client = vec![Page::General, Page::Appearance, Page::Notifications, Page::Shortcuts];
-    // CloseCode (see FORK.md): Accounts and rotation comes first, ahead of the providers its accounts belong to.
-    let mut server: Vec<Page> = plugin_pages.iter().filter(|p| p.leads_server_group).map(|p| Page::Plugin(p.id.clone())).collect();
-    server.extend([Page::Providers, Page::Models]);
-    if is_builtin_page_visible(s, &Page::Roles) {
-        server.push(Page::Roles);
-    }
-    if is_builtin_page_visible(s, &Page::Secrets) {
-        server.push(Page::Secrets);
-    }
-    // CloseCode (see FORK.md): Personalization stands where Extensions stood; Extensions itself is not listed.
-    server.extend(plugin_pages.iter().filter(|p| p.replaces_extensions).map(|p| Page::Plugin(p.id.clone())));
-    server.extend([Page::Projects, Page::Worktrees, Page::Servers]);
-    let mut plugins = Vec::new();
-    let mut last = Vec::new();
-    for p in plugin_pages.iter().filter(|p| !p.replaces_extensions && !p.leads_server_group) {
-        if p.in_about_group {
-            last.push(Page::Plugin(p.id.clone()));
-        } else if p.in_server_group {
-            server.push(Page::Plugin(p.id.clone()));
-        } else {
-            plugins.push(Page::Plugin(p.id.clone()));
-        }
-    }
-    last.extend([Page::Experimental, Page::About]);
-    [client, server, plugins, last].into_iter().filter(|group| !group.is_empty()).collect()
+    titled_groups(s, plugin_pages).into_iter().map(|(_, pages)| pages).collect()
+}
+
+/// CloseCode (see FORK.md): the rail's groups by what they set, instead of OpenCode's client and server halves. Each
+/// lists its built-in pages, then its plugins' pages; a group with none is left out.
+fn titled_groups(s: &dyn SettingsHost, plugin_pages: &[PluginPageMeta]) -> Vec<(RailGroup, Vec<Page>)> {
+    RailGroup::ALL
+        .into_iter()
+        .map(|group| {
+            let (first, last): (&[Page], &[Page]) = match group {
+                RailGroup::Application => (&[Page::General, Page::Appearance, Page::Notifications, Page::Shortcuts], &[]),
+                RailGroup::Accounts => (&[Page::Providers, Page::Models, Page::Roles], &[]),
+                RailGroup::Agent => (&[], &[Page::Secrets]),
+                RailGroup::Projects => (&[Page::Projects, Page::Worktrees], &[]),
+                RailGroup::Connections => (&[], &[Page::Servers]),
+                RailGroup::Plugins => (&[], &[]),
+                RailGroup::Advanced => (&[], &[Page::Experimental, Page::About]),
+            };
+            let plugins = plugin_pages.iter().filter(|p| p.place == PluginPagePlace::Rail(group)).map(|p| Page::Plugin(p.id.clone()));
+            let built_in = |pages: &[Page]| pages.iter().filter(|page| is_builtin_page_visible(s, page)).cloned().collect::<Vec<_>>();
+            (group, built_in(first).into_iter().chain(plugins).chain(built_in(last)).collect::<Vec<_>>())
+        })
+        .filter(|(_, pages)| !pages.is_empty())
+        .collect()
 }
 
 /// Whether a built-in Settings page is included in [`groups_with`].
@@ -144,7 +147,11 @@ fn label_with(s: &dyn SettingsHost, page: &Page, frame: &FrameData) -> String {
 fn glyph_with(s: &dyn SettingsHost, page: &Page, frame: &FrameData) -> rune::IconSource {
     match page {
         Page::Plugin(id) => frame.plugin_pages(s).iter().find(|p| p.id == *id).map_or_else(|| (&ic::EXTENSIONS).into(), |p| p.icon.clone()),
-        other => other.icon().into(),
+        // A built-in page a plugin's page is a part of takes that page's icon: Accounts, a person.
+        other => {
+            let inside = PluginPagePlace::Inside(other.clone());
+            frame.plugin_pages(s).iter().find(|p| p.place == inside).map_or_else(|| other.icon().into(), |p| p.icon.clone())
+        }
     }
 }
 
@@ -361,7 +368,7 @@ fn nav_region_inputs(s: &dyn SettingsHost, p: &Pal, width: f32, height: f32, fra
     let plugin_tabs = frame.plugin_pages(s);
     plugin_tabs.len().hash(&mut h);
     for meta in plugin_tabs {
-        (&meta.id, &meta.title, meta.in_about_group, meta.in_server_group).hash(&mut h);
+        (&meta.id, &meta.title, &meta.place).hash(&mut h);
         match &meta.icon {
             rune::IconSource::Static(ic) => (0u8, ic.name).hash(&mut h),
             rune::IconSource::Dynamic(ic) => (1u8, ic.view().to_bits(), ic.body()).hash(&mut h),
@@ -398,13 +405,11 @@ fn nav_region_inputs(s: &dyn SettingsHost, p: &Pal, width: f32, height: f32, fra
 fn nav<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, width: f32, height: f32, frame: &FrameData) -> El {
     let is_project = matches!(s.settings_pages().page, Page::Project(..));
     let show_back = is_project || !s.is_settings_window();
-    let header = show_back.then(|| back_button::<H>(p, is_project).mb(28.0));
+    let header = show_back.then(|| back_button::<H>(p, is_project).mb(NAV_HEADER_GAP));
     if let Page::Project(dir, _) = &s.settings_pages().page {
         let dir = dir.clone();
-        // CloseCode (see FORK.md): a project's extensions are managed in Settings › Personalization, for that project.
         let tabs = pages::project::Tab::ALL
             .iter()
-            .filter(|tab| **tab != pages::project::Tab::Extensions)
             .fold(col().key("settings-nav-group-0").role("tablist").focus_group().w_full().gap(4.0), |c, tab| {
                 c.child(nav_item(s, p, &Page::Project(dir.clone(), *tab), frame))
             });
@@ -417,7 +422,7 @@ fn nav<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, width: f32, height
     }
     let has_header = header.is_some();
     let nav = col().key("settings-nav").w(width).gap(16.0).children(header);
-    let header_h = if has_header { 28.0 + 28.0 + 16.0 } else { 0.0 };
+    let header_h = if has_header { 28.0 + NAV_HEADER_GAP + 16.0 } else { 0.0 };
     let room = |gap: f32| if height > 0.0 { (height - 50.0 - 48.0 - header_h - 28.0 - gap).max(120.0) } else { 480.0 };
     let field = col().key("settings-search-list").w_full().child(search::field(s, p, false));
     if search::active(s) {
@@ -426,13 +431,14 @@ fn nav<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, width: f32, height
     }
     let nav = nav.child(field);
     let room = room(16.0);
-    let groups = groups_with(s, frame.plugin_pages(s));
-    let content_h: f32 = groups.iter().map(|g| g.len() as f32 * 28.0 + g.len().saturating_sub(1) as f32 * 4.0).sum::<f32>()
-        + groups.len().saturating_sub(1) as f32 * 16.0;
+    let groups = titled_groups(s, frame.plugin_pages(s));
+    let content_h: f32 = groups.iter().map(|(_, g)| GROUP_TITLE_H + g.len() as f32 * 30.0).sum::<f32>()
+        + groups.len().saturating_sub(1) as f32 * 14.0;
     let gutter = if content_h > room + 0.5 { 8.0 } else { 0.0 };
-    let mut list = col().key("settings-nav-list").role("tablist").focus_group().w_full().pr(gutter).gap(16.0);
-    for (g, group) in groups.into_iter().enumerate() {
-        let items = group.iter().fold(col().key(format!("settings-nav-group-{g}")).w_full().gap(4.0), |c, page| c.child(nav_item(s, p, page, frame)));
+    let mut list = col().key("settings-nav-list").role("tablist").focus_group().w_full().pr(gutter).gap(14.0);
+    for (g, (group, pages)) in groups.into_iter().enumerate() {
+        let title = row().w_full().h(GROUP_TITLE_H).px(6.0).center_y().child(text(group.label()).font(GROUP_TITLE).color(p.faint).truncate());
+        let items = pages.iter().fold(col().key(format!("settings-nav-group-{g}")).w_full().gap(2.0).child(title), |c, page| c.child(nav_item(s, p, page, frame)));
         list = list.child(items);
     }
     let groups = opencode_ui::scroller::scroller("settings-nav-groups")
@@ -535,15 +541,15 @@ fn back_button<H: SettingsHost + 'static>(p: &Pal, project: bool) -> El {
 
 fn build_narrow_menu(s: &dyn SettingsHost) -> Menu {
     let frame = FrameData::default();
-    let groups = groups_with(s, frame.plugin_pages(s));
+    let groups = titled_groups(s, frame.plugin_pages(s));
     let selected = s.settings_pages().page.id().to_owned();
-    let rows = groups.iter().map(|g| g.len() + 1).sum::<usize>() as f32;
+    let rows = groups.iter().map(|(_, g)| g.len() + 2).sum::<usize>() as f32;
     let mut menu = Menu::new(t!("command.category.settings")).align(rune::Align::End).gap(8.0).rows_before_scroll(rows);
-    for (g, group) in groups.iter().enumerate() {
+    for (g, (group, pages)) in groups.iter().enumerate() {
         if g > 0 {
             menu = menu.separator();
         }
-        menu = menu.items(group.iter().map(|page| Item::new(page.id(), label_with(s, page, &frame)).icon(glyph_with(s, page, &frame)).checked(page.id() == selected)));
+        menu = menu.group(group.label()).items(pages.iter().map(|page| Item::new(page.id(), label_with(s, page, &frame)).icon(glyph_with(s, page, &frame)).checked(page.id() == selected)));
     }
     menu
 }

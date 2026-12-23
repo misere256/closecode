@@ -20,6 +20,17 @@ use super::super::dormant::host::{
 /// Maximum startup-watchdog retries per plugin per launch when Settings opens its page.
 const MAX_WATCHDOG_RETRIES: u8 = 1;
 
+/// CloseCode (see FORK.md): plugin pages drawn as a part of another page (`PluginPagePlace::Inside` in the settings
+/// feature): that page's id, then the part's. The part's plugin stays awake while the page shows.
+/// A project's settings show Personalization for that project.
+const PARTS: [(&str, &str); 3] = [("providers", "accounts"), ("pairing", "devices"), ("project-extensions", "personalize")];
+
+/// Whether `page` draws the plugin page whose id is `part` among its own content.
+fn holds_part(page: &SettingsPage<'_>, part: &str) -> bool {
+    let id = page.id().rsplit('.').next().unwrap_or_default();
+    PARTS.contains(&(id, part))
+}
+
 /// Whether plugin `id`'s contributions (`c`, live or dormant) draw on Settings page `page`.
 fn plugin_matches_settings_page(
     host: &dyn PluginDormancyHost,
@@ -27,6 +38,9 @@ fn plugin_matches_settings_page(
     c: &Contribs,
     page: SettingsPage<'_>,
 ) -> bool {
+    if c.settings_pages.iter().any(|s| holds_part(&page, &s.spec.id)) {
+        return true;
+    }
     match page {
         SettingsPage::Plugin(key) => {
             c.settings_pages.iter().any(|s| s.spec.page.is_none() && (s.key == key || s.spec.id == key))
@@ -54,6 +68,9 @@ pub fn record_matches_active_settings_page(
     }
     let Some(page) = host.active_settings_page() else { return false };
     let pages = record.window.get("settings_pages").map(Vec::as_slice).unwrap_or(&[]);
+    if pages.iter().filter_map(|e| e.spec.get("id").and_then(serde_json::Value::as_str)).any(|id| holds_part(&page, id)) {
+        return true;
+    }
     match page {
         SettingsPage::Plugin(key) => pages.iter().any(|e| {
             e.spec.get("page").is_none_or(serde_json::Value::is_null)

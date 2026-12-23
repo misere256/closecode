@@ -261,6 +261,7 @@ pub static COMMANDS_SERVICE: ServiceSpec = ServiceSpec {
     methods: &[
         MethodSpec { name: "Run", yields: false, halves: &[], params: &[ParamSpec { name: "commandId", ty: "string", optional: false }, ParamSpec { name: "input", ty: "string", optional: true }], ret: "boolean" },
         MethodSpec { name: "Keybind", yields: false, halves: &[], params: &[ParamSpec { name: "commandId", ty: "string", optional: false }], ret: "string?" },
+        MethodSpec { name: "Slash", yields: false, halves: &[], params: &[], ret: "{ SlashCommandInfo }" },
     ],
     signals: &[],
 };

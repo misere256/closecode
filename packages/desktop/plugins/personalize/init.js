@@ -1,7 +1,8 @@
 // CloseCode (see FORK.md): what Claude Code and Codex let you set from their own settings, without editing
-// opencode.json by hand. Settings › Personalization edits, globally (every project, every account) or for one
-// project: instructions (AGENTS.md), skills, MCP servers and plugins, through the server's
-// /api/experimental/customize routes. A conversation's own instructions sit in a pill above its composer.
+// opencode.json by hand: instructions (AGENTS.md), skills, MCP servers and plugins, through the server's
+// /api/experimental/customize routes. Settings › Personalization edits what every project and account shares; a
+// project's own settings have the same page for that project alone; a conversation's own instructions sit in a pill
+// above its composer, which also leads to its project's.
 // The server watches these files, so a change applies from the next step on.
 
 const plugin = require("@opencode/plugin");
@@ -18,14 +19,18 @@ module.exports = plugin.defineWindow((ctx) => {
 
     // What the page shows: the snapshot of one folder (`directory`), the live MCP statuses, and what is in flight.
     const store = {
-        // `undefined` until the page picks a folder; `null` is "no project", which the user may choose.
+        // The project whose settings show the page; null for the settings every project shares, `undefined` before.
         directory: undefined,
-        // Projects the server knows (`GET /api/project`), and every skill it loaded (`GET /api/skill`).
-        known: [],
+        // Every skill the server loaded there (`GET /api/skill`), its `/` commands (`GET /api/command`), and the
+        // commands every project has, to tell a project's own apart.
         allSkills: [],
+        commands: [],
+        sharedCommands: [],
         snapshot: null,
         statuses: [],
         loading: false,
+        // A skill or command changed on the server since the read in flight started.
+        outdated: false,
         error: null,
         busy: false,
         tab: "instructions",
@@ -55,39 +60,23 @@ module.exports = plugin.defineWindow((ctx) => {
         return (json && (json.message || (json.error && json.error.message))) || res.error || `HTTP ${res.status}`;
     }
 
-    // The folders the page can edit as "the project": the open conversation's first, then the server's projects,
-    // then any folder a conversation was opened in. Each is `{ dir, name }`.
-    function projects() {
-        const seen = new Set();
-        const out = [];
-        const add = (dir, name) => {
-            if (dir && !seen.has(dir)) {
-                seen.add(dir);
-                out.push({ dir, name: name || dir.split(/[\\/]/).filter(Boolean).pop() || dir });
-            }
-        };
-        const routed = Sessions.Routed();
-        add(routed && routed.directory);
-        for (const project of store.known) {
-            add(project.canonical, project.name);
-        }
-        for (const session of Sessions.List() || []) {
-            add(session.directory);
-        }
-        return out;
-    }
-
     async function load(directory) {
+        if (store.directory !== directory) {
+            // Never one project's settings under another's name while these load.
+            store.snapshot = null;
+        }
         store.directory = directory;
+        store.outdated = false;
         store.loading = true;
         store.error = null;
         redraw();
         const q = query(directory);
-        const [snap, mcp, known, skills] = await Promise.all([
+        const [snap, mcp, skills, commands, shared] = await Promise.all([
             Server.RequestAsync("GET", `${BASE}${q}`),
             Server.RequestAsync("GET", `/api/mcp${q}`),
-            Server.RequestAsync("GET", "/api/project"),
             Server.RequestAsync("GET", `/api/skill${q}`),
+            Server.RequestAsync("GET", `/api/command${q}`),
+            directory ? Server.RequestAsync("GET", "/api/command") : null,
         ]);
         if (disposed || store.directory !== directory) {
             return;
@@ -100,9 +89,13 @@ module.exports = plugin.defineWindow((ctx) => {
             store.error = failure(snap);
         }
         store.statuses = listOf(mcp);
-        store.known = listOf(known).filter((p) => p && typeof p.canonical === "string");
-        store.allSkills = listOf(skills).filter((s) => s && typeof s.name === "string");
+        store.allSkills = named(skills);
+        store.commands = named(commands);
+        store.sharedCommands = directory ? named(shared) : [];
         redraw();
+        if (store.outdated) {
+            await load(directory);
+        }
     }
 
     // A list answer, bare or under `data` (located routes wrap it).
@@ -112,12 +105,26 @@ module.exports = plugin.defineWindow((ctx) => {
         return Array.isArray(list) ? list : [];
     }
 
-    function ensureLoaded() {
-        const list = projects();
-        const directory = store.directory !== undefined ? store.directory : list.length > 0 ? list[0].dir : null;
-        if (store.loadedFor !== directory && !store.loading) {
+    function named(res) {
+        return listOf(res).filter((item) => item && typeof item.name === "string");
+    }
+
+    function ensureLoaded(directory) {
+        if (store.directory !== directory || (store.loadedFor !== directory && !store.loading)) {
             task.spawn(() => load(directory));
         }
+    }
+
+    // A folder the server just opened loads its skills and commands little by little: read them as they arrive.
+    // One that arrives during a read asks for another once it ends.
+    for (const event of ["skill.updated", "command.updated"]) {
+        Server.OnEvent(event).Connect(() => {
+            if (store.loading) {
+                store.outdated = true;
+            } else if (store.loadedFor !== undefined) {
+                task.spawn(() => load(store.directory));
+            }
+        });
     }
 
     // Runs one change, then reads everything again so the page shows what the files now hold.
@@ -153,7 +160,15 @@ module.exports = plugin.defineWindow((ctx) => {
         Layout.OpenSettings("personalize");
     }
 
-    const env = { ctx, I18n, Server, Sessions, Toast, Layout, Commands, changed, store, projects, load, ensureLoaded, mutate, query, failure, redraw, openAt };
+    // Opens the settings of the project the open conversation works in, at one tab; the projects' list without one.
+    function openProject(tab) {
+        const routed = Sessions.Routed();
+        store.tab = tab;
+        redraw();
+        Layout.OpenSettings(routed && routed.directory ? `project-extensions#${routed.directory}` : "projects");
+    }
+
+    const env = { ctx, I18n, Server, Sessions, Toast, Layout, Commands, changed, store, load, ensureLoaded, mutate, query, failure, redraw, openAt, openProject };
     require("./page")(env);
     require("./pill")(env);
 
@@ -174,7 +189,16 @@ module.exports = plugin.defineWindow((ctx) => {
         });
     }
 
+    ctx.AddCommand({
+        id: "personalize.project",
+        title: I18n.T("cmdProject"),
+        keywords: "project projet instructions agents.md claude.md personalization personnalisation",
+        group: I18n.T("title"),
+        run: () => openProject("instructions"),
+    });
+
     // The composer's + menu, as Claude Code's: reach skills and MCP servers from the conversation.
     ctx.AddMenuItem({ menu: "composer.add", id: "add-skill", title: I18n.T("addSkills"), icon: "sliders", order: 50, run: () => openAt("skills") });
     ctx.AddMenuItem({ menu: "composer.add", id: "add-mcp", title: I18n.T("addMcp"), icon: "mcp", order: 51, run: () => openAt("mcp") });
+    ctx.AddMenuItem({ menu: "composer.add", id: "project-instructions", title: I18n.T("addProject"), icon: "edit", order: 52, run: () => openProject("instructions") });
 });

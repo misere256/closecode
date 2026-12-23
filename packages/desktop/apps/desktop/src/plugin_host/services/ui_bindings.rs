@@ -534,6 +534,36 @@ impl svc_bindings::commands::Service for CommandsHost {
             Ok((!strokes.is_empty()).then(|| crate::keymap::sequence::label(&strokes)))
         })
     }
+
+    fn slash(&self, _ctx: &mut HostCtx<'_>) -> JsResult<Encoded<Vec<spec::SlashCommandInfo>>> {
+        with_app("Commands.Slash", |app| {
+            let mut found: Vec<spec::SlashCommandInfo> = app
+                .kernel
+                .commands
+                .iter()
+                .filter_map(|c| {
+                    Some(spec::SlashCommandInfo {
+                        name: c.slash?.to_owned(),
+                        title: c.title_for(app).to_owned(),
+                        description: c.description_text().unwrap_or_default().to_owned(),
+                    })
+                })
+                .collect();
+            // Read from the plugins' declarations: their `hidden` and `enabled` answers would run other scripts here.
+            for (_, p) in app.plugins.listed() {
+                found.extend(p.half.contribs.borrow().commands.iter().filter_map(|c| {
+                    Some(spec::SlashCommandInfo {
+                        name: c.spec.slash.as_ref()?.name.trim_start_matches('/').to_owned(),
+                        title: c.spec.title.clone(),
+                        description: c.spec.description.clone().unwrap_or_default(),
+                    })
+                }));
+            }
+            found.sort_by(|a, b| a.name.cmp(&b.name));
+            found.dedup_by(|a, b| a.name == b.name);
+            Ok(found.into())
+        })
+    }
 }
 
 pub(super) fn register_popover(ctx: &mut HostCtx<'_>, obj: Val, half: spec::Half, plugin: Rc<str>) -> JsResult<()> {

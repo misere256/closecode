@@ -11,7 +11,7 @@ mod dto;
 
 pub use config::{SettingsConfig, build_channel, build_version, configure};
 pub use dto::{
-    AboutInfo, CommandItem, HttpServer, PluginPageMeta, PluginSearchItem, PluginServerInfo,
+    AboutInfo, CommandItem, HttpServer, PluginPageMeta, PluginPagePlace, PluginSearchItem, PluginServerInfo, RailGroup,
     ProviderRow, ServerEntry, ServerKind,
 };
 
@@ -264,6 +264,11 @@ pub trait SettingsHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback +
     fn wake_settings_plugins(&mut self) {}
     fn plugin_pages(&self) -> Vec<PluginPageMeta> {
         Vec::new()
+    }
+    /// CloseCode (see FORK.md): the plugin page (`project::PLUGIN_PAGE`) drawn for project `dir` in its own settings:
+    /// title, description and body.
+    fn project_plugin_page(&self, _p: &Pal, _dir: &str) -> Option<(String, String, El)> {
+        None
     }
     fn plugin_page_view(&self, _p: &Pal, _id: &str) -> Option<(String, String, El, Option<El>)> {
         None

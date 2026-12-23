@@ -274,7 +274,7 @@ pub(super) fn cached_index_with(s: &dyn SettingsHost, snap: &Snapshot<'_>) -> Ca
     let mut pgh = DefaultHasher::new();
     plugin_pages.len().hash(&mut pgh);
     for p in plugin_pages {
-        (p.id.as_str(), p.title.as_str(), p.in_about_group, p.in_server_group).hash(&mut pgh);
+        (p.id.as_str(), p.title.as_str(), &p.place).hash(&mut pgh);
     }
     let plugin_pages_hash = pgh.finish();
 

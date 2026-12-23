@@ -1,4 +1,5 @@
-// Fork (see FORK.md): Settings › Accounts. Every connected account, all providers together, in the order they take
+// Fork (see FORK.md): the first part of Settings › Accounts (the Providers page, which goes on with the
+// ways to add an account). Every connected account, all providers together, in the order they take
 // over a session whose account reached a limit (`GET` / `PUT /api/experimental/rotation`, read by
 // `packages/core/src/account-rotation.ts`). Accounts are reordered by dragging them, or with the arrows beside each;
 // a switch per account keeps it out of the automatic switch (it stays available in the composer's account pill),
@@ -8,9 +9,9 @@
 const ui = require("@opencode/ui");
 
 const NAME = Object.freeze({ size: 13, lineHeight: 18, color: "text-strong", weight: "medium", truncate: true, shrink: true, minW: 0 });
-const DETAIL = Object.freeze({ size: 12, lineHeight: 16, color: "text-weak", truncate: true, shrink: true, minW: 0 });
-const MUTED = Object.freeze({ size: 12, lineHeight: 16, color: "text-weak", w: "full", wrap: true });
-const RANK = Object.freeze({ size: 12, lineHeight: 16, color: "text-weak", tabular: true });
+const DETAIL = Object.freeze({ size: 12, lineHeight: 16, color: "text-muted", truncate: true, shrink: true, minW: 0 });
+const MUTED = Object.freeze({ size: 13, lineHeight: 18, color: "text-muted", w: "full", wrap: true });
+const RANK = Object.freeze({ size: 12, lineHeight: 16, color: "text-muted", tabular: true });
 const DRAG_GROUP = "closecode-rotation";
 // An account's model menu value for "the provider's first model".
 const DEFAULT_MODEL = "";
@@ -18,7 +19,7 @@ const DEFAULT_MODEL = "";
 const STALE_MS = 30 * 1000;
 
 module.exports = function install(env) {
-    const { ctx, I18n, Server, Commands, methodText, untilText } = env;
+    const { ctx, I18n, Server, methodText, untilText } = env;
     const Toast = ctx.GetService("Toast");
     const Layout = ctx.GetService("Layout");
     const changed = ctx.CreateSignal();
@@ -165,13 +166,13 @@ module.exports = function install(env) {
 
     function status(entry, now) {
         if (entry.needsAuth) {
-            return ui.pill({ key: `rotation-auth-${entry.credentialID}`, text: I18n.T("rotationNeedsAuth"), tone: "warning" });
+            return ui.badge({ key: `rotation-auth-${entry.credentialID}`, text: I18n.T("rotationNeedsAuth"), variant: "warning" });
         }
         if (typeof entry.limitedUntil === "number" && entry.limitedUntil > now) {
-            return ui.pill({ key: `rotation-limit-${entry.credentialID}`, text: untilText(entry.limitedUntil), tone: "warning" });
+            return ui.badge({ key: `rotation-limit-${entry.credentialID}`, text: untilText(entry.limitedUntil), variant: "warning" });
         }
         if (!entry.enabled) {
-            return ui.pill({ key: `rotation-off-${entry.credentialID}`, text: I18n.T("rotationOff") });
+            return ui.badge({ key: `rotation-off-${entry.credentialID}`, text: I18n.T("rotationOff"), variant: "subtle" });
         }
         return null;
     }
@@ -214,6 +215,15 @@ module.exports = function install(env) {
                 disabled: busy || index === count - 1,
                 onPress: () => move(index, index + 1),
             }),
+            ui.iconButton({
+                key: `rotation-account-${entry.credentialID}`,
+                icon: "settings-gear",
+                label: I18n.T("accountSettings", { account: entry.label }),
+                help: I18n.T("accountSettings", { account: entry.label }),
+                size: "small",
+                variant: "ghost",
+                onPress: () => env.openAccount(entry.integrationID, entry.credentialID),
+            }),
             ui.switch({
                 key: `rotation-switch-${entry.credentialID}`,
                 label: I18n.T("rotationSwitch", { account: entry.label }),
@@ -250,7 +260,7 @@ module.exports = function install(env) {
     function list(now) {
         const entries = store.info.entries;
         if (entries.length === 0) {
-            return ui.col({ key: "rotation-empty", w: "full", gap: 10, align: "start", px: 12, py: 12 }, [
+            return ui.col({ key: "rotation-empty", w: "full", px: 20, py: 16, fill: "surface-1", border: "border-weak", radius: 8 }, [
                 ui.text(I18n.T("rotationEmpty"), MUTED),
             ]);
         }
@@ -261,7 +271,7 @@ module.exports = function install(env) {
             }
             rows.push(row(entry, index, entries.length, now));
         });
-        return ui.col({ key: "rotation-list", w: "full", border: "border-weak", radius: 8 }, rows);
+        return ui.col({ key: "rotation-list", w: "full", fill: "surface-1", border: "border-weak", radius: 8 }, rows);
     }
 
     function body() {
@@ -276,7 +286,11 @@ module.exports = function install(env) {
         }
         const now = Date.now();
         const info = store.info;
-        return ui.col({ key: "rotation-body", w: "full", gap: 14 }, [
+        // Nothing to order yet: only the way to start.
+        if (info.entries.length === 0) {
+            return list(now);
+        }
+        return ui.col({ key: "rotation-body", w: "full", gap: 28 }, [
             ui.settingsList({ key: "rotation-master" }, [
                 ui.settingsRow(
                     {
@@ -293,27 +307,21 @@ module.exports = function install(env) {
                     }),
                 ),
             ]),
-            ui.row({ key: "rotation-toolbar", w: "full", gap: 8, align: "center" }, [
-                ui.col({ grow: 1, shrink: true, minW: 0 }, [ui.text(I18n.T("rotationOrder"), Object.assign({}, NAME, { truncate: false }))]),
-                ui.button({
-                    key: "rotation-add",
-                    text: I18n.T("add"),
-                    icon: "plus",
-                    size: "small",
-                    variant: "neutral",
-                    onPress: () => Commands.Run("closecode.accounts.connect"),
-                }),
-                ui.iconButton({
-                    key: "rotation-refresh",
-                    icon: "refresh",
-                    label: I18n.T("rotationRefresh"),
-                    size: "small",
-                    variant: "ghost",
-                    onPress: () => task.spawn(load),
-                }),
+            ui.col({ key: "rotation-order", w: "full", gap: 12 }, [
+                ui.row({ key: "rotation-toolbar", w: "full", gap: 8, align: "center" }, [
+                    ui.col({ grow: 1, shrink: true, minW: 0 }, [ui.text(I18n.T("rotationOrder"), Object.assign({}, NAME, { truncate: false }))]),
+                    ui.iconButton({
+                        key: "rotation-refresh",
+                        icon: "refresh",
+                        label: I18n.T("rotationRefresh"),
+                        size: "small",
+                        variant: "ghost",
+                        onPress: () => task.spawn(load),
+                    }),
+                ]),
+                ui.col({ key: "rotation-list-wrap", w: "full", opacity: info.enabled ? 1 : 0.6 }, [list(now)]),
+                ui.text(I18n.T("rotationHint"), MUTED),
             ]),
-            ui.col({ key: "rotation-list-wrap", w: "full", opacity: info.enabled ? 1 : 0.6 }, [list(now)]),
-            ui.text(I18n.T("rotationHint"), MUTED),
         ]);
     }
 
@@ -343,7 +351,7 @@ module.exports = function install(env) {
                 task.spawn(load);
             }
             return view.Memo("accounts-rotation-page", `${changed.Version()}:${I18n.Locale().id}`, () =>
-                ui.col({ key: "accounts-rotation-page", w: "full", gap: 14 }, [ui.text(I18n.T("rotationIntro"), MUTED), body()]),
+                ui.col({ key: "accounts-rotation-page", w: "full" }, [body()]),
             );
         },
     });

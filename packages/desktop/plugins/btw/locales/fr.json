@@ -3,7 +3,17 @@
   "requestFailed": "La demande a échoué",
   "copied": "Copié !",
   "copyMessage": "Copier le message",
+  "modelVariant": "{{model}} ({{variant}})",
   "duration.seconds": "{{count}} s",
   "duration.minutesSeconds": "{{minutes}} min {{seconds}} s",
-  "category.session": "Session"
+  "category.session": "Session",
+  "command.title": "Poser une question en aparté",
+  "command.description": "Obtenir une réponse ponctuelle sans l'ajouter à la conversation",
+  "tab.title": "/btw",
+  "tab.unread": "Nouvelle réponse",
+  "question.required": "Ajoutez une question après /btw",
+  "error": "Impossible de répondre à cette question",
+  "error.empty": "Le modèle a répondu sans aucun texte.",
+  "retry": "Réessayer",
+  "copy": "Copier la réponse"
 }

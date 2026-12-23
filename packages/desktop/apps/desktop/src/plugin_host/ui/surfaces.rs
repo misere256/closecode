@@ -523,10 +523,11 @@ fn page_actions(app: &App, p: &Pal, i: usize, spec: &opencode_plugin_spec::Setti
     Some(with_join2("page-actions:", &spec.id, |surf| render(app, p, i, surf, &f, Data::Nil)))
 }
 
-fn page_body(app: &App, p: &Pal, i: usize, spec: &opencode_plugin_spec::SettingsPageSpec, f: &JsFn) -> El {
-    let target = crate::settings::revealed_target_app(app).map(str::to_owned);
-    with_join2("page:", &spec.id, |surf| {
-        render(app, p, i, surf, f, map([("target", target.map_or(Data::Nil, Data::String))]))
+fn page_body(app: &App, p: &Pal, i: usize, spec: &opencode_plugin_spec::SettingsPageSpec, f: &JsFn, project: Option<&str>) -> El {
+    let text = |s: Option<&str>| s.map_or(Data::Nil, |s| Data::String(s.to_owned()));
+    let target = text(crate::settings::revealed_target_app(app));
+    with_join2(if project.is_some() { "page:project:" } else { "page:" }, &spec.id, |surf| {
+        render(app, p, i, surf, f, map([("target", target), ("directory", text(project))]))
     })
 }
 
@@ -581,7 +582,7 @@ pub fn settings_pages(app: &App, p: &Pal, page: &str) -> Vec<El> {
                 (locale, layout, target, reveal),
             );
             Some(rune::region_with(region_key.clone(), inputs, || {
-                col().key(region_key).w_full().child(page_body(app, p, i, &spec, &f))
+                col().key(region_key).w_full().child(page_body(app, p, i, &spec, &f, None))
             }))
         })
         .collect()
@@ -654,11 +655,11 @@ fn page_error_card(p: &Pal, id: &str, name: &str, why: Option<&str>) -> El {
     )
 }
 
-/// A plugin page: its title, description and what it draws.
-pub fn settings_page(app: &App, p: &Pal, key: &str) -> Option<(String, String, El)> {
+/// A plugin page: its title, description and what it draws, for project `project` in that project's own settings.
+pub fn settings_page(app: &App, p: &Pal, key: &str, project: Option<&str>) -> Option<(String, String, El)> {
     let (i, _, spec, f) = own_page(app, key)?;
     let body = match f.as_ref() {
-        Some(f) => page_body(app, p, i, &spec, f),
+        Some(f) => page_body(app, p, i, &spec, f, project),
         None => {
             let plugin = &rune::Tracked::untracked(&app.plugins).list[i];
             if matches!(plugin.life, Life::Errored { .. }) {

@@ -753,7 +753,7 @@ pub fn pal(dark: bool) -> Arc<Pal> {
 }
 
 /// The one rune-kit Kit, for markdown, code, diffs and the odometer: OpenCode's kit, its
-/// colours taken from `p` in a chosen theme so it follows the theme (the default keeps it as is).
+/// colours taken from `p` so it follows the theme.
 /// Cached per theme generation and released when themes reload or unload.
 pub fn kit(p: &Pal) -> Arc<Kit> {
     let srgb = rune::theme::blends_srgb();
@@ -777,9 +777,7 @@ fn kit_from(p: &Pal) -> Kit {
     // The kit's controls ring in the app's `border-focus` (`assets/theme.json`), the same as
     // `crate::focus`, in the default theme too.
     k.c.border_focus = p.v2.border_focus;
-    if p.theme == 0 {
-        return k;
-    }
+    // CloseCode (see FORK.md): the default theme's colours too, which are no longer the ones OpenCode's kit carries.
     let c = &mut k.c;
     (c.page, c.bg_base, c.bg_deep, c.layer_01, c.layer_02, c.layer_03, c.layer_04) = (p.bg_deep, p.bg_base, p.bg_deep, p.layer1, p.layer2, p.layer3, p.q.layer4);
     (c.bg_contrast, c.bg_accent, c.bg_button_neutral, c.bg_icon_button_contrast) = (p.contrast, p.bg_accent, p.q.neutral, p.q.submit);

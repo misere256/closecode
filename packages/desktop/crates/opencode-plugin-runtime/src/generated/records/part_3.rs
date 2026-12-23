@@ -341,6 +341,27 @@ impl EncodeVal for spec::SessionUsage {
     }
 }
 
+/// Static property keys for `SlashCommandInfo` (zero dynamic key interning).
+pub mod slash_command_info {
+    use rune_psychoscript::bridge::Key;
+    pub const KEY_NAME: Key = Key::new("name");
+    pub const KEY_TITLE: Key = Key::new("title");
+    pub const KEY_DESCRIPTION: Key = Key::new("description");
+}
+
+impl EncodeVal for spec::SlashCommandInfo {
+    fn encode_val(self, ctx: &mut HostCtx<'_>) -> Val {
+        let v_name = self.name.encode_val(ctx);
+        let v_title = self.title.encode_val(ctx);
+        let v_description = self.description.encode_val(ctx);
+        record(ctx, 3, |out| {
+            out.key_val(slash_command_info::KEY_NAME, v_name);
+            out.key_val(slash_command_info::KEY_TITLE, v_title);
+            out.key_val(slash_command_info::KEY_DESCRIPTION, v_description);
+        })
+    }
+}
+
 /// Static property keys for `StatResult` (zero dynamic key interning).
 pub mod stat_result {
     use rune_psychoscript::bridge::Key;
@@ -415,21 +436,5 @@ impl EncodeVal for spec::TerminalInfo {
             out.key_val(terminal_info::KEY_NUMBER, v_number);
             out.key_val(terminal_info::KEY_HIDDEN, v_hidden);
         })
-    }
-}
-
-/// Static property keys for `TerminalOpened` (zero dynamic key interning).
-pub mod terminal_opened {
-    use rune_psychoscript::bridge::Key;
-    pub const KEY_ID: Key = Key::new("id");
-    pub const KEY_PLACEMENT: Key = Key::new("placement");
-}
-
-impl EncodeData for spec::TerminalOpened {
-    fn encode_data(self) -> Data {
-        let mut out = BTreeMap::new();
-        if let Some(v) = self.id { out.insert(terminal_opened::KEY_ID.as_str().to_owned(), v.encode_data()); }
-        out.insert(terminal_opened::KEY_PLACEMENT.as_str().to_owned(), self.placement.encode_data());
-        Data::Map(out)
     }
 }

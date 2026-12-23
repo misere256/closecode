@@ -102,6 +102,7 @@ fn note(id: &str) -> Option<&'static str> {
         "anthropic" => t!("dialog.provider.anthropic.note"),
         "claude-agent" => t!("dialog.provider.claudeAgent.note"),
         "openai" => t!("dialog.provider.openai.note"),
+        "deepseek" => t!("closecode.provider.deepseek.note"),
         "google" => t!("dialog.provider.google.note"),
         "openrouter" => t!("dialog.provider.openrouter.note"),
         "vercel" => t!("dialog.provider.vercel.note"),
@@ -238,7 +239,7 @@ fn collect_provider_lists<'a>(
         // OpenCode Go connects through OpenCode, so it is listed only for someone who has saved a Go
         // key (`providers.tsx` `popular`, opencode#65740).
         .filter(|i| i.id != "opencode-go" || i.connections.iter().any(|c| c.credential))
-        .filter(|i| if i.id == "opencode" { i.connections.iter().find(|c| c.credential).is_none_or(|c| c.method != "oauth") } else { !ids.contains(&i.id.as_str()) })
+        .filter(|i| if i.id == "opencode" { i.connections.iter().find(|c| c.credential).is_none_or(|c| c.method != "oauth") } else { i.id != "claude-agent" || !ids.contains(&"claude-agent") })
         .enumerate().map(|(seq, i)| (seq, i.id.clone(), i.name.clone())).collect();
     popular.sort_unstable_by_key(|(seq, id, _)| (POPULAR.iter().position(|p| p == id), *seq));
     // Claude Agent connects from Anthropic's row while both are still to connect (`providers.tsx`
@@ -261,14 +262,12 @@ fn view_all_face(p: &Pal) -> El {
 }
 
 #[inline(never)]
-fn providers_page_frame(p: &Pal, switcher: Option<El>, connected_rows: Vec<El>, popular_rows: Vec<El>, more: El) -> El {
-    let connected_list = if connected_rows.is_empty() {
-        catalog(p, "connected-providers", vec![el().py(16.0).child(text(t!("settings.providers.connected.empty")).font(super::NAME_REGULAR).color(p.muted))])
-    } else {
-        catalog(p, "connected-providers", connected_rows)
-    };
+fn providers_page_frame(p: &Pal, switcher: Option<El>, accounts: Vec<El>, connected_rows: Vec<El>, popular_rows: Vec<El>, more: El) -> El {
+    let connected = (!connected_rows.is_empty())
+        .then(|| section(p, "connected-providers-section", Some(t!("settings.providers.section.connected")), catalog(p, "connected-providers", connected_rows)));
     let body = col().key("settings-providers").w_full().gap(32.0).mt(8.0)
-        .child(section(p, "connected-providers-section", Some(t!("settings.providers.section.connected")), connected_list))
+        .children(accounts)
+        .children(connected)
         .child(col().w_full().child(section(p, "popular-providers-section", Some(t!("settings.providers.section.popular")), catalog(p, "popular-providers", popular_rows))).child(more));
     page(p, "settings-providers-page", header_with(p, t!("settings.providers.title"), t!("settings.providers.description"), switcher), body)
 }
@@ -279,13 +278,19 @@ pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
     let provider_rows = s.provider_rows(None);
     let managed = super::models::console_group(s);
     let (displayed, popular) = collect_provider_lists(s, &provider_rows, integrations, managed.as_ref());
-    let rows: Vec<El> = displayed.iter().map(|pi| match &managed {
+    // CloseCode (see FORK.md): the accounts plugin's list comes first, with every stored account and its settings, so the
+    // providers it covers are not listed again below it.
+    let accounts: Vec<El> = super::parts::parts_of(s, p, &super::Page::Providers).into_iter().map(|(_, _, body)| body).collect();
+    let listed = |pi: &ProviderRow| {
+        !accounts.is_empty() && POPULAR.contains(&pi.integration.as_deref().unwrap_or(&pi.id)) && integration(pi).is_some_and(|i| !i.accounts().is_empty())
+    };
+    let rows: Vec<El> = displayed.iter().filter(|pi| !listed(pi)).map(|pi| match &managed {
         Some(cg) if cg.root_id == pi.id => console_row(s, p, pi, cg, integration(pi)),
         _ => connected_row(s, p, pi, integration(pi)),
     }).collect();
     let popular_rows: Vec<El> = popular.iter().map(|(id, name)| popular_row::<H>(p, id, name)).collect();
     let more = view_all_face(p).on_link(|s: &mut H, _: &str, tx: &mut Tx| open_connect_from_settings(s, None, tx));
-    providers_page_frame(p, super::servers::switcher(s, p), rows, popular_rows, more)
+    providers_page_frame(p, super::servers::switcher(s, p), accounts, rows, popular_rows, more)
 }
 
 fn toggle_console_providers(s: &mut dyn SettingsHost, tx: &mut Tx) {

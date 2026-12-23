@@ -5,5 +5,13 @@
   "closecode.files.edit.save": "Enregistrer",
   "closecode.files.edit.saved": "Fichier enregistré",
   "closecode.files.edit.saving": "Enregistrement…",
-  "closecode.files.edit.start": "Modifier le fichier"
+  "closecode.files.edit.start": "Modifier le fichier",
+  "closecode.settings.group.application": "Application",
+  "closecode.settings.group.accounts": "Comptes",
+  "closecode.settings.group.agent": "Agent",
+  "closecode.settings.group.projects": "Projets",
+  "closecode.settings.group.connections": "Connexions",
+  "closecode.settings.group.plugins": "Plugins",
+  "closecode.settings.group.advanced": "Avancé",
+  "closecode.provider.deepseek.note": "Clé API, payée à l'usage"
 }

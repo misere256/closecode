@@ -28,6 +28,7 @@ pub const HALVES: &[spec::Half] = &[spec::Half::Window];
 pub const SIGNALS: &[&str] = &[];
 pub const KEY_RUN: Key = Key::new("Run");
 pub const KEY_KEYBIND: Key = Key::new("Keybind");
+pub const KEY_SLASH: Key = Key::new("Slash");
 
 /// Typed host implementation trait for `Commands`.
 pub trait Service: 'static {
@@ -35,6 +36,8 @@ pub trait Service: 'static {
     fn run(&self, ctx: &mut HostCtx<'_>, command_id: String, input: Option<String>) -> JsResult<bool>;
     /// A command's effective keybind.
     fn keybind(&self, ctx: &mut HostCtx<'_>, command_id: String) -> JsResult<Option<String>>;
+    /// The app's and the plugins' `/` commands, whether or not the open conversation can run them now (CloseCode, see FORK.md). The server's are in `/api/command`.
+    fn slash(&self, ctx: &mut HostCtx<'_>) -> JsResult<Encoded<Vec<spec::SlashCommandInfo>>>;
 }
 
 /// Registers all `Commands` methods on `obj` using static keys after checking `half`.
@@ -46,9 +49,13 @@ pub fn register<S: Service>(ctx: &mut HostCtx<'_>, obj: Val, half: spec::Half, s
         let p1 = arg_opt_str(ctx, args, 1)?;
         Ok(svc_0.run(ctx, p0, p1)?.encode_val(ctx))
     });
+    let svc_1 = Rc::clone(&svc);
     method(ctx, obj, KEY_KEYBIND.as_str(), move |ctx, args| {
         let p0 = arg_str(ctx, args, 0)?;
-        Ok(svc.keybind(ctx, p0)?.encode_val(ctx))
+        Ok(svc_1.keybind(ctx, p0)?.encode_val(ctx))
+    });
+    method(ctx, obj, KEY_SLASH.as_str(), move |ctx, _args| {
+        Ok(svc.slash(ctx)?.into_val(ctx))
     });
     Ok(())
 }

@@ -1,5 +1,5 @@
 {
-  "title": "Transfert",
+  "title": "Importer",
   "description": "Reprendre ici les conversations de Claude Code et de Codex trouvées sur cet ordinateur",
   "intro": "Chaque conversation est importée avec tout son historique (messages, raisonnement et appels d'outils) dans le dossier où elle travaillait, et continue avec n'importe quel modèle et compte. L'originale reste intacte dans son application.",
   "where": "Recherchées dans {{claude}} (Claude Code) et {{codex}} (Codex), sur l'ordinateur du serveur.",
@@ -19,5 +19,5 @@
   "importedHint": "Elle est dans la barre latérale, dans le projet {{project}}.",
   "importedAllToast": "{{count}} conversations importées",
   "importFailed": "L'import a échoué",
-  "cmdOpen": "Transfert : importer des conversations de Claude Code ou Codex"
+  "cmdOpen": "Importer des conversations de Claude Code ou Codex"
 }

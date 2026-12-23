@@ -1,7 +1,7 @@
 {
   "title": "Appareils connectés",
   "description": "Voir les appareils appairés avec ce serveur et leur couper l'accès",
-  "intro": "Chaque appareil qui a scanné un code d'appairage garde son propre accès à ce serveur, et donc à cet ordinateur. Déconnecte-le pour le lui retirer : il devra être appairé de nouveau.",
+  "intro": "Chaque appareil qui a scanné un code d'appairage garde son propre accès à ce serveur, et donc à cet ordinateur. Déconnectez-le pour le lui retirer : il devra être appairé de nouveau.",
   "offline": "Aucun serveur connecté",
   "loading": "Chargement des appareils…",
   "loadFailed": "Impossible de lister les appareils : {{error}}",
@@ -17,7 +17,7 @@
   "revokeAll": "Tout déconnecter",
   "confirmTitle": "Déconnecter {{device}} ?",
   "confirmBody": "Il perd l'accès à ce serveur dès sa prochaine demande, et devra être appairé de nouveau.",
-  "confirmSelf": "C'est l'appareil que tu utilises : tu perdras l'accès dès ta prochaine action.",
+  "confirmSelf": "C'est l'appareil que vous utilisez : vous perdrez l'accès dès votre prochaine action.",
   "confirmAllTitle": "Déconnecter tous les appareils ?",
   "confirmAllBody": "Les {{count}} appareils appairés perdent l'accès à ce serveur et devront être appairés de nouveau.",
   "revoked": "Appareil déconnecté",

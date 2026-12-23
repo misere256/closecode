@@ -48,14 +48,54 @@ pub struct PluginPageMeta {
     pub id: String,
     pub title: String,
     pub icon: rune::IconSource,
-    /// Placed in the final group before Experimental and About.
-    pub in_about_group: bool,
-    /// Placed at the end of the server group (e.g. Pairing).
-    pub in_server_group: bool,
-    /// CloseCode (see FORK.md): stands where Extensions stood, which it replaces (Personalization).
-    pub replaces_extensions: bool,
-    /// CloseCode (see FORK.md): opens the server group, ahead of Providers (Accounts and rotation).
-    pub leads_server_group: bool,
+    pub place: PluginPagePlace,
+}
+
+/// Where a plugin's page stands in Settings.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum PluginPagePlace {
+    /// CloseCode (see FORK.md): an entry of this group of the rail.
+    Rail(RailGroup),
+    /// CloseCode (see FORK.md): a part of this page, without an entry of its own. Opening it opens that page.
+    Inside(crate::pages::Page),
+}
+
+/// CloseCode (see FORK.md): the rail's titled groups, in order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum RailGroup {
+    Application,
+    Accounts,
+    Agent,
+    Projects,
+    Connections,
+    /// Pages of plugins the app doesn't know.
+    Plugins,
+    Advanced,
+}
+
+impl RailGroup {
+    pub const ALL: [RailGroup; 7] = [
+        RailGroup::Application,
+        RailGroup::Accounts,
+        RailGroup::Agent,
+        RailGroup::Projects,
+        RailGroup::Connections,
+        RailGroup::Plugins,
+        RailGroup::Advanced,
+    ];
+
+    pub fn label(self) -> &'static str {
+        use opencode_i18n::t;
+        match self {
+            RailGroup::Application => t!("closecode.settings.group.application"),
+            RailGroup::Accounts => t!("closecode.settings.group.accounts"),
+            RailGroup::Agent => t!("closecode.settings.group.agent"),
+            RailGroup::Projects => t!("closecode.settings.group.projects"),
+            RailGroup::Connections => t!("closecode.settings.group.connections"),
+            RailGroup::Plugins => t!("closecode.settings.group.plugins"),
+            RailGroup::Advanced => t!("closecode.settings.group.advanced"),
+        }
+    }
 }
 
 /// An HTTP server added by address (`servers.json` / global `server.list`).

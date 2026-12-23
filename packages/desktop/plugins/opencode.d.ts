@@ -9792,6 +9792,18 @@ interface SettingEntry {
 interface SettingsPageProps {
     /** The entry id settings search is revealing. */
     target?: string;
+    /** The project whose own settings show the page (CloseCode, see FORK.md); none on the general page. */
+    directory?: string;
+}
+
+/** A `/` command of the app or of a plugin (CloseCode, see FORK.md). */
+interface SlashCommandInfo {
+    /** Its name, without the slash. */
+    name: string;
+    /** Its title in the palette. */
+    title: string;
+    /** What it does; empty when it says nothing more than its title. */
+    description: string;
 }
 
 /** A settings page, or a section on a host page. Desktop's plugin API calls it `SettingsPage`. */
@@ -12626,6 +12638,8 @@ interface CommandsService {
     Run(commandId: string, input?: string): boolean;
     /** A command's effective keybind. */
     Keybind(commandId: string): string | null;
+    /** The app's and the plugins' `/` commands, whether or not the open conversation can run them now (CloseCode, see FORK.md). The server's are in `/api/command`. */
+    Slash(): SlashCommandInfo[];
 }
 
 /** The theme and the user's appearance settings. Both halves: `ctx.GetService("Theme")`. */

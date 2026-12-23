@@ -109,7 +109,9 @@ module.exports = function install(env) {
                         minH: 120,
                         disabled: e.saving,
                     }),
-                    ui.row({ key: "conv-actions", w: "full", gap: 8, justify: "end" }, [
+                    ui.row({ key: "conv-actions", w: "full", align: "center", gap: 8 }, [
+                        ui.button({ key: "conv-project", text: I18n.T("convProject"), size: "small", variant: "ghost", onPress: () => { Popover.Close(); env.openProject("instructions"); } }),
+                        ui.row({ grow: 1 }, []),
                         e.text ? ui.button({ key: "conv-clear", text: I18n.T("convClear"), size: "small", variant: "ghost", disabled: e.saving, onPress: () => save(sessionId, "") }) : null,
                         ui.button({
                             key: "conv-save",
