@@ -13,7 +13,7 @@ use std::time::Duration;
 
 pub(crate) use net_trust::sidecar::SidecarTrust as Trust;
 use net_trust::sidecar::{
-    CheckedFetchError, debug_env_string, is_local_source, is_loopback_or_local_url, resolve_relative_url,
+    CheckedFetchError, debug_env_string, installed_source, is_local_source, is_loopback_or_local_url, resolve_relative_url,
 };
 use rune::time::Instant;
 use serde_json::Value;
@@ -159,7 +159,7 @@ pub(crate) struct Release {
 /// The engine source and trust rule in force: the build's, or in debug builds the env overrides.
 fn inputs() -> (String, String) {
     (
-        debug_env_string("OPENCODE_BROWSER_ENGINE_SOURCE").unwrap_or_else(|| SOURCE.to_owned()),
+        installed_source(debug_env_string("OPENCODE_BROWSER_ENGINE_SOURCE").unwrap_or_else(|| SOURCE.to_owned())),
         debug_env_string("OPENCODE_BROWSER_ENGINE_TRUST").unwrap_or_else(|| TRUST.to_owned()),
     )
 }

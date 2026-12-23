@@ -296,6 +296,8 @@ pub fn scan_roots() -> Vec<(Tier, PathBuf)> {
         }
         if let Some(cfg_dir) = std::env::var_os("OPENCODE_CONFIG_DIR").filter(|v| !v.is_empty()) {
             push(Tier::User, PathBuf::from(cfg_dir).join("plugins"));
+        } else if let Some(own) = opencode_kit::local_service::own_home(|k| std::env::var_os(k)) {
+            push(Tier::User, own.join("config").join("plugins"));
         } else {
             let home = (env.home_dir)();
             if !home.is_empty() {

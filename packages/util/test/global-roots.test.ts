@@ -24,6 +24,18 @@ describe("global roots", () => {
     })
   })
 
+  test("CLOSECODE_HOME holds every folder, whatever XDG says", () => {
+    const home = path.join(os.tmpdir(), "closecode-home")
+
+    expect(run({ CLOSECODE_HOME: home, XDG_CONFIG_HOME: path.join(home, "elsewhere") })).toEqual({
+      data: path.join(home, "data"),
+      cache: path.join(home, "cache"),
+      config: path.join(home, "config"),
+      state: path.join(home, "state"),
+      tmp: path.join(os.tmpdir(), "closecode"),
+    })
+  })
+
   test("empty XDG overrides use home directory defaults", () => {
     const home = path.join(os.tmpdir(), "opencode-xdg-home")
 

@@ -42,9 +42,11 @@ export const Plugin = define({
           description: OpencodeDescription,
           path: AbsolutePath.make("skill://opencode/SKILL.md"),
           // With opencode:// fetch, its API section points there instead of the `opencode api` command.
-          content: api
-            ? OpencodeContent.replace(/## \[API\][^]*?(?=## \[Client\])/, `${apiContent}\n`)
-            : OpencodeContent,
+          content: ownFolders(
+            api
+              ? OpencodeContent.replace(/## \[API\][^]*?(?=## \[Client\])/, `${apiContent}\n`)
+              : OpencodeContent,
+          ),
         }),
         api ? files : undefined,
       )
@@ -54,12 +56,20 @@ export const Plugin = define({
           name: Skill.Name.make("Report"),
           description: REPORT_DESCRIPTION,
           path: AbsolutePath.make("skill://report/SKILL.md"),
-          content: reportContent,
+          content: ownFolders(reportContent),
         }),
       )
     })
   }),
 })
+
+// Fork (see FORK.md): an installed CloseCode keeps its files in CLOSECODE_HOME, not where the skills say OpenCode does.
+function ownFolders(content: string) {
+  if (!process.env.CLOSECODE_HOME) return content
+  return content
+    .replaceAll("~/.config/opencode", Global.Path.config.replaceAll("\\", "/"))
+    .replaceAll("~/.local/share/opencode", Global.Path.data.replaceAll("\\", "/"))
+}
 
 const reportContentWithDiagnostics = Effect.fn("SkillPlugin.reportContentWithDiagnostics")(function* (
   app: Context["app"],

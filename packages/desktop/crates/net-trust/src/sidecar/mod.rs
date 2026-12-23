@@ -114,6 +114,16 @@ pub fn parse_three_part_version(s: &str) -> Option<[u32; 3]> {
     parts.next().is_none().then_some(ver)
 }
 
+/// Fork (see FORK.md): resolves an `app:<relative path>` source, an index the setup installs beside
+/// the app's executable, to its `file:` URL. Any other source comes back as it is.
+pub fn installed_source(source: String) -> String {
+    let Some(relative) = source.trim().strip_prefix("app:") else { return source };
+    let Some(dir) = std::env::current_exe().ok().and_then(|exe| exe.parent().map(Path::to_path_buf)) else { return String::new() };
+    let path = dir.join(relative).to_string_lossy().replace('\\', "/");
+    let escaped = path.replace('%', "%25").replace(' ', "%20").replace('#', "%23").replace('?', "%3F");
+    format!("file:///{}", escaped.trim_start_matches('/'))
+}
+
 /// Whether `url` is a `file:` URL or plain `http://` targeting loopback.
 pub fn is_local_source(url: &str) -> bool {
     if url.starts_with("file:") {

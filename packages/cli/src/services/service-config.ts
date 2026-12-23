@@ -78,7 +78,8 @@ export function defaultPort(channel = OPENCODE_CHANNEL, platform = process.platf
 
 function channelPort(channel: string) {
   if (channel === "latest" || channel === "dev" || channel === "beta" || channel === "next") return 0xc0de
-  if (channel === "local") return 0xc0df
+  // Fork (see FORK.md): an installed CloseCode and a dev run of it are both "local" and can run at the same time.
+  if (channel === "local") return process.env.CLOSECODE_HOME ? 0xc0dd : 0xc0df
   return 10_000 + (Number.parseInt(Hash.fast(channel).slice(0, 8), 16) % 50_000)
 }
 

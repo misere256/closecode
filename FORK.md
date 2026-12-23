@@ -122,11 +122,11 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
   limite » donne l'heure du nouvel essai automatique, ou invite à ajouter un compte. Le changement de compte
   manuel reste possible à tout moment.
 - Commande « Changer de compte » dans la palette.
-- Paramètres › Comptes et rotation (`rotation.js`) : tous les comptes, tous fournisseurs confondus, dans l'ordre où
+- Paramètres › Comptes (`rotation.js`, première partie de la page) : tous les comptes, tous fournisseurs confondus, dans l'ordre où
   ils prennent le relais. On les réordonne par glisser-déposer ou avec les flèches ; un interrupteur par compte le
   retire de la bascule automatique (il reste choisissable dans la pastille), un menu choisit le modèle qu'il sert
   quand il relaie un autre fournisseur, et un interrupteur général coupe la rotation. Chaque changement est
-  enregistré aussitôt. Commande « Comptes : ordre de rotation » dans la palette.
+  enregistré aussitôt. Le bouton ⚙ d'une ligne ouvre les paramètres du compte. Commande « Comptes : ordre de rotation » dans la palette.
 - Barre latérale (`sidebar.js`) : une section « Comptes » liste chaque compte connecté, tous fournisseurs
   confondus, avec une barre par fenêtre de quota (pourcentage utilisé, délai avant réinitialisation ; orange à
   80 %, rouge à 100 %), relue chaque minute et après chaque étape. Le bouton « + » ouvre l'ajout de compte.
@@ -140,38 +140,42 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
 ### Personnalisation (plugin `packages/desktop/plugins/personalize`, routes `/api/experimental/customize*`)
 
 Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `opencode.json` à la main :
-- Paramètres › Personnalisation, quatre onglets, chacun pour tous les projets ou pour le projet choisi en haut :
-  instructions personnelles (`<config>/AGENTS.md`) et du projet (`<projet>/AGENTS.md`), skills
-  (`skills/<nom>/SKILL.md`, création, modification, suppression), serveurs MCP (`mcp.servers`, local ou distant,
-  variables d'environnement ou en-têtes, interrupteur `disabled`, état et erreur en direct ; les serveurs venus
-  d'ailleurs sont listés à part) et plugins (`plugins`). Commandes « Personnalisation : … » dans la palette.
+- Paramètres › Personnalisation règle ce qui est commun à tous les projets, en quatre onglets : instructions
+  personnelles (`<config>/AGENTS.md`), skills et commandes (`skills/<nom>/SKILL.md`, création, modification,
+  suppression), serveurs MCP (`mcp.servers`, local ou distant, variables d'environnement ou en-têtes, interrupteur
+  `disabled`, état et erreur en direct ; les serveurs venus d'ailleurs sont listés à part) et plugins (`plugins`).
+  Commandes « Personnalisation : … » dans la palette.
+- Ce qui est propre à un projet (son `AGENTS.md`, ses skills, ses serveurs MCP, ses plugins) se règle dans les
+  réglages de ce projet, onglet Personnalisation : la même page, dessinée pour lui (`props.directory`,
+  `project::PLUGIN_PAGE` dans `features/settings/src/pages/project.rs`). On y arrive par Projets, par « Instructions
+  du projet… » dans le menu « + » d'une conversation, par sa pastille « Consignes » ou par la palette
+  (« Personnalisation : ce projet »). `Layout.OpenSettings("project-extensions#<dossier>")` l'ouvre depuis un plugin.
+- Onglet Skills et commandes (`skills.js`) : une ligne par entrée, par sections, avec une recherche : vos skills, les
+  commandes `/` de l'agent (`/api/command` : celles d'OpenCode, du fork et les vôtres), les commandes `/` de l'app
+  (`Commands.Slash()`, ajouté au contrat des plugins) et les skills intégrés. Rien n'est écrit en dur : une commande
+  ajoutée apparaît seule. Seules les descriptions des entrées intégrées sont traduites dans le plugin.
 - Serveur : `packages/core/src/customize.ts` écrit les fichiers (jsonc-parser, commentaires conservés) ;
   `packages/server/src/handlers/config.ts` refuse l'écriture quand le dossier n'est pas sur la machine du
   serveur. Le serveur surveille ces fichiers : un changement vaut dès l'étape suivante.
 - Consignes d'une conversation : pastille « Consignes » au-dessus de la zone de saisie, enregistrées comme entrée
   d'instructions de la session (`/api/experimental/session/:id/instructions/entries/conversation`).
 - Paramètres › Agent (descriptif seulement) est remplacé par cette page.
-- Elle remplace aussi Paramètres › Extensions d'OpenCode : la page prend sa place dans le groupe serveur
-  (`replaces_extensions`, `features/settings/src/shell.rs`, `apps/desktop/src/dialogs/settings/mod.rs`), Extensions
-  n'est plus listée et l'onglet Extensions d'un projet disparaît (le sélecteur de projet de la page le remplace).
+- Elle remplace aussi Paramètres › Extensions d'OpenCode, qui n'est plus listée, et l'onglet Extensions d'un projet.
   Le code d'Extensions reste en place pour les fusions avec OpenCode.
 - Serveurs MCP recommandés (`catalog.js`) : un clic pré-remplit le formulaire ; l'enregistrement reste bloqué tant
   qu'un blanc `<...>` (jeton, dossier) n'est pas rempli. « Se connecter » ouvre la fenêtre de connexion.
-- Menu « + » de la zone de saisie : « Skills… » et « Serveurs MCP… » ouvrent l'onglet voulu. Les projets viennent
-  de `GET /api/project`, les skills chargés ailleurs (plugins, autres dossiers) sont listés en lecture seule.
+- Menu « + » de la zone de saisie : « Skills… », « Serveurs MCP… » et « Instructions du projet… » ouvrent l'onglet voulu.
 
 ### Interface centrée sur ChatGPT, Claude et DeepSeek
 
 - Le dialogue de connexion s'appelle « Ajouter un compte » ; lui, le sélecteur de modèle et Paramètres ›
-  Fournisseurs placent ChatGPT, Claude et DeepSeek en tête (`POPULAR` dans `features/connect/src/view.rs`,
+  Comptes placent ChatGPT, Claude et DeepSeek en tête (`POPULAR` dans `features/connect/src/view.rs`,
   `crates/opencode-pickers/src/host/models.rs`, `features/settings/src/pages/models.rs`) ; tous les autres
   fournisseurs restent disponibles sous « Autres fournisseurs », rien n'est supprimé.
 - Côté serveur, les intégrations s'appellent ChatGPT (`openai`), Claude (`anthropic`) et Claude Code
   (`claude-agent`, listée sous Claude) ; la connexion par abonnement Claude y passe en premier.
 - Claude passe par la liste des méthodes quand le serveur propose l'abonnement ; l'écran propre à Claude Code
   (installer, `claude auth login`, vérifier) ne sert plus qu'à un serveur qui n'offre que l'ancienne méthode.
-- Paramètres : « Comptes et rotation » ouvre le groupe du serveur, avant Fournisseurs ; « Appareils connectés »
-  rejoint Pairing.
 - Sans compte, le sélecteur de modèle propose d'ajouter un compte ChatGPT, Claude ou DeepSeek (`FEATURED` dans
   `features/connect/src/unpaid.rs`) au-dessus des modèles gratuits d'OpenCode Zen, et l'Accueil invite à ajouter
   ses comptes.
@@ -181,6 +185,26 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   jour, serveur local, appairage), traduit en français les notifications du serveur local et corrige les élisions
   (« que CloseCode », « de CloseCode »). Les noms des services d'OpenCode (Go, Console, Zen) restent tels quels.
 - La build de dev s'intitule « CloseCode Dev » (`OPENCODE_RUNE_WINDOW_TITLE` dans `script/fork/dev.ps1`).
+
+### Organisation des Paramètres et thème
+
+- Le menu suit ce que chaque page règle, avec un titre par groupe, au lieu des moitiés « client » et « serveur »
+  d'OpenCode : Application (Préférences, Apparence, Notifications, Raccourcis), Comptes (Comptes, Modèles,
+  Confidentialité), Agent (Personnalisation, Bac à sable, Navigateur), Projets (Projets, Espaces de travail,
+  Importer), Connexions (Appareils, Serveur), Plugins (pages de plugins que l'app ne connaît pas) et Avancé.
+  `RailGroup` dans `features/settings/src/host/dto.rs`, `titled_groups` dans `shell.rs`, place des pages des plugins
+  dans `plugin_pages` (`apps/desktop/src/dialogs/settings/mod.rs`).
+- Deux pages de plugins sont des parties d'une autre page (`PluginPagePlace::Inside`, `pages/parts.rs`) : l'ordre des
+  comptes ouvre la page Comptes, l'ancienne page Fournisseurs, suivi de l'ajout de comptes ; la liste des appareils
+  finit la page Appareils (plugin `pairing`). `Layout.OpenSettings("accounts")` et `("devices")` ouvrent la page qui
+  les contient. Leur plugin reste éveillé tant qu'elle est affichée (`PARTS` dans
+  `features/plugin-dormancy/src/dormant_sweep/settings.rs`). Un fournisseur déjà dans la liste des comptes n'est pas
+  répété plus bas ; les autres (variables d'environnement, configuration) gardent leur section.
+- Thème par défaut « CloseCode » (id `oc-2` conservé pour les réglages déjà enregistrés) : gris légèrement chauds à la
+  Claude et Codex, sans noir pur (`apps/desktop/assets/theme.json`, `themes.json`, copie web dans
+  `crates/opencode-ui/src/themes/web.rs`, aperçu dans `theme_swatch.rs`).
+- Dans une page de Paramètres d'un plugin, une liste ou une carte se remplit avec `surface-1`, comme les cartes
+  natives, jamais avec `bg-weak` (le fond le plus sombre) ; texte secondaire en `text-muted`, 13 sur 18.
 
 ### Navigation (interface à la Codex / Claude)
 
@@ -193,7 +217,7 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
 
 ### Transfert de conversations (Claude Code, Codex)
 
-- Paramètres › Transfert (plugin `packages/desktop/plugins/transfer`, commande « Transfert : importer des
+- Paramètres › Importer (plugin `packages/desktop/plugins/transfer`, commande « Importer des
   conversations… » dans la palette) liste les conversations que Claude Code (`~/.claude/projects/*/*.jsonl`, ou
   `CLAUDE_CONFIG_DIR`) et Codex (`~/.codex/sessions` et `archived_sessions`, ou `CODEX_HOME`) gardent sur l'ordinateur
   du serveur, et les importe une à une ou toutes. Une conversation importée apparaît dans la barre latérale, dans
@@ -216,7 +240,7 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
 
 ### Appareils connectés et app iPhone (PWA)
 
-- Paramètres › Appareils connectés (plugin `packages/desktop/plugins/devices`) liste les appareils appairés par QR
+- Paramètres › Appareils, « Appareils connectés » (plugin `packages/desktop/plugins/devices`), liste les appareils appairés par QR
   code : système et navigateur (d'après leur user agent), date d'appairage, dernière activité, adresse si connue,
   badge « Cet appareil ». « Déconnecter » (un appareil) ou « Tout déconnecter » coupe l'accès après confirmation.
 - Serveur : chez OpenCode, un jeton d'appairage était `<expiration>.<mac>`, enregistré nulle part, valable 400
@@ -269,8 +293,8 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   (`packages/core/src/shell.ts`, `packages/core/src/sandbox.ts`) n'enveloppe que les commandes locales de
   l'agent, pas les terminaux de l'utilisateur. Quand le bac à sable bloque une commande légitime, l'agent peut la
   relancer avec `unsandboxed: true`, ce qui demande la permission `unsandboxed` (règles de permission
-  habituelles). Sans `closecode-sandbox.exe` (posé à côté de `opencode-cli.exe` par l'installateur, ou nommé par
-  `OPENCODE_SANDBOX_BIN`, ce que fait `script/fork/dev.ps1`), une commande à mettre en bac à sable échoue au lieu de
+  habituelles). Sans `closecode-sandbox.exe` (posé à côté de l'app par l'installateur, et nommé au
+  serveur par `OPENCODE_SANDBOX_BIN`, comme le fait `script/fork/dev.ps1`), une commande à mettre en bac à sable échoue au lieu de
   tourner sans. Vérifié par `packages/core/test/sandbox.test.ts`, sous Windows avec `OPENCODE_SANDBOX_BIN`.
   Pas fait : le mode « élevé » de Codex (comptes Windows dédiés, pare-feu bloquant vraiment le réseau), qui demande
   les droits administrateur à l'installation.
@@ -308,7 +332,26 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
 - `script/fork/build-windows.ps1` : compile le serveur du fork (`packages/cli`) et l'embarque comme
   `opencode-cli.exe` (option `OPENCODE_FORK_CLI` ajoutée à `apps/installer/scripts/package.ps1`), puis produit
   l'installeur sous un nom, un identifiant et un schéma d'URL propres (`CloseCode`,
-  `dev.closecode.desktop`, `closecode`) : il s'installe à côté d'un OpenCode officiel, pas par-dessus.
+  `dev.closecode.desktop`, `closecode`) : il s'installe à côté d'un OpenCode officiel, pas par-dessus. Le script
+  compile aussi la page web de l'iPhone, embarquée dans le serveur (`-SkipWeb` reprend la dernière construite).
+- Dossiers de l'app installée, séparés de ceux d'un OpenCode officiel et du mode dev, pour l'utilisateur Windows courant
+  (sans droits administrateur). Rien n'est écrit dans Documents.
+
+  | Contenu | Dossier |
+  | --- | --- |
+  | Programme | `%LOCALAPPDATA%\Programs\CloseCode` |
+  | Fenêtres, onglets, brouillons, copie du serveur en cours | `%APPDATA%\CloseCode` |
+  | Conversations, comptes, réglages, journaux du serveur | `%LOCALAPPDATA%\CloseCode\server\{data,config,state,cache}` |
+  | Moteurs navigateur et Office, caches et journaux de l'app | `%LOCALAPPDATA%\CloseCode` |
+
+  L'app fixe `CLOSECODE_HOME` au lancement (`dirs::claim_own_home`) ; le serveur
+  (`packages/util/src/global-roots.ts`) et l'app (`local_service::own_home`) en déduisent les mêmes dossiers. Pas de
+  variable `XDG_*` : git et les commandes de l'agent les liraient aussi. Le port par défaut diffère de celui du mode
+  dev : les deux peuvent tourner en même temps. La désinstallation arrête le serveur et garde les données, sauf si la case est cochée.
+- Moteurs du navigateur intégré et des aperçus Office : aucun serveur ne publie ceux du fork, l'installeur les contient
+  donc (`engines/`, source `app:engines/…` résolue par `net_trust::sidecar::installed_source`), s'ils ont été construits
+  par `engines.ps1`. Leur SHA-256 est fixé à la compilation.
+- L'installeur n'est pas signé : Windows SmartScreen peut afficher un avertissement au premier lancement.
 - Icône : un C carré refermé par un loquet, sur tuile sombre. Source unique
   `packages/desktop/apps/desktop/assets/icon/logo.svg` ; toutes les tailles (`.ico`, `.icns`, PNG Linux et web,
   `icon-dev` et `icon-prod`) en sont rendues. Le logotype dessiné dans l'app (écran de démarrage, nouvelle session,

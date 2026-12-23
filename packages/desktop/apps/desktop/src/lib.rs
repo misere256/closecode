@@ -530,6 +530,8 @@ pub fn run_native() {
     opencode_kit::configure_thread_tag(procwatch::alloc::tag_thread);
     browser_pane::configure_thread_tag(procwatch::alloc::tag_thread);
     opencode_plugin_runtime::tasks::configure_thread_tag(procwatch::alloc::tag_thread);
+    // Before anything reads or inherits the folders the server uses.
+    dirs::claim_own_home();
     // Release idle TLS libzstd contexts on all native platforms (and collect Linux mimalloc heaps)
     // before shared task-pool workers (`opencode-fetch`, `opencode-write`, `bg-drop`, plugin/restore
     // workers, retiring burst workers) and `rune::task::idle()` loops park idle.

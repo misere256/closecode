@@ -424,6 +424,13 @@ pub fn shutdown_on_quit(stop_service: bool) {
     }
 }
 
+/// Stops the registered service for the uninstaller, whatever the quit setting says.
+#[cfg(windows)]
+pub fn stop_registered() {
+    let Some(file) = registration_file(false, false, None) else { return };
+    service::stop(&file, service::PtyMode::Clear, service::QUIT_TIMING).ok();
+}
+
 fn server_from_http(http: &HttpBase) -> Server {
     http.apply_auth(Server::anonymous(&http.url))
 }
@@ -688,8 +695,11 @@ fn registration_file(reuse: bool, isolated: bool, env: Option<&BTreeMap<String, 
         }
         return service::state_dir_with(var).map(|d| d.join("opencode").join("service.json"));
     }
-    let state = if isolated { host::data_dir()? } else { service::state_dir_with(var)? };
     let name = opencode_kit::local_service::registration_filename(var);
+    if let Some(own) = opencode_kit::local_service::own_home(var) {
+        return Some(own.join("state").join(name));
+    }
+    let state = if isolated { host::data_dir()? } else { service::state_dir_with(var)? };
     Some(state.join("opencode").join(name))
 }
 

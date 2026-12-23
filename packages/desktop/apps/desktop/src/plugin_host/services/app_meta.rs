@@ -555,7 +555,9 @@ fn local_option_dirs() -> Vec<PathBuf> {
         dirs.push(PathBuf::from(cfg_dir));
     }
     let home = crate::dirs::home();
-    if !home.is_empty() {
+    if let Some(own) = opencode_kit::local_service::own_home(|k| std::env::var_os(k)) {
+        dirs.push(own.join("config"));
+    } else if !home.is_empty() {
         dirs.push(PathBuf::from(&home).join(".config").join("opencode"));
     }
     if let Some(cfg) = crate::dirs::config() {

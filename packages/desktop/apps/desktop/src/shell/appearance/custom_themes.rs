@@ -350,6 +350,9 @@ mod native {
         if let Some(custom) = std::env::var_os("OPENCODE_CONFIG_DIR").filter(|v| !v.is_empty()) {
             return Some(PathBuf::from(custom).join("themes"));
         }
+        if let Some(own) = opencode_kit::local_service::own_home(|k| std::env::var_os(k)) {
+            return Some(own.join("config").join("themes"));
+        }
         let base = std::env::var_os("XDG_CONFIG_HOME")
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)

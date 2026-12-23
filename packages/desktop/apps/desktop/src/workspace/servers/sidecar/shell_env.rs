@@ -101,6 +101,16 @@ fn apply_service_overrides(env: &mut BTreeMap<String, String>, isolated: bool) {
         env.insert("XDG_STATE_HOME".into(), data.to_string_lossy().into_owned());
     }
 
+    // Fork (see FORK.md): the server runs from a copy of its executable (`cli::stage_cli`), so it
+    // doesn't find the sandbox helper that the setup puts beside the app.
+    if !env.contains_key("OPENCODE_SANDBOX_BIN")
+        && let Ok(exe) = std::env::current_exe()
+        && let helper = exe.with_file_name("closecode-sandbox.exe")
+        && helper.is_file()
+    {
+        env.insert("OPENCODE_SANDBOX_BIN".into(), helper.to_string_lossy().into_owned());
+    }
+
     apply_loopback_no_proxy(env);
 }
 
@@ -153,6 +163,9 @@ fn apply_loopback_no_proxy(env: &mut BTreeMap<String, String>) {
 fn config_dir_with(var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
     if let Some(custom) = var("OPENCODE_CONFIG_DIR").filter(|v| !v.is_empty()) {
         return Some(PathBuf::from(custom));
+    }
+    if let Some(own) = opencode_kit::local_service::own_home(&var) {
+        return Some(own.join("config"));
     }
     let base = var("XDG_CONFIG_HOME")
         .filter(|v| !v.is_empty())

@@ -72,6 +72,10 @@ pub(super) fn server_log_roots(data_dir: Option<&Path>, home: &str) -> Vec<PathB
             roots.push(candidate);
         }
     };
+    // Fork (see FORK.md): an installed CloseCode's server logs here and nowhere else.
+    if let Some(own) = std::env::var_os("CLOSECODE_HOME").filter(|v| !v.is_empty()) {
+        return vec![PathBuf::from(own).join("data").join("log")];
+    }
     if let Some(xdg) = std::env::var_os("XDG_DATA_HOME")
         && !xdg.is_empty()
     {

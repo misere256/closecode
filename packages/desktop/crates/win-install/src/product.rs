@@ -11,9 +11,15 @@ use rune_update::win_install::folder_of;
 pub const EXE: &str = "opencode-desktop.exe";
 /// The app's packaged library beside [`EXE`] (`apps/desktop-thin` + `apps/desktop-library`).
 pub const DLL: &str = "opencode-desktop.dll";
-/// Display publisher name shown in Apps & features and PE `CompanyName`.
-pub const PUBLISHER: &str = "OpenCode";
-pub const HOMEPAGE: &str = "https://opencode.ai";
+/// Display publisher name shown in Apps & features and PE `CompanyName`. Fork (see FORK.md): `script/fork/build-windows.ps1` sets its own.
+pub const PUBLISHER: &str = match option_env!("OPENCODE_RUNE_PUBLISHER") {
+    Some(name) => name,
+    None => "OpenCode",
+};
+pub const HOMEPAGE: &str = match option_env!("OPENCODE_RUNE_HOMEPAGE") {
+    Some(url) => url,
+    None => "https://opencode.ai",
+};
 /// The official scheme and channel app IDs from `packages/desktop/electron-builder.config.ts`.
 pub const OPENCODE_SCHEME: &str = "opencode";
 pub const STABLE_ID: &str = "ai.opencode.desktop";

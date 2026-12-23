@@ -1,12 +1,18 @@
 # CloseCode (see FORK.md): builds the Windows installer.
 #
-#   powershell -ExecutionPolicy Bypass -File script/fork/build-windows.ps1 [-Out dist/fork] [-Version 0.1.0]
+#   powershell -ExecutionPolicy Bypass -File script/fork/build-windows.ps1 [-Out dist/fork] [-Version 0.1.0] [-SkipWeb]
 #
 # 1. Compiles the server (packages/cli) for this machine into a single opencode.exe. It carries
 #    the fork's core changes, so the app must run it rather than OpenCode's published CLI.
 # 2. Packages the desktop app (packages/desktop/apps/installer/scripts/package.ps1) with the fork's
 #    own name, bundle id and URL scheme, so it installs beside an official OpenCode instead of over
 #    it, and with the server from step 1 bundled as opencode-cli.exe.
+#
+# The page the iPhone opens (packages/desktop/apps/web) is built first and embedded in the server; -SkipWeb embeds the
+# last one built. The in-app browser and Office engines ship in the installer when script/fork/engines.ps1 built them.
+#
+# An installed CloseCode keeps everything under %LOCALAPPDATA%\Programs\CloseCode (program), %LOCALAPPDATA%\CloseCode
+# (server, engines, caches, logs) and %APPDATA%\CloseCode (windows, tabs, drafts): apps/desktop/src/workspace/system/dirs.rs.
 #
 # Requires Bun, Rust (rustup, toolchain from packages/desktop/rust-toolchain.toml) and the Visual
 # Studio C++ build tools. Paths in this repository can exceed Windows' 260-character limit: build
@@ -17,19 +23,37 @@ param(
     [string] $Version = '0.1.0',
     [string] $Name = 'CloseCode',
     [string] $BundleId = 'dev.closecode.desktop',
-    [string] $UrlScheme = 'closecode'
+    [string] $UrlScheme = 'closecode',
+    [string] $Homepage = 'https://github.com/misere256/closecode',
+    [switch] $SkipWeb
 )
 
 $ErrorActionPreference = 'Stop'
+$env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + [Environment]::GetEnvironmentVariable('Path', 'Machine')
 $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
 $outDir = Join-Path $root $Out
 New-Item -ItemType Directory -Force $outDir | Out-Null
 
-Write-Host '== Building the server (packages/cli)'
+if (-not $SkipWeb) {
+    Write-Host "== Building the web page ($(Get-Date -Format HH:mm))"
+    Push-Location (Join-Path $root 'packages/desktop')
+    try {
+        # The fork's plugins and languages put the module a little over OpenCode's own size budget.
+        if (-not $env:WASM_BUDGET_RAW_MB) { $env:WASM_BUDGET_RAW_MB = '36' }
+        pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/web.ps1 -NoServe
+        if ($LASTEXITCODE -ne 0) { throw 'building the web page failed' }
+    } finally {
+        Pop-Location
+    }
+}
+
+Write-Host "== Building the server ($(Get-Date -Format HH:mm))"
 Push-Location (Join-Path $root 'packages/cli')
 try {
     $env:OPENCODE_VERSION = $Version
-    bun run script/build.ts --single --skip-web-ui
+    # Otherwise the branch's name: another registration file than the app reads, and the flags off.
+    $env:OPENCODE_CHANNEL = 'local'
+    bun run script/build.ts --single
     if ($LASTEXITCODE -ne 0) { throw 'building packages/cli failed' }
 } finally {
     Pop-Location
@@ -39,13 +63,29 @@ $cli = Get-ChildItem -Path (Join-Path $root 'packages/cli/dist') -Recurse -Filte
 if (-not $cli) { throw 'no opencode.exe under packages/cli/dist' }
 Write-Host "server: $($cli.FullName)"
 
-Write-Host '== Packaging the desktop app'
+Write-Host "== Packaging the desktop app ($(Get-Date -Format HH:mm))"
 $env:OPENCODE_RUNE_VERSION = $Version
 # A channel other than stable, beta or dev: no OpenCode release feed, no official defaults.
 $env:OPENCODE_RUNE_BUILD_CHANNEL = 'local'
 $env:OPENCODE_RUNE_WINDOW_TITLE = $Name
 $env:OPENCODE_RUNE_BUNDLE_ID = $BundleId
 $env:OPENCODE_RUNE_URL_SCHEME = $UrlScheme
+$env:OPENCODE_RUNE_SERVICE_FILE = 'service-local.json'
+$env:OPENCODE_RUNE_PUBLISHER = $Name
+$env:OPENCODE_RUNE_HOMEPAGE = $Homepage
+$engines = @()
+foreach ($engine in 'browser', 'office') {
+    $package = Join-Path $root "packages/desktop/apps/$engine-engine/target/package"
+    if (-not (Test-Path (Join-Path $package 'index.json'))) {
+        Write-Warning "no $engine engine: run script/fork/engines.ps1 first to ship it"
+        continue
+    }
+    $engines += "$engine=$package"
+    $sha256 = (Get-Content -Raw (Join-Path $package 'index.json') | ConvertFrom-Json).release.targets.'windows-x64'.sha256
+    Set-Item "env:OPENCODE_$($engine.ToUpperInvariant())_ENGINE_SOURCE" "app:engines/$engine/index.json"
+    Set-Item "env:OPENCODE_$($engine.ToUpperInvariant())_ENGINE_TRUST" "sha256:$sha256"
+}
+$env:CLOSECODE_ENGINES = $engines -join ';'
 $env:OPENCODE_FORK_CLI = $cli.FullName
 $env:OPENCODE_FORK_CLI_VERSION = $Version
 Push-Location (Join-Path $root 'packages/desktop')

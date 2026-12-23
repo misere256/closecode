@@ -8,7 +8,7 @@
 //!     [--caches] [--delete-data] [--log <file>]
 //! ```
 //!
-//! Without `--quiet` it asks first, with "Also delete my settings, tabs, drafts and caches" unticked:
+//! Without `--quiet` it asks first, with "Also delete my conversations, accounts, settings and caches" unticked:
 //! like OpenCode Desktop's uninstaller it keeps them unless asked. It closes the copies running
 //! from the install, removes the shortcuts, the uninstall entry, the URL schemes and the
 //! notification identity, then copies itself to the temp folder and starts the copy, which
@@ -148,6 +148,11 @@ fn uninstall(a: &Args) -> i32 {
             dialog::error(&p, &format!("Close {} and try again.", p.name()));
         }
         return 1;
+    }
+    // Fork (see FORK.md): CloseCode's server is its own (`dirs::claim_own_home`), so nothing else uses
+    // it, and it would hold the data folder it runs from.
+    if crate::dirs::is_closecode(built.id()) {
+        crate::servers::sidecar::stop_registered();
     }
     let started = rune::time::Instant::now();
     for line in win_install::unregister(&p, &root) {
@@ -338,6 +343,9 @@ fn folder_of(id: &str) -> String {
     if crate::dirs::rooted() {
         return "rune-opencode".to_owned();
     }
+    if crate::dirs::is_closecode(id) {
+        return crate::dirs::CLOSECODE_APP_ID.to_owned();
+    }
     if id == win_install::STABLE_ID || id == "anomaly.opencode-rune.stable" {
         return "rune-opencode.stable".to_owned();
     }
@@ -487,11 +495,11 @@ mod dialog {
         let title = wide(&format!("Uninstall {}", p.name()));
         let instruction = wide(&format!("Uninstall {}?", p.name()));
         let content = wide(&if own_data {
-            "This removes the app and its Start menu and desktop shortcuts. Your OpenCode sessions stay on the server.".to_owned()
+            "This removes the app and its Start menu and desktop shortcuts. Your conversations, accounts and settings stay on this computer unless you tick the box below.".to_owned()
         } else {
-            format!("This removes the app and its Start menu and desktop shortcuts. Its settings stay for the other {} installed, and your OpenCode sessions stay on the server.", p.name())
+            format!("This removes the app and its Start menu and desktop shortcuts. Your conversations, accounts and settings stay for the other {} installed.", p.name())
         });
-        let verification = wide("Also delete my settings, tabs, drafts and caches");
+        let verification = wide("Also delete my conversations, accounts, settings and caches");
         let label = wide("Uninstall");
         let buttons = [TASKDIALOG_BUTTON { nButtonID: UNINSTALL, pszButtonText: label.as_ptr() }];
         // SAFETY: the module handle of this executable, whose icon resource 1 the dialog shows.

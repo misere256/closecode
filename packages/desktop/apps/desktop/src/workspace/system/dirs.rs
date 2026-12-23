@@ -32,6 +32,37 @@ use crate::App;
 
 const APP_ID: &str = "rune-opencode";
 const DEBUG_APP_ID: &str = "rune-opencode.debug";
+/// Fork (see FORK.md): an installed CloseCode's folders, `%APPDATA%\CloseCode` and
+/// `%LOCALAPPDATA%\CloseCode`, which also hold its server's files (`server\`) and its browser and
+/// office engines, so nothing is shared with an OpenCode on the same machine.
+pub(crate) const CLOSECODE_APP_ID: &str = "CloseCode";
+const CLOSECODE_BUNDLE: &str = "dev.closecode.";
+
+/// Whether this is a packaged CloseCode (`script/fork/build-windows.ps1`), not a dev run.
+fn closecode() -> bool {
+    !cfg!(debug_assertions) && option_env!("OPENCODE_RUNE_BUNDLE_ID").is_some_and(|id| id.starts_with(CLOSECODE_BUNDLE))
+}
+
+/// Whether `bundle_id` names a packaged CloseCode.
+#[cfg(windows)]
+pub(crate) fn is_closecode(bundle_id: &str) -> bool {
+    bundle_id.starts_with(CLOSECODE_BUNDLE)
+}
+
+/// Points this process and what it starts, the server first, at CloseCode's own folder
+/// (`opencode_kit::local_service::own_home`). An already set one stays, as a test run's.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn claim_own_home() {
+    if !closecode() || std::env::var_os("CLOSECODE_HOME").is_some_and(|v| !v.is_empty()) {
+        return;
+    }
+    let Some(app) = app() else { return };
+    // SAFETY: called at the top of `run_native`, before any other thread exists.
+    #[allow(unsafe_code)]
+    unsafe {
+        std::env::set_var("CLOSECODE_HOME", app.state().join("server"));
+    }
+}
 
 /// The app's folders, for code that removes them (`install`).
 pub(crate) fn app() -> Option<&'static AppDirs> {
@@ -61,6 +92,7 @@ fn pr_id() -> String {
     });
     match pr {
         Some(n) if !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()) => format!("{APP_ID}.pr-{n}"),
+        _ if closecode() => CLOSECODE_APP_ID.to_owned(),
         // Stable and beta are apps of their own beside dev's (`win_install::side_by_side`), each
         // with its own `userData` as OpenCode Desktop's channels have; dev keeps `rune-opencode`.
         _ => match option_env!("OPENCODE_RUNE_BUILD_CHANNEL") {
@@ -153,7 +185,8 @@ pub fn official() -> Vec<PathBuf> {
 /// with every Rune app: beside this app's, so `RUNE_DIRS_ROOT` moves them too.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn engine() -> Option<AppDirs> {
-    Some(app()?.sibling("co.anomaly.opencode"))
+    let app = app()?;
+    Some(if closecode() { app.clone() } else { app.sibling("co.anomaly.opencode") })
 }
 
 /// The folder the Hex dictation app writes its endpoint file to.

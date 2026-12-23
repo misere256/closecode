@@ -65,6 +65,12 @@ const SERVICE_FILE: &str = match option_env!("OPENCODE_RUNE_SERVICE_FILE") {
     None => "service.json",
 };
 
+/// Fork (see FORK.md): the folder an installed CloseCode keeps its server's files in, set by the app
+/// at launch and read by the server too (`packages/util/src/global-roots.ts`). None in a dev run.
+pub fn own_home(var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+    var("CLOSECODE_HOME").filter(|v| !v.is_empty()).map(PathBuf::from)
+}
+
 /// The registration written by the bundled CLI, unless Desktop explicitly uses the local channel.
 pub fn registration_filename(var: impl Fn(&str) -> Option<OsString>) -> &'static str {
     if var("OPENCODE_DESKTOP_SERVER_CHANNEL").is_some_and(|c| c == "local") {
@@ -75,6 +81,9 @@ pub fn registration_filename(var: impl Fn(&str) -> Option<OsString>) -> &'static
 
 /// The files to try, in order, from an environment lookup (see the module docs).
 fn candidate_paths(var: impl Fn(&str) -> Option<OsString>) -> Vec<PathBuf> {
+    if let Some(own) = own_home(&var) {
+        return vec![own.join("state").join(registration_filename(&var)), own.join("config").join(registration_filename(&var))];
+    }
     let set = |k: &str| var(k).filter(|v| !v.is_empty()).map(PathBuf::from);
     let home = rune_core::dirs::home_from(&var);
     let xdg = |k: &str, fallback: &[&str]| set(k).or_else(|| Some(fallback.iter().fold(home.clone()?, |p, part| p.join(part))));

@@ -253,6 +253,15 @@ if ($Payload) {
     # beside its own executable.
     Invoke-Cargo (@('build', '-p', 'closecode-sandbox') + $flags)
     Copy-Item (Join-Path $bin 'closecode-sandbox.exe') (Join-Path $stage 'closecode-sandbox.exe')
+    # Fork (see FORK.md): the browser and Office engines ship with the app, which installs them from here
+    # (`app:engines/...`), pinned by hash: no OpenCode release publishes engines for this build to download.
+    if ($env:CLOSECODE_ENGINES) {
+        foreach ($engine in ($env:CLOSECODE_ENGINES -split ';')) {
+            $name, $package = $engine -split '=', 2
+            $dir = New-Item -ItemType Directory -Force (Join-Path $stage "engines/$name")
+            Get-ChildItem -LiteralPath $package -File | Copy-Item -Destination $dir
+        }
+    }
     $toastIcon = if ($channel -eq 'stable') { 'apps/desktop/assets/icon-prod/art-512.png' } else { 'apps/desktop/assets/icon-dev/art-512.png' }
     Copy-Item (Join-Path $root $toastIcon) (Join-Path $stage 'notification-icon.png')
     Copy-Item (Join-Path $root 'LICENSE') (Join-Path $stage 'LICENSE')

@@ -5,6 +5,9 @@
 $env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + [Environment]::GetEnvironmentVariable('Path', 'Machine')
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 
+# Un terminal ouvert par le CloseCode installé en hérite le dossier : le mode dev garde les siens.
+Remove-Item Env:CLOSECODE_HOME -ErrorAction SilentlyContinue
+
 # L'app lance le serveur du dépôt (packages/cli) ; ce serveur, de version "local", s'enregistre dans
 # service-local.json, que l'app ne lit qu'avec ce canal.
 $env:OPENCODE_DESKTOP_CLI_DEV = Join-Path $repo 'packages\cli'

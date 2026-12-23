@@ -131,10 +131,14 @@ pub(crate) struct Release {
 fn inputs() -> (String, String) {
     #[cfg(not(target_arch = "wasm32"))]
     let runtime = net_trust::sidecar::debug_env_string;
+    #[cfg(not(target_arch = "wasm32"))]
+    let resolve = net_trust::sidecar::installed_source;
     #[cfg(target_arch = "wasm32")]
     let runtime = |_: &str| None::<String>;
+    #[cfg(target_arch = "wasm32")]
+    let resolve = |source: String| source;
     (
-        runtime("OPENCODE_OFFICE_ENGINE_SOURCE").unwrap_or_else(|| SOURCE.to_owned()),
+        resolve(runtime("OPENCODE_OFFICE_ENGINE_SOURCE").unwrap_or_else(|| SOURCE.to_owned())),
         runtime("OPENCODE_OFFICE_ENGINE_TRUST").unwrap_or_else(|| TRUST.to_owned()),
     )
 }
