@@ -89,6 +89,8 @@ describe("Claude accounts", () => {
       const two = yield* TestSessions.reply(test.model, TestSessions.followup())
       expect(TestSessions.text(two)).toBe("COPPER-OTTER")
       expect(claude.runs.map((run) => run.env.CLAUDE_CONFIG_DIR)).toEqual([a, b])
+      // Claude Code sends no usage metrics or error reports of its own, whichever account runs.
+      for (const run of claude.runs) expect(run.env).toMatchObject(ClaudeQueryOptions.PRIVACY_ENV)
       expect(test.storage.data.get("accounts/session-a")).toBe(b)
       const status = yield* SubscriptionRef.get(test.input.status.state)
       expect(status.type === "ready" && status.configDir).toBe(b)

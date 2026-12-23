@@ -275,6 +275,32 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   Pas fait : le mode « élevé » de Codex (comptes Windows dédiés, pare-feu bloquant vraiment le réseau), qui demande
   les droits administrateur à l'installation.
 
+### Confidentialité et identité
+
+- Aucune télémétrie. OpenCode n'embarque pas de service d'analyse, mais plusieurs envois restaient ; ils sont coupés :
+  - Claude Code lancé par l'app (réponses et connexion) : métriques, rapports d'erreur, commande de retour et
+    sondages (`PRIVACY_ENV` dans `plugin/provider/claude-agent/claude/query-options.ts`).
+    `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` n'est pas posé : il couperait aussi la vérification du mode rapide ;
+  - journaux et traces OpenTelemetry : `OTEL_EXPORTER_OTLP_ENDPOINT` ne suffit plus, il faut aussi
+    `OPENCODE_OTEL=1` (`packages/util/src/observability.ts`) ; les traces de l'app de bureau, envoyées à
+    `127.0.0.1`, demandent `OPENCODE_RUNE_OTEL=1` ;
+  - recherche de mises à jour de la CLI (`OPENCODE_DISABLE_AUTOUPDATE` vaut `1` par défaut), notes de version
+    d'`opencode.ai` (`plugins/updater/init.js`) et nombre de contributeurs demandé à GitHub par la page À propos ;
+  - icônes des sites à côté des liens, demandées à Google ou au site (`ASKS_FOR_SITE_ICONS` dans
+    `crates/session-view/src/images/markdown.rs`).
+- Catalogue des modèles (`models.opencode.ai`) : une fois par jour au lieu de toutes les cinq minutes, et jamais avec
+  `experimental.model_catalog: false` dans la configuration globale (`packages/core/src/models-dev.ts`).
+- Identité : les services distants voient `opencode/latest/<version d'OpenCode>/<client>` (`App.useragent`), jamais la
+  version ni le canal du fork, qui n'existent chez aucun OpenCode. **Après une fusion d'OpenCode, reporter la version
+  de `packages/core/package.json` dans `UPSTREAM_VERSION`** (`packages/core/src/app.ts`) : `app.test.ts` échoue sinon.
+  L'identifiant du projet, tiré de son historique Git, n'est envoyé qu'aux serveurs d'OpenCode ; les autres
+  fournisseurs reçoivent celui qu'OpenCode envoie hors de tout projet.
+- Non retenu : se faire passer pour l'app officielle Codex ou Claude Code. L'app se présente comme OpenCode, dont
+  elle est un fork, y compris auprès de Claude Code (`CLAUDE_CODE_ENTRYPOINT`).
+- Paramètres › Confidentialité (`plugins/accounts/privacy.js`), et une ligne dans les paramètres de chaque compte :
+  l'état par défaut de l'entraînement chez le fournisseur et un bouton vers sa page de réglages. Aucun fournisseur
+  ne documente d'API pour lire ou changer ce réglage : l'app ne peut pas le faire elle-même.
+
 ### Distribution Windows
 
 - Mises à jour automatiques désactivées (`packages/desktop/features/updater/src/config.rs`) : le service de mise

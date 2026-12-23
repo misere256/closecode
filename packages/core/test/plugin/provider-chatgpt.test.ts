@@ -177,7 +177,7 @@ describe("ChatGPTPlugin", () => {
       )
       expect(yield* Effect.flip(refresh(value, App.make(), `${baseURL}/invalid`))).toHaveProperty(
         "message",
-        "Request failed: 400",
+        "Request failed: 400 (invalid_request)",
       )
       expect(yield* Effect.flip(refresh(value, App.make(), `${baseURL}/error`))).toHaveProperty(
         "message",

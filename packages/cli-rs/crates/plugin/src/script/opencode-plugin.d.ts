@@ -1581,6 +1581,7 @@ declare module "opencode:plugin" {
       location_idle_timeout?: string | false
       machine_relays?: string[] | false
       sandbox?: ConfigExperimentalSandbox
+      model_catalog?: boolean
       policies?: Array<{
         action: "provider.use" | "tool.use" | "experimental.tool.auto" | "experimental.permission.save" | "experimental.server.pair" | "integration.connect" | "integration.use" | "mcp.use" | "skill.use" | "plugin.use" | "websearch.use"
         resource: string
@@ -5305,6 +5306,7 @@ declare module "opencode:plugin" {
             mcp_apps?: boolean | null
             env_secrets?: boolean | null
             sandbox?: ConfigExperimentalSandbox | null
+            model_catalog?: boolean | null
           }
         }) => Promise<void>
       }

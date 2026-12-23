@@ -2532,6 +2532,11 @@ describe("Config", () => {
                 yield* Effect.promise(() => fs.readFile(path.join(global, "opencode.jsonc"), "utf8")),
               )
               expect(afterSecond).toEqual({ experimental: {} })
+              yield* config.update!({ experimental: { model_catalog: false } })
+              const afterThird = JSON.parse(
+                yield* Effect.promise(() => fs.readFile(path.join(global, "opencode.jsonc"), "utf8")),
+              )
+              expect(afterThird).toEqual({ experimental: { model_catalog: false } })
             }).pipe(Effect.provide(testLayer(project, global))),
           ),
         )

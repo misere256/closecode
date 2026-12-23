@@ -347,7 +347,7 @@ const QWEN_TARGETS = ["system", "messages"] as const
 
 const gzipProviders = new Set<string>([Provider.ID.opencode, "opencode-go"])
 
-const isOpencodeHost = (value: string | undefined) => {
+export const isOpencodeHost = (value: string | undefined) => {
   if (!value || !URL.canParse(value)) return false
   const url = new URL(value)
   if (url.protocol !== "https:") return false

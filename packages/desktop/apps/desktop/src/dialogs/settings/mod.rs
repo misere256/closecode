@@ -65,6 +65,9 @@ fn make_server_entry(
     ServerEntry { key, name, kind, connection, health, availability }
 }
 
+/// CloseCode (see FORK.md): opening About asks GitHub nothing; it shows the count the app was built with.
+const ASKS_GITHUB_FOR_CONTRIBUTORS: bool = false;
+
 static ABOUT_OTHERS: AtomicU32 = AtomicU32::new(0);
 static ABOUT_ASKED: std::sync::Once = std::sync::Once::new();
 
@@ -75,7 +78,7 @@ pub(crate) fn about_others() -> u32 {
 
 /// The contributors past the 16 credited, as GitHub's contributor list's last page says.
 pub(super) fn about_other_contributors(s: &App) -> u32 {
-    if !crate::headless() {
+    if ASKS_GITHUB_FOR_CONTRIBUTORS && !crate::headless() {
         ABOUT_ASKED.call_once(|| {
             let waker = (*s.waker).clone();
             opencode_kit::async_task::spawn_async("about-contributors", async move {
@@ -348,6 +351,8 @@ impl SettingsHost for App {
         let devices = crate::plugin_host::settings_page_key(self, "devices");
         // CloseCode (see FORK.md): the Windows sandbox for the agent's commands sits with them.
         let sandbox = crate::plugin_host::settings_page_key(self, "sandbox");
+        // CloseCode (see FORK.md): so does Privacy.
+        let privacy = crate::plugin_host::settings_page_key(self, "privacy");
         crate::plugin_host::settings_page_ids(self)
             .into_iter()
             .map(|(id, in_about_group)| {
@@ -355,7 +360,7 @@ impl SettingsHost for App {
                 let icon = crate::plugin_host::settings_page_icon(self, &id).unwrap_or_else(|| (&rune_theme_opencode::icons::EXTENSIONS).into());
                 let replaces_extensions = !in_about_group && id == personalize;
                 let leads_server_group = !in_about_group && id == accounts;
-                let in_server_group = !in_about_group && (id == pairing || id == devices || id == sandbox || replaces_extensions || leads_server_group);
+                let in_server_group = !in_about_group && (id == pairing || id == devices || id == sandbox || id == privacy || replaces_extensions || leads_server_group);
                 PluginPageMeta { id, title, icon, in_about_group, in_server_group, replaces_extensions, leads_server_group }
             })
             .collect()

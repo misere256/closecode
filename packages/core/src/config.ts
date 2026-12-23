@@ -662,8 +662,12 @@ function applyPatch(text: string, patch: Patch) {
     patch.experimental?.env_secrets === undefined
       ? withMcpApps
       : editConfigJson(withMcpApps, ["experimental", "env_secrets"], patch.experimental.env_secrets ?? undefined)
-  if (patch.experimental?.sandbox === undefined) return withSecrets
-  return editConfigJson(withSecrets, ["experimental", "sandbox"], patch.experimental.sandbox ?? undefined)
+  const withSandbox =
+    patch.experimental?.sandbox === undefined
+      ? withSecrets
+      : editConfigJson(withSecrets, ["experimental", "sandbox"], patch.experimental.sandbox ?? undefined)
+  if (patch.experimental?.model_catalog === undefined) return withSandbox
+  return editConfigJson(withSandbox, ["experimental", "model_catalog"], patch.experimental.model_catalog ?? undefined)
 }
 
 function applyAgentModelPatch(text: string, id: string, model: string | null) {

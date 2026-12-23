@@ -15255,6 +15255,8 @@ pub struct ConfigEntryDocumentInfoExperimental {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<ConfigExperimentalSandbox>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_catalog: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub policies: Option<Vec<ConfigEntryDocumentInfoPoliciesItem>>,
 }
 
@@ -15404,6 +15406,8 @@ pub struct ExperimentalConfigUpdateInputExperimental {
     pub env_secrets: Option<Option<bool>>,
     #[serde(default, deserialize_with = "crate::de::double_option", skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<Option<ConfigExperimentalSandbox>>,
+    #[serde(default, deserialize_with = "crate::de::double_option", skip_serializing_if = "Option::is_none")]
+    pub model_catalog: Option<Option<bool>>,
 }
 
 /// Input of `Client::experimental_config_update`.

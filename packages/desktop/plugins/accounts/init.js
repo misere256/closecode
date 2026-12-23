@@ -28,9 +28,12 @@ module.exports = plugin.defineWindow((ctx) => {
     const Popover = ctx.GetService("Popover");
     const Commands = ctx.GetService("Commands");
     const Dialog = ctx.GetService("Dialog");
+    const System = ctx.GetService("System");
     const state = machine.new();
     // Filled by sidebar.js once the helpers below exist.
     const env = {};
+    // A session can already be routed when the plugin starts, so `run` needs this before sidebar.js loads.
+    const locationQuery = (directory) => (directory ? `?location%5Bdirectory%5D=${Server.EncodeUri(directory)}` : "");
     const changed = ctx.CreateSignal();
     const search = ctx.CreateEditor("");
     const rename = ctx.CreateEditor("");
@@ -104,7 +107,7 @@ module.exports = plugin.defineWindow((ctx) => {
             } else if (effect.type === "schedule") {
                 setTimeout(() => dispatch(effect.event), effect.ms);
             } else if (effect.type === "fetch-usage") {
-                request(effect.attempt, () => Server.RequestAsync("GET", `/api/experimental/usage/accounts${env.locationQuery(effect.directory)}`), (res) => ({
+                request(effect.attempt, () => Server.RequestAsync("GET", `/api/experimental/usage/accounts${locationQuery(effect.directory)}`), (res) => ({
                     type: "usage.loaded",
                     attempt: effect.attempt,
                     server: effect.server,
@@ -131,7 +134,7 @@ module.exports = plugin.defineWindow((ctx) => {
             } else if (effect.type === "integrations.refresh") {
                 dispatch({ type: "integrations.invalidate", server: effect.server });
             } else if (effect.type === "fetch-integrations") {
-                const path = `/api/integration${env.locationQuery(effect.directory)}`;
+                const path = `/api/integration${locationQuery(effect.directory)}`;
                 request(effect.attempt, () => Server.RequestAsync("GET", path), (res) => ({
                     type: "integrations.loaded",
                     attempt: effect.attempt,
@@ -307,9 +310,10 @@ module.exports = plugin.defineWindow((ctx) => {
         return method;
     }
 
-    Object.assign(env, { ctx, I18n, Server, Dialog, Commands, machine, state, dispatch, changed, currentServer, methodText, untilText });
+    Object.assign(env, { ctx, I18n, Server, Dialog, Commands, System, Toast, machine, state, dispatch, changed, currentServer, methodText, untilText });
     require("./sidebar")(env);
     require("./rotation")(env);
+    require("./privacy")(env);
 
     function view(props) {
         const session = Sessions.Get(props.sessionId);

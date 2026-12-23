@@ -23728,6 +23728,9 @@
               "sandbox": {
                 "$ref": "#/components/schemas/ConfigExperimental.Sandbox"
               },
+              "model_catalog": {
+                "type": "boolean"
+              },
               "policies": {
                 "type": "array",
                 "items": {
@@ -24150,6 +24153,16 @@
                 "anyOf": [
                   {
                     "$ref": "#/components/schemas/ConfigExperimental.Sandbox"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "model_catalog": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
                   },
                   {
                     "type": "null"

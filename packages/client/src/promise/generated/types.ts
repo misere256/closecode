@@ -3297,6 +3297,7 @@ export type ConfigEntry =
           location_idle_timeout?: string | false
           machine_relays?: Array<string> | false
           sandbox?: ConfigExperimentalSandbox
+          model_catalog?: boolean
           policies?: Array<{
             action:
               | "provider.use"
@@ -6095,6 +6096,7 @@ export type ExperimentalConfigUpdateInput = {
           readonly network?: boolean
           readonly writable_roots?: ReadonlyArray<string>
         } | null
+        readonly model_catalog?: boolean | null
       }
     | undefined
 }

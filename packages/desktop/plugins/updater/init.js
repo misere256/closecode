@@ -417,12 +417,14 @@ module.exports = plugin.defineWindow((ctx) => {
     const previousVersion = typeof previous.version === "string" && previous.version.trim() !== "" ? previous.version.trim() : null;
     const previousTag = typeof previous.tag === "string" && previous.tag.trim() !== "" ? previous.tag.trim() : null;
     const notesEnabled = boolPref(releaseNotes.Get(), true);
+    // CloseCode (see FORK.md): the changelog on opencode.ai lists OpenCode's versions, not this app's, so it is not asked.
+    const RELEASE_NOTES = false;
     let whatsState;
     let startEffects;
     if (!currentVersion || previousVersion === currentVersion) {
         whatsState = { status: "done" };
         startEffects = [];
-    } else if (!previousVersion || !notesEnabled || App.Channel === "dev" || getWhatsNew().isDevVersion(currentVersion)) {
+    } else if (!RELEASE_NOTES || !previousVersion || !notesEnabled || App.Channel === "dev" || getWhatsNew().isDevVersion(currentVersion)) {
         whatsState = { status: "done" };
         startEffects = [{ type: "mark-seen", version: currentVersion, tag: previousTag }];
     } else {

@@ -18,6 +18,10 @@ import { Provider } from "./provider.js"
 import { Variant } from "./variant.js"
 import { KV } from "./kv.js"
 import { bundled } from "./models-dev/bundled.js"
+import { ConfigDiscovery } from "./config/discovery.js"
+import { Global } from "@opencode/util/global"
+import { parse } from "jsonc-parser"
+import path from "node:path"
 import { isV1, toV2 } from "./models-dev/v1.js"
 
 // Only the fields opencode reads are decoded. Unknown keys are ignored, and a model that
@@ -915,6 +919,13 @@ const Cache = Schema.Struct({
   dateCosts: Schema.Array(DateCostSchema),
 })
 const defaultSource = "https://models.opencode.ai"
+// Fork (see FORK.md): OpenCode asks its server every five minutes. Once a day is enough for new models; the hourly
+// wake-up only checks the age of the copy, so an app restarted often still asks once a day.
+const maxAge = Duration.days(1)
+const checkEvery = Duration.hours(1)
+const decodeSwitch = Schema.decodeUnknownOption(
+  Schema.Struct({ experimental: Schema.Struct({ model_catalog: Schema.Boolean }) }),
+)
 
 // The experimental v2 API, limited to the model types opencode keeps, with the hidden OpenAI subscription lists included.
 export const catalogPath = `/experimental/v2.0/api.json?type=${TYPES.join(",")}&include=${OPENAI_SUBSCRIPTIONS.join(",")}`
@@ -1064,6 +1075,7 @@ export const layer = (options?: Options) =>
       const bus = yield* Bus.Service
       const app = yield* App.Service
       const kv = yield* KV.Service
+      const global = yield* Global.Service
       const http = (yield* HttpClient.HttpClient).pipe(
         HttpClient.retryTransient({
           retryOn: "errors-and-responses",
@@ -1080,7 +1092,6 @@ export const layer = (options?: Options) =>
       const userAgent = App.useragent(app)
       const key = cacheKey(source)
       const metaKey = `${key}:meta`
-      const ttl = Duration.minutes(5)
       const lock = Semaphore.makeUnsafe(1)
 
       // Free the multi-MB rows cached under earlier keys.
@@ -1229,7 +1240,20 @@ export const layer = (options?: Options) =>
       const get = (speeds = false, promotions = false) =>
         cached.pipe(Effect.map((snapshots) => view(snapshots, speeds, promotions)))
 
+      // Fork (see FORK.md): `experimental.model_catalog`, read from the file on every refresh. This service is shared by
+      // every Location, so it cannot depend on Config, and a change applies without a restart.
+      const allowed = Effect.gen(function* () {
+        const files = yield* Effect.filter(
+          ConfigDiscovery.names.map((name) => path.join(global.config, name)),
+          fs.isFile,
+        )
+        const file = files.at(-1)
+        const text = file === undefined ? undefined : yield* fs.readFileStringSafe(file)
+        return Option.getOrUndefined(decodeSwitch(parse(text ?? "{}")))?.experimental.model_catalog ?? true
+      }).pipe(Effect.orElseSucceed(() => true))
+
       const refresh: Interface["refresh"] = Effect.fn("ModelsDev.refresh")(function* (force = false) {
+        if (!(yield* allowed)) return
         yield* lock
           .withPermit(
             Effect.gen(function* () {
@@ -1239,7 +1263,7 @@ export const layer = (options?: Options) =>
                     Schema.decodeUnknownOption(CacheMeta)((yield* kv.get(metaKey)) ?? (yield* kv.get(key))),
                   )
               const stored = memory.meta ?? (kvMeta?.version === app.version ? kvMeta : undefined)
-              if (!force && stored && (yield* Clock.currentTimeMillis) - stored.updatedAt < Duration.toMillis(ttl))
+              if (!force && stored && (yield* Clock.currentTimeMillis) - stored.updatedAt < Duration.toMillis(maxAge))
                 return
               // Only revalidate with ETag when a digest backs the cached body, so a 304 can't preserve an empty cache.
               const response = yield* fetchApi(!force && stored?.digest ? stored.etag : undefined)
@@ -1280,7 +1304,7 @@ export const layer = (options?: Options) =>
           )
       })
 
-      if (background) yield* Effect.forkScoped(refresh().pipe(Effect.repeat(Schedule.spaced(ttl)), Effect.ignore))
+      if (background) yield* Effect.forkScoped(refresh().pipe(Effect.repeat(Schedule.spaced(checkEvery)), Effect.ignore))
 
       return Service.of({ get, refresh })
     }),
@@ -1290,7 +1314,7 @@ export function configured(options?: Options) {
   return makeGlobalNode({
     service: Service,
     layer: layer(options),
-    deps: [FSUtil.node, Bus.node, App.node, KV.node, httpClient],
+    deps: [FSUtil.node, Bus.node, App.node, KV.node, Global.node, httpClient],
   })
 }
 

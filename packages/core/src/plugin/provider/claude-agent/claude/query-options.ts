@@ -10,7 +10,17 @@ import type { PendingTools } from "../tools/pending.js"
 import { ToolServer } from "../tools/server.js"
 import type { ClaudeIO } from "./io.js"
 
+// Fork (see FORK.md): Claude Code's usage metrics, error reports, feedback command and satisfaction surveys, all off.
+// CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is left alone: it would also stop the check that offers fast mode.
+export const PRIVACY_ENV = {
+  DISABLE_TELEMETRY: "1",
+  DISABLE_ERROR_REPORTING: "1",
+  DISABLE_FEEDBACK_COMMAND: "1",
+  CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY: "1",
+}
+
 const ISOLATION_ENV = {
+  ...PRIVACY_ENV,
   CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1",
   CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
   DISABLE_AUTO_COMPACT: "1",

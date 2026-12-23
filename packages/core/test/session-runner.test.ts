@@ -6085,6 +6085,34 @@ describe("SessionRunnerLLM", () => {
     })
   })
 
+  scenario("sends a project's ID to OpenCode only", function* (s) {
+    const projectID = Project.ID.make("project-private")
+    yield* s.db
+      .insert(ProjectTable)
+      .values({ id: projectID, worktree: AbsolutePath.make("/private"), sandboxes: [] })
+      .run()
+      .pipe(Effect.orDie)
+    yield* s.db
+      .update(SessionTable)
+      .set({ project_id: projectID })
+      .where(eq(SessionTable.id, sessionID))
+      .run()
+      .pipe(Effect.orDie)
+
+    yield* s.runPrompt("Ask OpenAI")
+    s.currentModel = languageModel({
+      id: "zen",
+      provider: "opencode",
+      api: ChatCompletions.with({ baseURL: "https://opencode.ai/zen/v1", metadataKey: "openai" }),
+    })
+    yield* s.runPrompt("Ask OpenCode")
+
+    expect(s.requests.map((request) => request.http?.headers?.["x-opencode-project"])).toEqual([
+      Project.ID.global,
+      projectID,
+    ])
+  })
+
   scenario("uses parent cache affinity for child model requests", function* (s) {
     const parentID = Session.ID.make("ses_runner_parent")
 

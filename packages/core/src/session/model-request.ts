@@ -45,6 +45,8 @@ import { SessionHookMessage } from "./hook-message.js"
 import { MediaLimit } from "./media-limit.js"
 import { SessionModelTransport } from "./model-transport.js"
 import { AccountUsage } from "../account-usage.js"
+import { isOpencodeHost } from "../model-resolver.js"
+import { Project } from "../project.js"
 import { SessionRunnerModel } from "./runner/model.js"
 import { SessionSchema } from "./schema.js"
 import { SessionSystemPrompt } from "./system-prompt.js"
@@ -542,7 +544,9 @@ export const layer = Layer.effect(
             "X-Session-Id": affinity,
             ...(session.parentID ? { "x-parent-session-id": session.parentID } : {}),
             "User-Agent": App.useragent(app),
-            "x-opencode-project": session.projectID,
+            // Fork (see FORK.md): a project's ID comes from its Git history, so only OpenCode's own service gets it.
+            // Others get the ID OpenCode sends outside any project.
+            "x-opencode-project": isOpencodeHost(model.model.api.baseURL) ? session.projectID : Project.ID.global,
             "x-opencode-session": affinity,
             "x-opencode-client": app.name,
           },

@@ -19,6 +19,10 @@ import { Heap } from "./heap"
 import { CpuProfile } from "./cpu-profile"
 import { ShutdownDeadline } from "./shutdown-deadline"
 
+// Fork (see FORK.md): OpenCode's update service would install the official CLI over this one, so nothing asks it unless
+// the user runs `upgrade`.
+process.env.OPENCODE_DISABLE_AUTOUPDATE ??= "1"
+
 // Keep requests to the local service off any proxy. Bun reads lowercase `no_proxy` alone whenever it is set, so both
 // spellings get the same merged list.
 const noProxy = [
@@ -166,8 +170,7 @@ Effect.gen(function* () {
   ),
   Effect.provide(
     Observability.layer({
-      endpoint: process.env.OTEL_EXPORTER_OTLP_ENDPOINT,
-      headers: process.env.OTEL_EXPORTER_OTLP_HEADERS,
+      ...Observability.exporter(),
       client: process.env.OPENCODE_CLIENT ?? OPENCODE_ARTIFACT,
       version: OPENCODE_VERSION,
       channel: OPENCODE_CHANNEL,

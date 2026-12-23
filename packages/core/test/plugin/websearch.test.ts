@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect } from "bun:test"
 import { Effect, Schema } from "effect"
+import { App } from "@opencode/core/app"
 import { Bus } from "@opencode/core/bus"
 import { Credential } from "@opencode/core/credential"
 import { Integration } from "@opencode/core/integration"
@@ -387,7 +388,7 @@ describe("built-in web search providers", () => {
         )
         expect(requests[0]).toMatchObject({
           url: WebSearchPerplexity.endpoint,
-          headers: { authorization: "Bearer perplexity-secret", "x-pplx-integration": "opencode/test" },
+          headers: { authorization: "Bearer perplexity-secret", "x-pplx-integration": `opencode/${App.UPSTREAM_VERSION}` },
           body: {
             query: "effect typescript",
             max_results: 8,
@@ -442,7 +443,7 @@ describe("built-in web search providers", () => {
         })
         expect(requests[0]).toMatchObject({
           url: WebSearchPerplexity.endpoint,
-          headers: { authorization: "Bearer perplexity-env-secret", "x-pplx-integration": "opencode/test" },
+          headers: { authorization: "Bearer perplexity-env-secret", "x-pplx-integration": `opencode/${App.UPSTREAM_VERSION}` },
           body: {
             query: "effect typescript",
             max_results: 8,

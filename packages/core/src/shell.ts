@@ -1049,7 +1049,7 @@ const layer = () =>
           return yield* new AppProcess.AppProcessError({
             command: invocation.command,
             cause: new Error(
-              "The Windows sandbox is on but closecode-sandbox.exe was not found. Reinstall CloseCode, set OPENCODE_SANDBOX_BIN, or set experimental.sandbox.mode to off.",
+              "The Windows sandbox is on but closecode-sandbox.exe was not found. Reinstall the app, set OPENCODE_SANDBOX_BIN, or set experimental.sandbox.mode to off.",
             ),
           })
         const launch =

@@ -3543,6 +3543,7 @@ export type ExperimentalConfigUpdateInput = {
             }
           | null
           | undefined
+        readonly model_catalog?: boolean | null | undefined
       }
     | undefined
 }

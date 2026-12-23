@@ -96,6 +96,11 @@ export class Info extends Schema.Class<Info>("ConfigExperimental.Info")({
         "Iroh relay server URLs (`http://` or `https://`) for machine connections. Omit to use n0's public relays, set to `false` or `[]` to disable relays (direct UDP only), or provide one or more custom relay URLs. Changes take effect on server restart.",
     }),
   sandbox: Sandbox.pipe(optional),
+  // Fork (see FORK.md): Settings › Privacy.
+  model_catalog: Schema.Boolean.pipe(optional).annotate({
+    description:
+      "Download the model catalog from models.opencode.ai once a day. Set to false to keep the last copy, or the one built into the app. Read from the global config only. Defaults to true.",
+  }),
   policies: ConfigPolicy.Info.pipe(Schema.Array, optional).annotate({
     description: "Deprecated: use top-level policies. Ordered policies controlling access to configured resources",
   }),

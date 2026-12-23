@@ -23,11 +23,6 @@ module.exports = function install(env) {
     const { ctx, I18n, Server, Dialog, Commands, machine, state, dispatch, changed, currentServer, methodText, untilText } = env;
     const rename = ctx.CreateEditor("");
 
-    function locationQuery(directory) {
-        return directory ? `?location%5Bdirectory%5D=${Server.EncodeUri(directory)}` : "";
-    }
-    env.locationQuery = locationQuery;
-
     function roundInt(n) {
         return Math.floor(n + 0.5);
     }
@@ -107,6 +102,8 @@ module.exports = function install(env) {
         }
         return out;
     }
+
+    env.accountsOf = accountsOf;
 
     function openSettings(server, directory, row) {
         rename.SetText("");
@@ -266,6 +263,8 @@ module.exports = function install(env) {
                     })
             ),
         ];
+
+        rows.push(env.privacyRow(d.integration, account, "account-privacy"));
 
         const meters = usage ? usage.windows : [];
         const usageSection = ui.col({ key: "account-usage", w: "full", gap: 10 }, [

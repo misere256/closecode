@@ -108,7 +108,7 @@ const start = Effect.fn("ClaudeSubscription.start")(function* (executable: strin
   const child = yield* Effect.acquireRelease(
     Effect.sync(() =>
       spawn(executable, ["auth", "login"], {
-        env: { ...io.env(), CLAUDE_CONFIG_DIR: dir },
+        env: { ...io.env(), ...ClaudeQueryOptions.PRIVACY_ENV, CLAUDE_CONFIG_DIR: dir },
         stdio: ["pipe", "pipe", "pipe"],
         windowsHide: true,
       }),

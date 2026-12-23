@@ -439,12 +439,20 @@ impl MdStore {
         self.with_loaded_slot(directory, src, |bytes, _, _| bytes.clone())
     }
 
+    /// CloseCode (see FORK.md): asking for these icons tells Google, or the site, which links a conversation holds, so
+    /// links show without one and a source shows its letter.
+    #[cfg(not(target_arch = "wasm32"))]
+    const ASKS_FOR_SITE_ICONS: bool = false;
+
     /// The favicon to draw before a link to `url`, once it has decoded: Google's favicon
     /// service for a public host, as Desktop asks; `None` for GitHub (its mark), private and
     /// local hosts, browser (`wasm32`) builds where cross-origin fetches fail CORS, and until it
     /// loads.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn favicon(&self, url: &str) -> Option<Pixels> {
+        if !Self::ASKS_FOR_SITE_ICONS {
+            return None;
+        }
         let host = favicon_host(url)?;
         let url = format!("https://www.google.com/s2/favicons?domain={}&sz=32", percent_encode(&host));
         let image = self.get(SourceRef::Web(&url), FAVICON_MAX_PT)?;
@@ -460,6 +468,9 @@ impl MdStore {
     /// stays failed until the fetches change, so later tiles of its host show the letter at once.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn site_icon(&self, host: &str) -> SiteIcon {
+        if !Self::ASKS_FOR_SITE_ICONS {
+            return SiteIcon::Failed;
+        }
         let url = format!("https://{host}/favicon.ico");
         let source = SourceRef::Web(&url);
         let image = self.get(source, FAVICON_MAX_PT);

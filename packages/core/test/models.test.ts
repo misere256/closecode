@@ -1,3 +1,4 @@
+import path from "node:path"
 import { gzipSync } from "node:zlib"
 import { describe, expect, setSystemTime, test } from "bun:test"
 import { gen, property } from "@anomaly/tear/pbt"
@@ -9,6 +10,7 @@ import { HttpClient, HttpClientResponse } from "effect/http"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
 import { LayerNodePlatform } from "@opencode/util/effect/app-node-platform"
 import { LayerNode } from "@opencode/util/effect/layer-node"
+import { Global } from "@opencode/util/global"
 import { Bus } from "@opencode/core/bus"
 import { Database } from "@opencode/core/database/database"
 import { KV } from "@opencode/core/kv"
@@ -20,6 +22,7 @@ import { Provider } from "@opencode/core/provider"
 import { AbsolutePath } from "@opencode/core/schema"
 import { SessionUsage } from "@opencode/core/session/usage"
 import { location } from "./fixture/location"
+import { tmpdirScoped } from "./fixture/tmpdir"
 import { it } from "./lib/effect"
 
 const cacheKey = "models-dev:v9:catalog"
@@ -220,6 +223,7 @@ const buildLayer = (
   cache: MockCache,
   options: ModelsDev.Options = { fetch: false },
   failWrite = false,
+  config?: string,
 ) =>
   // Layer.fresh is required because the ModelsDev implementation is a module-level Layer constant,
   // and Effect.provide uses a process-global MemoMap by default — without fresh,
@@ -229,6 +233,7 @@ const buildLayer = (
       ModelsDev.node.replace(ModelsDev.configured(options)),
       LayerNodePlatform.httpClient.replace(Layer.succeed(HttpClient.HttpClient, makeMockClient(state))),
       KV.node.replace(makeMockKV(cache, failWrite)),
+      ...(config === undefined ? [] : [Global.node.replace(Global.layerWith({ config }))]),
     ]),
   )
 
@@ -1608,10 +1613,32 @@ describe("ModelsDev Service", () => {
     }),
   )
 
+  it.live("never fetches while the global config turns the model catalog off", () =>
+    Effect.gen(function* () {
+      const dir = yield* tmpdirScoped()
+      yield* Effect.promise(() =>
+        Bun.write(path.join(dir.path, "opencode.jsonc"), '{ "experimental": { "model_catalog": false } } // off'),
+      )
+      const state = yield* Ref.make({ ...initialState, body: JSON.stringify(fixture2) })
+      yield* ModelsDev.Service.use((s) => s.refresh(true)).pipe(
+        Effect.provide(buildLayer(state, makeCache(), { fetch: false }, false, dir.path)),
+      )
+      expect((yield* Ref.get(state)).calls).toEqual([])
+
+      yield* Effect.promise(() =>
+        Bun.write(path.join(dir.path, "opencode.jsonc"), '{ "experimental": { "model_catalog": true } }'),
+      )
+      yield* ModelsDev.Service.use((s) => s.refresh(true)).pipe(
+        Effect.provide(buildLayer(state, makeCache(), { fetch: false }, false, dir.path)),
+      )
+      expect((yield* Ref.get(state)).calls).toHaveLength(1)
+    }),
+  )
+
   it.live("refresh(false) fetches when the KV entry is stale", () =>
     Effect.gen(function* () {
       const cache = makeCache()
-      writeCache(cache, fixture, Date.now() - 10 * 60 * 1000)
+      writeCache(cache, fixture, Date.now() - 25 * 60 * 60 * 1000)
       const state = yield* Ref.make({ ...initialState, body: JSON.stringify(fixture2) })
       const after = yield* provided(
         state,
@@ -1649,7 +1676,7 @@ describe("ModelsDev Service", () => {
   it.live("refresh publishes Refreshed globally across locations", () =>
     Effect.gen(function* () {
       const cache = makeCache()
-      writeCache(cache, fixture, Date.now() - 10 * 60 * 1000)
+      writeCache(cache, fixture, Date.now() - 25 * 60 * 60 * 1000)
       const state = yield* Ref.make({ ...initialState, body: JSON.stringify(fixture2) })
       yield* provided(
         state,
@@ -1694,7 +1721,7 @@ describe("ModelsDev Service", () => {
   it.live("refresh(false) stays quiet when the fetched body matches the cached digest", () =>
     Effect.gen(function* () {
       const cache = makeCache()
-      writeCache(cache, fixture, Date.now() - 10 * 60 * 1000)
+      writeCache(cache, fixture, Date.now() - 25 * 60 * 60 * 1000)
       const body = cache.values.get(cacheKey)
       // The server serves a byte-identical body, so the refresh still hits
       // the network but must only record the check time, not publish Refreshed.
@@ -1747,7 +1774,7 @@ describe("ModelsDev Service", () => {
           const svc = yield* ModelsDev.Service
           yield* svc.refresh(true)
           const meta = cache.values.get(metaKey) as { updatedAt: number }
-          cache.values.set(metaKey, { ...meta, updatedAt: Date.now() - 10 * 60 * 1000 })
+          cache.values.set(metaKey, { ...meta, updatedAt: Date.now() - 25 * 60 * 60 * 1000 })
           const body = cache.values.get(cacheKey)
           yield* Ref.update(state, (s) => ({ ...s, status: 304 }))
           spans.length = 0
@@ -1828,7 +1855,7 @@ describe("ModelsDev Service", () => {
       const cache = makeCache()
       const { snapshots, dateCosts } = Effect.runSync(ModelsDev.decodeSnapshotForCompile(JSON.stringify(fixture)))
       cache.values.set(cacheKey, {
-        updatedAt: Date.now() - 10 * 60 * 1000,
+        updatedAt: Date.now() - 25 * 60 * 60 * 1000,
         version: "unknown",
         base: gzipBase64(snapshots),
         dateCosts,
@@ -1900,7 +1927,7 @@ describe("ModelsDev Service", () => {
         // An unchanged 304 poll also clears any unconsumed pending catalog.
         yield* Ref.update(state, (s) => ({ ...s, body: JSON.stringify(fixture), etag: 'W/"v3"' }))
         yield* svc.refresh(true)
-        yield* TestClock.adjust("6 minutes")
+        yield* TestClock.adjust("25 hours")
         yield* Ref.update(state, (s) => ({ ...s, status: 304 }))
         yield* svc.refresh(false)
         cache.reads.length = 0
@@ -1926,7 +1953,7 @@ describe("ModelsDev Service", () => {
         yield* svc.refresh(false)
         expect((yield* Ref.get(state)).calls).toHaveLength(1)
 
-        yield* TestClock.adjust("6 minutes")
+        yield* TestClock.adjust("25 hours")
         yield* Ref.update(state, (s) => ({ ...s, status: 304 }))
         yield* svc.refresh(false)
         expect(yield* svc.get(false)).toEqual(fixture2Snapshot)
@@ -1995,7 +2022,7 @@ describe("ModelsDev Service", () => {
 
       yield* Effect.gen(function* () {
         const svc = yield* ModelsDev.Service
-        yield* TestClock.adjust("6 minutes")
+        yield* TestClock.adjust("25 hours")
         yield* svc.refresh(false)
         expect((yield* Ref.get(state)).calls).toHaveLength(1)
         expect(yield* svc.get()).toEqual(fixtureSnapshot)

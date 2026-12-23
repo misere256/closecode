@@ -3,6 +3,7 @@ import { define } from "@opencode/plugin/effect/plugin"
 import { Model } from "@opencode/schema/model"
 import { Clock, Effect, Option, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
+import { App } from "../../app.js"
 import { Credential } from "../../credential.js"
 import { Integration } from "../../integration.js"
 import { OauthDPoP } from "../../oauth/dpop.js"
@@ -185,7 +186,7 @@ export const GoogleAIPlanPlugin = define({
           // Google attributes traffic by a plain <harness>/<semver> User-Agent, not App.useragent's longer form.
           request.headers.set(
             "user-agent",
-            `opencode/${/^\d+\.\d+\.\d+/.test(ctx.app.version) ? ctx.app.version : "0.0.0"}`,
+            `opencode/${App.UPSTREAM_VERSION}`,
           )
           event.request = request
         }),

@@ -17,12 +17,14 @@ export const Options = Schema.Struct({
 })
 export type Options = typeof Options.Type
 
-export function layer(
-  options: Options = {
-    endpoint: process.env.OTEL_EXPORTER_OTLP_ENDPOINT,
-    headers: process.env.OTEL_EXPORTER_OTLP_HEADERS,
-  },
-) {
+// Fork (see FORK.md): OpenCode exports its logs and traces as soon as OTEL_EXPORTER_OTLP_ENDPOINT is set, and other
+// tools set it for the whole machine. Here it takes OPENCODE_OTEL=1 as well.
+export function exporter() {
+  if (process.env.OPENCODE_OTEL !== "1") return {}
+  return { endpoint: process.env.OTEL_EXPORTER_OTLP_ENDPOINT, headers: process.env.OTEL_EXPORTER_OTLP_HEADERS }
+}
+
+export function layer(options: Options = exporter()) {
   const app = {
     client: options.client ?? "opencode",
     version: options.version ?? "unknown",
