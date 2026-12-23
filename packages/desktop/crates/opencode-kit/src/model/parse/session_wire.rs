@@ -56,18 +56,21 @@ map_visitor!('de, WireLocation, WireLocation::default(), |map| {
 });
 
 #[derive(Default)]
-struct WireRevert(Option<Box<str>>);
+struct WireRevert { message: Option<Box<str>>, keeps_files: bool }
 
-map_visitor!('de, WireRevert, WireRevert(None), |map| {
+map_visitor!('de, WireRevert, WireRevert { message: None, keeps_files: false }, |map| {
     let mut message_id = None;
+    let mut keeps_files = true;
     while let Some(k) = map.next_key::<KeyStr<'de>>()? {
         if &*k == "messageID" {
             message_id = map.next_value::<Atom<'de>>()?.into_boxed_str();
+        } else if &*k == "snapshot" {
+            keeps_files = map.next_value::<Atom<'de>>()?.as_str().is_none();
         } else {
             map.next_value::<IgnoredAny>()?;
         }
     }
-    Ok(WireRevert(message_id))
+    Ok(WireRevert { message: message_id, keeps_files })
 });
 
 #[derive(Default)]
@@ -194,6 +197,7 @@ struct SessionFields {
     outcome: SessionOutcome,
     custom_outcome: Option<Box<str>>,
     revert: Option<Box<str>>,
+    revert_keeps_files: bool,
     fork_source: OptParentId,
     browser: BrowserGrant,
 }
@@ -213,6 +217,7 @@ impl Default for SessionFields {
             outcome: SessionOutcome::None,
             custom_outcome: None,
             revert: None,
+            revert_keeps_files: false,
             fork_source: OptParentId::NONE,
             browser: BrowserGrant::Free,
         }
@@ -264,7 +269,8 @@ impl SessionFields {
                 self.custom_outcome = custom;
             }
             "revert" => {
-                self.revert = map.next_value::<WireRevert>()?.0;
+                let revert = map.next_value::<WireRevert>()?;
+                (self.revert, self.revert_keeps_files) = (revert.message, revert.keeps_files);
             }
             "fork" => {
                 self.fork_source = super::parse_fork_source(&map.next_value::<serde_json::Value>()?);
@@ -301,6 +307,7 @@ impl SessionFields {
             cold: SessionCold::pack(self.revert, self.custom_outcome, self.time.archived, self.fork_source),
             browser: self.browser,
         };
+        info.set_revert_keeps_files(self.revert_keeps_files);
         info.set_workspace_id(self.location.1);
         info
     }

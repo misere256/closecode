@@ -349,5 +349,19 @@
   "rune.automations.edit.title": "Modifier l’automatisation",
   "rune.automations.edit.tooOften": "Exécutez-la au plus une fois par minute",
   "rune.automations.edit.tooOftenCode": "Exécutez-la au plus toutes les 15 secondes",
-  "rune.automations.edit.yourZone": "votre fuseau horaire ({{zone}})"
+  "rune.automations.edit.yourZone": "votre fuseau horaire ({{zone}})",
+  "rune.command.session.rewind": "Rembobiner",
+  "rune.command.session.rewind.description": "Revenir à un message précédent : la conversation, le code ou les deux",
+  "rune.rewind.here": "Rembobiner jusqu’ici",
+  "rune.rewind.both": "Conversation et code",
+  "rune.rewind.conversation": "Conversation seule",
+  "rune.rewind.code": "Code seul",
+  "rune.rewind.choose": "Choisissez le message auquel revenir",
+  "rune.rewind.scope": "Choisissez ce que vous voulez rembobiner",
+  "rune.rewind.empty": "Aucun message auquel revenir",
+  "rune.rewind.toast.conversation": "Conversation rembobinée, code inchangé",
+  "rune.rewind.toast.code": "Code restauré, conversation inchangée",
+  "rune.rewind.toast.files": "Fichiers modifiés : {{count}}",
+  "rune.rewind.noFiles": "Aucun fichier à restaurer",
+  "rune.rewind.noFiles.description": "L’agent n’a rien modifié depuis ce message, ou le projet n’utilise pas Git."
 }

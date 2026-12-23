@@ -45,6 +45,8 @@ impl SessionOutcome {
 pub struct SessionRare {
     /// The message a staged revert rewinds to (`revert.messageID`): it and everything after it is hidden.
     pub revert: Option<Box<str>>,
+    /// That revert left the files as they are (it holds no `revert.snapshot`).
+    pub revert_keeps_files: bool,
     /// Fallback string when [`SessionInfo::outcome`] is [`SessionOutcome::Custom`].
     pub custom_outcome: Option<Box<str>>,
     /// Source session ID for a forked root session (`fork.sessionID`), kept distinct from subagent `parent`.
@@ -62,7 +64,7 @@ impl SessionRare {
         if revert.is_none() && custom_outcome.is_none() && fork_source.is_none() {
             None
         } else {
-            Some(Box::new(Self { revert, custom_outcome, fork_source, workspace_id: None }))
+            Some(Box::new(Self { revert, custom_outcome, fork_source, ..Self::default() }))
         }
     }
 }
@@ -154,14 +156,14 @@ impl Clone for SessionInfo {
 // (+8 B per forked session via interned `OptParentId`; 0 B on ordinary and archived sessions).
 #[cfg(target_pointer_width = "64")]
 const _: () = {
-    assert!(size_of::<SessionRare>() == 56);
+    assert!(size_of::<SessionRare>() == 64);
     assert!(size_of::<SessionCold>() == 16);
     assert!(size_of::<SessionInfo>() == 144);
 };
 
 #[cfg(target_pointer_width = "32")]
 const _: () = {
-    assert!(size_of::<SessionRare>() == 28);
+    assert!(size_of::<SessionRare>() == 32);
     assert!(size_of::<SessionCold>() == 12);
     assert!(size_of::<SessionInfo>() <= 112);
 };
@@ -304,6 +306,19 @@ impl SessionInfo {
 
     pub fn set_revert(&mut self, value: Option<String>) {
         self.update_rare(value.map(Box::<str>::from), |r| &mut r.revert);
+        self.set_revert_keeps_files(false);
+    }
+
+    /// Whether the staged revert took the conversation back but left the files as they are.
+    pub fn revert_keeps_files(&self) -> bool {
+        self.cold.as_deref().and_then(|c| c.rare.as_deref()).is_some_and(|r| r.revert_keeps_files)
+    }
+
+    /// Notes how the staged revert treats files; nothing without one.
+    pub fn set_revert_keeps_files(&mut self, keeps: bool) {
+        if let Some(rare) = self.cold.as_deref_mut().and_then(|c| c.rare.as_deref_mut()) {
+            rare.revert_keeps_files = keeps && rare.revert.is_some();
+        }
     }
 
     pub fn set_archived(&mut self, archived: OptTimestamp) {

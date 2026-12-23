@@ -587,12 +587,12 @@ impl App {
     fn revert_landed(&mut self, ty: &str, data: &Value, sid: &str) -> bool {
         if let Some(next) = crate::rewind::landed(self, ty, data, sid)
             && let Some(idx) = self.session_index(sid)
-            && rune::Tracked::untracked(&self.sessions)[idx].revert() != next.as_deref()
+            && rune::Tracked::untracked(&self.sessions)[idx].revert() != next.as_ref().map(|b| b.message.as_str())
         {
             let boundary = next.clone();
-            self.write_session_meta_at(idx, |info| info.set_revert(next));
-            if let Some(b) = boundary.as_deref() {
-                self.unpack_cold_for_revert(sid, b);
+            self.write_session_meta_at(idx, |info| crate::rewind::set_boundary(info, next));
+            if let Some(b) = boundary {
+                self.unpack_cold_for_revert(sid, &b.message);
             }
             crate::windows::peer::touch(self);
             return true;

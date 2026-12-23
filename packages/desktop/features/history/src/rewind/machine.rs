@@ -2,7 +2,7 @@
 
 use super::SavedDraft;
 
-pub use opencode_runtime::machines::rewind::{DOUBT_SECS, TIMEOUT_SECS};
+pub use opencode_runtime::machines::rewind::{Boundary, DOUBT_SECS, TIMEOUT_SECS};
 
 pub type Rollback = opencode_runtime::machines::rewind::Rollback<SavedDraft>;
 pub type Operation = opencode_runtime::machines::rewind::Operation<SavedDraft>;

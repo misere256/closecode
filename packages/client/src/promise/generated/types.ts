@@ -671,6 +671,8 @@ export type SessionRevert = {
   files?: Array<FileDiffInfo>
 }
 
+export type SessionRestoredFiles = { snapshot?: SnapshotID; files: Array<FileDiffInfo> }
+
 export type GenerateImageOutput2 = { type: "image"; data: PromptBase64; mime: string; name?: string }
 
 export type PromptFileAttachment = {
@@ -4745,6 +4747,15 @@ export type ExperimentalSessionSkillOutput = void
 export type ExperimentalSessionWaitInput = { readonly sessionID: string }
 
 export type ExperimentalSessionWaitOutput = void
+
+export type ExperimentalSessionFilesRestoreInput = {
+  readonly sessionID: string
+  readonly payload:
+    | { readonly messageID: string }
+    | { readonly snapshot: string; readonly files: ReadonlyArray<string> }
+}
+
+export type ExperimentalSessionFilesRestoreOutput = { data: SessionRestoredFiles }["data"]
 
 export type ExperimentalSessionContextUsageInput = {
   readonly sessionID: string

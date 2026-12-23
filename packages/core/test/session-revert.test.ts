@@ -14,7 +14,7 @@ import { LocationServiceMap } from "@opencode/core/location-service-map"
 import { Model } from "@opencode/core/model"
 import { Plugin } from "@opencode/core/plugin"
 import { Provider } from "@opencode/core/provider"
-import { AbsolutePath } from "@opencode/core/schema"
+import { AbsolutePath, RelativePath } from "@opencode/core/schema"
 import { Session } from "@opencode/core/session"
 import { SessionEvent } from "@opencode/core/session/event"
 import { SessionExecution } from "@opencode/core/session/execution"
@@ -196,6 +196,84 @@ describe("Session.revert files", () => {
         expect(yield* Effect.promise(() => Bun.file(tracked).text())).toBe("User edit after files:false.\n")
         expect((yield* session.get(created.id)).revert).toBeUndefined()
       }).pipe(Effect.provide(LocationServiceMap.Service.get(created.location)))
+    }),
+  )
+
+  it.live("restores files alone, keeps the conversation, and undoes it from the returned snapshot", () =>
+    Effect.gen(function* () {
+      const tmp = yield* tmpdirScoped()
+      const directory = path.join(tmp.path, "project")
+      const tracked = path.join(directory, "tracked.txt")
+      const created = path.join(directory, "created.txt")
+      const read = (file: string) => Effect.promise(() => Bun.file(file).text())
+      yield* Effect.promise(async () => {
+        await initGit(directory)
+        await Bun.write(tracked, "Original content.\n")
+        await $`git -c core.fsmonitor=false add .`.cwd(directory).quiet()
+      })
+
+      const session = yield* Session.Service
+      const database = yield* Database.Service
+      const bus = yield* Bus.Service
+      const info = yield* session.create({ location: { directory: AbsolutePath.make(directory) } })
+      const prompt = yield* session.prompt({ sessionID: info.id, text: "Edit the file", resume: false })
+      yield* SessionInbox.promote(database.db, bus, info.id, "steer")
+
+      yield* Effect.gen(function* () {
+        const plugins = yield* Plugin.Service
+        yield* plugins.awaitActivation
+        const snapshot = yield* Snapshot.Service
+        const before = yield* snapshot.capture()
+        if (!before) throw new Error("Initial snapshot missing")
+        const assistantMessageID = SessionMessage.ID.create()
+        yield* bus.publish(SessionEvent.Step.Started, {
+          sessionID: info.id,
+          assistantMessageID,
+          agent: Agent.defaultID,
+          model: { id: Model.ID.make("test-model"), providerID: Provider.ID.make("test-provider") },
+          snapshot: before,
+          started: 0,
+        })
+        yield* Effect.promise(async () => {
+          await Bun.write(tracked, "Assistant edit.\n")
+          await Bun.write(created, "Assistant file.\n")
+        })
+        const after = yield* snapshot.capture()
+        if (!after) throw new Error("Edited snapshot missing")
+        yield* bus.publish(SessionEvent.Step.Ended, {
+          sessionID: info.id,
+          assistantMessageID,
+          finish: "stop",
+          cost: Money.USD.zero,
+          tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+          snapshot: after,
+          files: yield* snapshot.files({ from: before, to: after }),
+        })
+        const messages = (yield* session.messages({ sessionID: info.id })).length
+
+        yield* Effect.promise(() => Bun.write(tracked, "User edit.\n"))
+        const restored = yield* session.revert.files(info.id, { messageID: prompt.id })
+        expect(restored.files.map((file) => [file.file, file.status])).toEqual([
+          ["created.txt", "deleted"],
+          ["tracked.txt", "modified"],
+        ])
+        expect(yield* read(tracked)).toBe("Original content.\n")
+        expect(yield* Effect.promise(() => Bun.file(created).exists())).toBe(false)
+        expect((yield* session.get(info.id)).revert).toBeUndefined()
+        expect((yield* session.messages({ sessionID: info.id })).length).toBe(messages)
+
+        if (!restored.snapshot) throw new Error("Restore snapshot missing")
+        yield* session.revert.files(info.id, {
+          snapshot: restored.snapshot,
+          files: restored.files.map((file) => RelativePath.make(file.file)),
+        })
+        expect(yield* read(tracked)).toBe("User edit.\n")
+        expect(yield* read(created)).toBe("Assistant file.\n")
+
+        // No file named: nothing to restore, so nothing to undo.
+        const again = yield* session.revert.files(info.id, { snapshot: restored.snapshot, files: [] })
+        expect(again).toEqual({ files: [] })
+      }).pipe(Effect.provide(LocationServiceMap.Service.get(info.location)))
     }),
   )
 

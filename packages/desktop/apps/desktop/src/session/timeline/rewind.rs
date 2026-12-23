@@ -30,12 +30,12 @@ impl RewindHost for App {
         App::session(self, session)
     }
 
-    fn set_session_revert(&mut self, session: &str, revert: Option<String>) {
-        if let Some(boundary) = revert.as_deref() {
-            self.unpack_cold_for_revert(session, boundary);
+    fn set_session_revert(&mut self, session: &str, revert: Option<Boundary>) {
+        if let Some(boundary) = &revert {
+            self.unpack_cold_for_revert(session, &boundary.message);
         }
         if let Some(info) = self.sessions.iter_mut().find(|i| i.id == session) {
-            info.set_revert(revert);
+            set_boundary(info, revert);
         }
     }
 
@@ -156,8 +156,12 @@ impl RewindHost for App {
         crate::windows::peer::touch(self);
     }
 
-    fn toast_rewound(&mut self, undo: UndoRewind) -> u64 {
-        crate::status_toast::rewound(self, undo)
+    fn toast_rewound(&mut self, undo: UndoRewind, files: bool) -> u64 {
+        crate::status_toast::rewound(self, undo, files)
+    }
+
+    fn toast_files_restored(&mut self, undo: UndoFiles, count: usize) {
+        crate::status_toast::files_restored(self, undo, count);
     }
 
     fn toast_dismiss_id(&mut self, id: u64) {
@@ -208,6 +212,12 @@ impl RewindHost for App {
         }
     }
 
+    fn open_rewind_popup(&mut self, menu: Menu, anchor: String, session: String, message_id: String, tx: &mut Tx) {
+        crate::popup::open(self, menu, anchor, tx, move |s: &mut App, picked: Option<&str>, tx: &mut Tx| {
+            on_message_menu_picked(s, &session, &message_id, picked, tx);
+        });
+    }
+
     fn queue_pending(&mut self, session: &str, message_id: &str, tx: &mut Tx) {
         App::queue_pending(self, session, message_id, tx);
     }
@@ -219,6 +229,13 @@ impl RewindHost for App {
     fn fork_from_message(&mut self, session: &str, message_id: &str, tx: &mut Tx) {
         let _ = App::fork_from(self, session, message_id, tx);
     }
+}
+
+/// Marks `info` rewound to `boundary`, noting whether its files went back too.
+pub(crate) fn set_boundary(info: &mut SessionInfo, boundary: Option<Boundary>) {
+    let keeps_files = boundary.as_ref().is_some_and(|b| !b.files);
+    info.set_revert(boundary.map(|b| b.message));
+    info.set_revert_keeps_files(keeps_files);
 }
 
 impl App {
@@ -386,7 +403,7 @@ impl App {
 
     #[cfg(feature = "stories")]
     pub(crate) fn set_session_revert(&mut self, session: &str, revert: Option<String>) {
-        set_session_revert(self, session, revert);
+        set_session_revert(self, session, revert.map(|message| Boundary { message, files: true }));
     }
 
     pub(crate) fn commit_staged_revert(&mut self, session: &str) -> bool {

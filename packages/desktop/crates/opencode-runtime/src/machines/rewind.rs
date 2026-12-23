@@ -20,10 +20,19 @@ use rune::machine::{Attempt, Effects, Seq};
 
 use crate::draft::SavedDraft;
 
+/// Where a rewind put the session.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Boundary {
+    /// The message it and everything after which are hidden.
+    pub message: String,
+    /// The files went back with the conversation.
+    pub files: bool,
+}
+
 /// What a failed or timed-out operation puts back.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Rollback<D = SavedDraft> {
-    pub revert: Option<String>,
+    pub revert: Option<Boundary>,
     /// Runs the rewind stopped, which show again.
     pub stopped: Vec<String>,
     /// What a failure puts back, while the composer still holds `left`.
@@ -48,19 +57,19 @@ pub enum Operation<D = SavedDraft> {
     /// may drop the prompt before the cancel's answer lands.
     Withdraw { message: String, draft: D },
     /// `draft` is the composer's before the press, `restored` the rewound prompt's words.
-    Rewind { message: String, prior: Option<String>, draft: D, restored: D, rollback: Rollback<D> },
+    Rewind { to: Boundary, prior: Option<Boundary>, draft: D, restored: D, rollback: Rollback<D> },
     Redo { rollback: Rollback<D> },
     /// The Rewound toast's Undo: stage the earlier boundary and put the draft from before the
     /// rewind back.
-    UndoRewind { prior: Option<String>, rollback: Rollback<D> },
+    UndoRewind { prior: Option<Boundary>, rollback: Rollback<D> },
 }
 
 impl<D> Operation<D> {
     /// The boundary its request echoes on the stream (`None`: a clear); a withdrawal echoes none.
-    fn echo(&self) -> Option<Option<String>> {
+    fn echo(&self) -> Option<Option<Boundary>> {
         match self {
             Operation::Withdraw { .. } => None,
-            Operation::Rewind { message, .. } => Some(Some(message.clone())),
+            Operation::Rewind { to, .. } => Some(Some(to.clone())),
             Operation::Redo { .. } => Some(None),
             Operation::UndoRewind { prior, .. } => Some(prior.clone()),
         }
@@ -71,7 +80,7 @@ impl<D> Operation<D> {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Doubt<D = SavedDraft> {
     /// A rewind to `boundary`, rolled back: `draft` is what the rollback put in the composer.
-    Rewind { boundary: String, prior: Option<String>, draft: D, restored: D },
+    Rewind { boundary: Boundary, prior: Option<Boundary>, draft: D, restored: D },
     /// A withdrawal of `message`, whose words `draft` are.
     Withdraw { message: String, draft: D },
 }
@@ -83,7 +92,7 @@ pub enum State<D = SavedDraft> {
     /// `echoed`: the stream already reported the boundary its request asks for.
     Running { attempt: Attempt, operation: Operation<D>, due: f64, echoed: bool },
     /// A rewind landed and its toast can undo it.
-    Restored { attempt: Attempt, boundary: String, prior: Option<String>, draft: D },
+    Restored { attempt: Attempt, boundary: Boundary, prior: Option<Boundary>, draft: D },
     /// A failed request the server may still act on, until `due`.
     Doubtful { attempt: Attempt, doubt: Doubt<D>, due: f64 },
 }
@@ -92,7 +101,7 @@ pub enum State<D = SavedDraft> {
 pub struct SessionRevert<D = SavedDraft> {
     pub state: State<D>,
     /// The boundaries this window's requests will echo, oldest first.
-    echoes: Vec<Option<String>>,
+    echoes: Vec<Option<Boundary>>,
     seq: Seq,
 }
 
@@ -103,7 +112,7 @@ impl<D> Default for SessionRevert<D> {
 }
 
 impl<D> SessionRevert<D> {
-    pub fn echoes(&self) -> &[Option<String>] {
+    pub fn echoes(&self) -> &[Option<Boundary>] {
         &self.echoes
     }
 
@@ -143,7 +152,12 @@ pub enum Effect<D = SavedDraft> {
     DismissToast,
     /// A rolled-back rewind landed after all: its boundary shows, and its prompt replaces the
     /// draft the rollback put back, if that's still what the composer holds; its toast shows again.
-    Land { attempt: Attempt, boundary: String, rolled_back: D, restored: D },
+    Land { attempt: Attempt, boundary: Boundary, rolled_back: D, restored: D },
+}
+
+/// Whether `echo` is the boundary the stream reports, which names only its message.
+fn is_at(echo: &Option<Boundary>, reported: &Option<String>) -> bool {
+    echo.as_ref().map(|b| b.message.as_str()) == reported.as_deref()
 }
 
 /// `REVERT_TIMEOUT_MS`.
@@ -169,7 +183,7 @@ impl<D> SessionRevert<D> {
     }
 
     /// The boundary to show while this window's requests are out: the last one's.
-    pub fn expected(&self) -> Option<&Option<String>> {
+    pub fn expected(&self) -> Option<&Option<Boundary>> {
         self.echoes.last()
     }
 
@@ -222,11 +236,11 @@ impl<D: Clone> SessionRevert<D> {
                     return effects;
                 }
                 if let State::Running { operation, echoed, .. } = &mut self.state
-                    && operation.echo().as_ref() == Some(&boundary)
+                    && operation.echo().is_some_and(|e| is_at(&e, &boundary))
                 {
                     *echoed = true;
                 }
-                if let Some(at) = self.echoes.iter().position(|e| *e == boundary) {
+                if let Some(at) = self.echoes.iter().position(|e| is_at(e, &boundary)) {
                     // The stream reported a request this window sent: a restored rewind keeps its toast.
                     self.echoes.drain(..=at);
                     return Effects::none();
@@ -265,7 +279,7 @@ impl<D: Clone> SessionRevert<D> {
         let State::Doubtful { attempt, doubt: Doubt::Rewind { boundary: b, prior, draft, restored }, .. } = &self.state else {
             return None;
         };
-        if boundary.as_deref() != Some(b.as_str()) {
+        if boundary.as_deref() != Some(b.message.as_str()) {
             return None;
         }
         let (attempt, boundary, rolled_back, restored) = (*attempt, b.clone(), draft.clone(), restored.clone());
@@ -302,8 +316,8 @@ impl<D: Clone> SessionRevert<D> {
         };
         match operation {
             Operation::Withdraw { message, draft } => Effects::one(Effect::RestoreMessage { message, draft }),
-            Operation::Rewind { message, prior, draft, .. } => {
-                self.state = State::Restored { attempt, boundary: message, prior, draft };
+            Operation::Rewind { to, prior, draft, .. } => {
+                self.state = State::Restored { attempt, boundary: to, prior, draft };
                 Effects::none()
             }
             Operation::Redo { .. } | Operation::UndoRewind { .. } => Effects::none(),
@@ -331,8 +345,8 @@ impl<D: Clone> SessionRevert<D> {
         }
         let due = now + DOUBT_SECS;
         let rollback = match operation {
-            Operation::Rewind { message, prior, draft, restored, rollback } => {
-                self.state = State::Doubtful { attempt, doubt: Doubt::Rewind { boundary: message, prior, draft, restored }, due };
+            Operation::Rewind { to, prior, draft, restored, rollback } => {
+                self.state = State::Doubtful { attempt, doubt: Doubt::Rewind { boundary: to, prior, draft, restored }, due };
                 Some(rollback)
             }
             Operation::Withdraw { message, draft } => {

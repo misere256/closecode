@@ -654,8 +654,11 @@ async fn handle_write(w: Write, server: Server, inbox_tx: Sender<Incoming>, wake
             }
             Ok(())
         }
-        Write::RevertStage { session, message, settle } => {
-            if settle { server.revert_to(&session, &message).await } else { server.revert_stage(&session, &message).await }.map(|_| ())
+        Write::RevertStage { session, message, files, settle } => server.revert_stage(&session, &message, files, settle).await.map(|_| ()),
+        Write::RestoreFiles { session, target } => {
+            let result = server.restore_files(&session, &target).await;
+            inbox_tx.send(Incoming::FilesRestored { session, result }).ok();
+            Ok(())
         }
         Write::RevertClear(session) => server.revert_clear(&session).await,
         Write::RevertCommit(session) => server.revert_commit(&session).await,

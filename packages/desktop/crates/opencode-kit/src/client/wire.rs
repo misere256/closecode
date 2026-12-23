@@ -14,6 +14,7 @@ pub use stream_events::{
 };
 use super::Prompt;
 use crate::model::{self, Delivery, EnvSecretScope, Message, ModelRef, Pending, SessionInfo};
+use crate::session_ops::{RestoreTarget, RestoredFiles};
 use crate::wire_error::WireError;
 
 /// Outcome of `GET /api/experimental/flag` (`packages/client/src/solid/data.ts:244-252`).
@@ -128,6 +129,8 @@ pub enum Incoming {
     /// A `Write::Tracked` write's outcome, under the ticket it was sent with: `Ok(Some(session))`
     /// for a fork (the session it made), `Ok(None)` for any other write, or the raw error.
     Settled { ticket: Ticket, result: Result<Option<SessionInfo>, WireError> },
+    /// What `Write::RestoreFiles` changed.
+    FilesRestored { session: String, result: Result<RestoredFiles, WireError> },
     /// Fail-open new-session start gate: emitted on the owning `Server`'s write thread right after
     /// `POST /api/session` succeeds and before `POST /prompt`. Dropping or sending on `release`
     /// immediately wakes the worker (which also times out fail-open after `PROMPT_GATE_TIMEOUT_MS`).
@@ -325,7 +328,10 @@ pub enum Write {
     OpenProject { directory: String, start_session: bool },
     /// Stages a revert to `message` (`POST /api/session/:id/revert/stage`), settling active work
     /// first (`interrupt` + `wait`) when `settle` is true, as Desktop's `revert.stage` does.
-    RevertStage { session: String, message: String, settle: bool },
+    /// `files` puts the files back too.
+    RevertStage { session: String, message: String, files: bool, settle: bool },
+    /// Puts files back without touching the conversation; `Incoming::FilesRestored` answers.
+    RestoreFiles { session: String, target: RestoreTarget },
     /// Clears a staged revert (`DELETE /api/session/:id/revert`), as Desktop's `revert.redo` and
     /// toast `Undo` do.
     RevertClear(String),
@@ -392,7 +398,7 @@ impl Write {
             | Self::Rename { session, .. } | Self::View { session, .. }
             | Self::Metadata { session, .. } | Self::Background { session, .. }
             | Self::Compact { session, .. }
-            | Self::RevertStage { session, .. } | Self::SendFromRevert { session, .. }
+            | Self::RevertStage { session, .. } | Self::RestoreFiles { session, .. } | Self::SendFromRevert { session, .. }
             | Self::Fork { session, .. } | Self::StartInNewWorktree { session, .. }
             | Self::Interrupt(session) | Self::Delete(session) | Self::Archive(session)
             | Self::Unarchive(session) | Self::RevertClear(session)

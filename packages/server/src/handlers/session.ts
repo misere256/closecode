@@ -557,6 +557,23 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
         }),
       )
       .handle(
+        "session.files.restore",
+        Effect.fnUntraced(function* (ctx) {
+          yield* Effect.log("session.files.restore", { sessionID: ctx.params.sessionID })
+          return {
+            data: yield* session.revert
+              .files(ctx.params.sessionID, ctx.payload)
+              .pipe(
+                Effect.catchTag("Session.NotFoundError", missingSession),
+                Effect.catchTag("Session.MessageNotFoundError", missingMessage),
+                Effect.catchTag("Session.BusyError", busySession),
+                Effect.catchTag("Snapshot.Error", failedSnapshot("restore session files", ctx.params.sessionID)),
+                locationErrors,
+              ),
+          }
+        }),
+      )
+      .handle(
         "session.contextUsage",
         Effect.fnUntraced(function* (ctx) {
           const info = yield* requireSession(ctx.params.sessionID)

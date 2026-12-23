@@ -37,6 +37,11 @@ fn opt_str_bytes(s: Option<&String>) -> usize {
     s.map_or(0, String::capacity)
 }
 
+#[inline]
+fn boundary_bytes(b: Option<&rewind_m::Boundary>) -> usize {
+    b.map_or(0, |b| b.message.capacity())
+}
+
 fn attachment_bytes(att: &Attachment, seen_bytes: &mut HashSet<usize>) -> usize {
     let raw = if !att.bytes.is_empty()
         && seen_bytes.insert(Arc::as_ptr(&att.bytes).cast::<()>().addr())
@@ -140,7 +145,7 @@ fn saved_draft_bytes(d: &SavedDraft, seen_bytes: &mut HashSet<usize>) -> usize {
 }
 
 fn rollback_bytes(rb: &rewind_m::Rollback<SavedDraft>, seen_bytes: &mut HashSet<usize>) -> usize {
-    let mut total = opt_str_bytes(rb.revert.as_ref())
+    let mut total = boundary_bytes(rb.revert.as_ref())
         .saturating_add(rb.stopped.capacity().saturating_mul(size_of::<String>()))
         .saturating_add(
             rb.draft
@@ -198,10 +203,10 @@ impl RewindState {
                 .saturating_add(srv.capacity().saturating_add(sid.capacity()))
                 .saturating_add(
                     rev.echoes_capacity()
-                        .saturating_mul(size_of::<Option<String>>()),
+                        .saturating_mul(size_of::<Option<rewind_m::Boundary>>()),
                 );
             for e in rev.echoes() {
-                total = total.saturating_add(opt_str_bytes(e.as_ref()));
+                total = total.saturating_add(boundary_bytes(e.as_ref()));
             }
             match &rev.state {
                 rewind_m::State::Idle => {}
@@ -212,15 +217,15 @@ impl RewindState {
                             .saturating_add(saved_draft_bytes(draft, seen_bytes));
                     }
                     rewind_m::Operation::Rewind {
-                        message,
+                        to,
                         prior,
                         draft,
                         restored,
                         rollback,
                     } => {
                         total = total
-                            .saturating_add(message.capacity())
-                            .saturating_add(opt_str_bytes(prior.as_ref()))
+                            .saturating_add(to.message.capacity())
+                            .saturating_add(boundary_bytes(prior.as_ref()))
                             .saturating_add(saved_draft_bytes(draft, seen_bytes))
                             .saturating_add(saved_draft_bytes(restored, seen_bytes))
                             .saturating_add(rollback_bytes(rollback, seen_bytes));
@@ -230,7 +235,7 @@ impl RewindState {
                     }
                     rewind_m::Operation::UndoRewind { prior, rollback } => {
                         total = total
-                            .saturating_add(opt_str_bytes(prior.as_ref()))
+                            .saturating_add(boundary_bytes(prior.as_ref()))
                             .saturating_add(rollback_bytes(rollback, seen_bytes));
                     }
                 },
@@ -241,8 +246,8 @@ impl RewindState {
                     ..
                 } => {
                     total = total
-                        .saturating_add(boundary.capacity())
-                        .saturating_add(opt_str_bytes(prior.as_ref()))
+                        .saturating_add(boundary.message.capacity())
+                        .saturating_add(boundary_bytes(prior.as_ref()))
                         .saturating_add(saved_draft_bytes(draft, seen_bytes));
                 }
                 rewind_m::State::Doubtful { doubt, .. } => match doubt {
@@ -253,8 +258,8 @@ impl RewindState {
                         restored,
                     } => {
                         total = total
-                            .saturating_add(boundary.capacity())
-                            .saturating_add(opt_str_bytes(prior.as_ref()))
+                            .saturating_add(boundary.message.capacity())
+                            .saturating_add(boundary_bytes(prior.as_ref()))
                             .saturating_add(saved_draft_bytes(draft, seen_bytes))
                             .saturating_add(saved_draft_bytes(restored, seen_bytes));
                     }

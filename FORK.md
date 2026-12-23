@@ -262,6 +262,12 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
 
 ### Fonctions reprises de Claude Code et Codex
 
+- Rembobinage au choix (conversation, code ou les deux) : OpenCode ne savait revenir qu'aux deux à la fois.
+  `/rewind` choisit le message puis ce qui revient ; le bouton et le clic droit d'un message proposent les trois
+  choix. « Conversation seule » passe `files: false` à `revert/stage` ; « Code seul » appelle
+  `POST /api/experimental/session/:id/files/restore` (`SessionRevert.restoreFiles`), qui répond avec l'instantané pris
+  juste avant : « Annuler » le renvoie. Côté app : `features/history/src/rewind/{menu,files}.rs`, et le dialogue de
+  `/fork` (`Purpose`). Comme pour le reste, seuls les fichiers d'un projet Git ont des instantanés.
 - `/security-review` (`packages/core/src/plugin/command/security-review.txt`) : revue de sécurité des changements
   non commités, d'un commit, d'une branche ou d'une PR, comme celle de Claude Code. Seules les failles exploitables
   sont signalées, avec gravité, scénario d'attaque et correctif.

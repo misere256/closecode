@@ -95,6 +95,8 @@ import type {
   ExperimentalSessionSkillOutput,
   ExperimentalSessionWaitInput,
   ExperimentalSessionWaitOutput,
+  ExperimentalSessionFilesRestoreInput,
+  ExperimentalSessionFilesRestoreOutput,
   ExperimentalSessionContextUsageInput,
   ExperimentalSessionContextUsageOutput,
   ExperimentalSessionContextRawInput,
@@ -1239,6 +1241,20 @@ export function make(options: ClientOptions) {
             },
             requestOptions,
           ),
+        files: {
+          restore: (input: ExperimentalSessionFilesRestoreInput, requestOptions?: RequestOptions) =>
+            request<{ readonly data: ExperimentalSessionFilesRestoreOutput }>(
+              {
+                method: "POST",
+                path: `/api/experimental/session/${encodeURIComponent(input.sessionID)}/files/restore`,
+                body: input["payload"],
+                successStatus: 200,
+                declaredStatuses: [400, 401, 404, 409, 500],
+                empty: false,
+              },
+              requestOptions,
+            ).then((value) => value.data),
+        },
         contextUsage: (input: ExperimentalSessionContextUsageInput, requestOptions?: RequestOptions) =>
           request<{ readonly data: ExperimentalSessionContextUsageOutput }>(
             {

@@ -865,5 +865,19 @@
   "rune.command.prompt.newline": "Insert newline",
   "rune.command.prompt.submit": "Send prompt",
   "rune.settings.followUp.unbound": "Choose whether to queue follow-ups or steer the current turn.",
-  "rune.settings.shortcuts.promptNeedsModifier": "Use a modifier key, Enter, or a function key for prompt shortcuts."
+  "rune.settings.shortcuts.promptNeedsModifier": "Use a modifier key, Enter, or a function key for prompt shortcuts.",
+  "rune.command.session.rewind": "Rewind",
+  "rune.command.session.rewind.description": "Go back to a previous message: the conversation, the code, or both",
+  "rune.rewind.here": "Rewind to here",
+  "rune.rewind.both": "Conversation and code",
+  "rune.rewind.conversation": "Conversation only",
+  "rune.rewind.code": "Code only",
+  "rune.rewind.choose": "Choose the message to go back to",
+  "rune.rewind.scope": "Choose what to rewind",
+  "rune.rewind.empty": "No messages to go back to",
+  "rune.rewind.toast.conversation": "Conversation rewound, code unchanged",
+  "rune.rewind.toast.code": "Code restored, conversation unchanged",
+  "rune.rewind.toast.files": "Files changed: {{count}}",
+  "rune.rewind.noFiles": "No files to restore",
+  "rune.rewind.noFiles.description": "The agent has changed nothing since this message, or the project doesn't use Git."
 }

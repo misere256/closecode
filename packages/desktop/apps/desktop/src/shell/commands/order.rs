@@ -45,6 +45,8 @@ pub const RELOAD: u16 = 150;
 pub const COMPACT: u16 = 160;
 pub const UNDO: u16 = 170;
 pub const REDO: u16 = 180;
+// CloseCode (see FORK.md): `/rewind`.
+pub const REWIND: u16 = 185;
 pub const FORK: u16 = 190;
 pub const BACKGROUND: u16 = 200;
 pub const RENAME: u16 = 210;

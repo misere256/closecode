@@ -7,7 +7,7 @@ use rune_register::register;
 use crate::stories::{ROW_KNOBS, STORY_LIST, Story, Trigger, replay, session_view, sid, stage, ticking_view};
 use crate::{App, status_toast};
 
-const REWIND_VARIANTS: &[(&str, usize)] = &[("Rewound", 0), ("Message menu", 1)];
+const REWIND_VARIANTS: &[(&str, usize)] = &[("Rewound", 0), ("Message menu", 1), ("Rewind menu", 2), ("Rewind dialog", 3)];
 const FORK_VARIANTS: &[(&str, usize)] = &[("Dialog", 0), ("Forked session", 1)];
 
 const REWIND_KEYS: &[Trigger] = &[
@@ -35,6 +35,15 @@ fn rewind_open(s: &mut App, tx: &mut Play<App>) {
                 tx.instant();
                 s.toggle_message_menu(&id, &last, tx);
             }
+        }
+        2 => {
+            if let Some(last) = s.visible_user_ids(&id).pop() {
+                tx.instant();
+                crate::rewind::toggle_rewind_menu(s, &id, &last, tx);
+            }
+        }
+        3 => {
+            s.open_rewind_dialog(tx);
         }
         _ => {
             tx.after(0.35, |s, tx| {

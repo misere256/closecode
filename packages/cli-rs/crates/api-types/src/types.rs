@@ -3136,6 +3136,63 @@ pub struct ExperimentalSessionWaitInput {
     pub session_id: SessionID,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct SessionRestoreTargetObject {
+    #[serde(rename = "messageID")]
+    pub message_id: SessionMessageID,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct SessionRestoreTargetObject2 {
+    pub snapshot: SnapshotID,
+    pub files: Vec<RelativePath>,
+}
+
+/// `Session.RestoreTarget`
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum SessionRestoreTarget {
+    Object(SessionRestoreTargetObject),
+    Object2(SessionRestoreTargetObject2),
+    /// A shape this client does not know, kept as it arrived.
+    Unknown(serde_json::Value),
+}
+
+impl<'de> Deserialize<'de> for SessionRestoreTarget {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        crate::de::union(deserializer, Self::from_raw)
+    }
+}
+
+impl SessionRestoreTarget {
+    fn from_raw(raw: &crate::de::Raw) -> Result<Self, serde_json::Error> {
+        if let Ok(member) = raw.decode() {
+            return Ok(Self::Object(member));
+        }
+        if let Ok(member) = raw.decode() {
+            return Ok(Self::Object2(member));
+        }
+        raw.unknown().map(Self::Unknown)
+    }
+}
+
+/// Input of `Client::experimental_session_files_restore`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExperimentalSessionFilesRestoreInput {
+    pub session_id: SessionID,
+    pub payload: SessionRestoreTarget,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct SessionRestoredFiles {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snapshot: Option<SnapshotID>,
+    pub files: Vec<FileDiffInfo>,
+}
+
+/// Output of `Client::experimental_session_files_restore`.
+pub type ExperimentalSessionFilesRestoreOutput = SessionRestoredFiles;
+
 /// Input of `Client::experimental_session_context_usage`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ExperimentalSessionContextUsageInput {

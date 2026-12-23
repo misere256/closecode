@@ -69,6 +69,7 @@ import { LocationServiceMap } from "./location-service-map.js"
 import { FSUtil } from "@opencode/util/fs-util"
 import type { EventLog } from "@opencode/schema/event-log"
 import type { FileDiff } from "@opencode/schema/file-diff"
+import type { RestoredFiles, RestoreTarget } from "@opencode/schema/session-revert"
 import { Job } from "./job.js"
 import type { Command } from "./command.js"
 import { Environment } from "./environment/index.js"
@@ -281,6 +282,14 @@ export interface Interface {
       sessionID: SessionSchema.ID,
     ) => Effect.Effect<void, NotFoundError | BusyError | Snapshot.Error | FileSystem.DirectoryNotFoundError>
     readonly commit: (sessionID: SessionSchema.ID) => Effect.Effect<void, NotFoundError | BusyError>
+    /** Puts files back without touching the conversation. */
+    readonly files: (
+      sessionID: SessionSchema.ID,
+      target: RestoreTarget,
+    ) => Effect.Effect<
+      RestoredFiles,
+      NotFoundError | MessageNotFoundError | BusyError | Snapshot.Error | FileSystem.DirectoryNotFoundError
+    >
   }
 }
 
@@ -615,6 +624,7 @@ const layer = Layer.effect(
           }),
         clear: sessions.operations.revert.clear,
         commit: sessions.operations.revert.commit,
+        files: sessions.operations.revert.files,
       },
     })
 

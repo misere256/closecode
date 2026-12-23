@@ -7,6 +7,9 @@
 //! prompt back in its composer ready to edit and send. One fork runs at a time (`machine.rs`).
 
 pub mod machine;
+mod view;
+
+pub use view::view;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -23,18 +26,11 @@ use opencode_kit::model::{
 use opencode_kit::wire_error::WireError;
 use opencode_runtime::machines::fork::TargetRef;
 use opencode_search::query::cycle;
-use opencode_ui::dialog as dlg;
-use opencode_ui::widgets::{DialogSize, dialog_window};
 use rune::machine::Attempt;
-use rune::{Cx, El, Key, KeyEvent, LocalTime, TextEdit, Tx, row, text};
-use rune_theme_opencode::icons as ic;
-use session_view::palette::Pal;
-use session_view::style::UI;
+use rune::{Key, KeyEvent, LocalTime, TextEdit, Tx};
 
-use crate::message_nav::jump::{
-    COMPACT_STRIDE, TranscriptStamp, compact_listbox_scroll, compact_window, flush_compact_gap, transcript_stamp,
-};
-use crate::rewind::{SavedDraft, draft_from_message_with};
+use crate::message_nav::jump::{TranscriptStamp, transcript_stamp};
+use crate::rewind::{SavedDraft, Scope, draft_from_message_with};
 use machine::{Boundary, Effect, Event, Surface, Target};
 
 /// Overlay stack identifier for the `"Fork from message"` dialog (`opencode_kernel::OverlayStack`).
@@ -60,6 +56,18 @@ pub struct ForkableMessage {
     pub time: String,
 }
 
+/// What the dialog's choice does. CloseCode (see FORK.md): `/rewind` picks its message, then what
+/// to take back, in the same dialog.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Purpose {
+    #[default]
+    Fork,
+    /// The message to rewind to.
+    RewindTo,
+    /// What goes back to `message`.
+    RewindScope { message: String },
+}
+
 /// `"Fork from message"` dialog lifecycle, replacing the parallel `open`, `active`,
 /// `restore_composer`, and `slow` fields so stale modal state can never survive across close/reopen.
 #[derive(Clone, Debug, Default)]
@@ -67,6 +75,7 @@ pub enum ForkModal {
     #[default]
     Closed,
     Open {
+        purpose: Purpose,
         active: Option<String>,
         restore_composer: bool,
         /// The fork on its way has taken longer than [`SLOW`]: its row says so.
@@ -166,6 +175,14 @@ impl ForkState {
         }
     }
 
+    pub fn purpose(&self) -> &Purpose {
+        const FORK: &Purpose = &Purpose::Fork;
+        match &self.modal {
+            ForkModal::Open { purpose, .. } => purpose,
+            ForkModal::Closed => FORK,
+        }
+    }
+
     fn clear_cache(&mut self) { *self.cache.get_mut() = None; }
 }
 
@@ -206,6 +223,13 @@ pub trait ForkHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback + ope
     fn resolve_skill_id(&self, _name_or_id: &str) -> Option<&str> {
         None
     }
+
+    /// The ways `session` can rewind now.
+    fn rewind_scopes(&self, _session: &str) -> Vec<Scope> {
+        Vec::new()
+    }
+    /// Rewinds `session` to `message`, taking back what `scope` says.
+    fn rewind_to_message(&mut self, _session: &str, _message: &str, _scope: Scope, _tx: &mut Tx) {}
 
     /// Whether the host runs in fixture or storybook mode (forks are synthesized locally).
     fn is_simulated(&self) -> bool {
@@ -405,7 +429,10 @@ fn create_fixture_fork(host: &mut dyn ForkHost, session: &str, before_message: O
 }
 
 /// Opens Desktop's `"Fork from message"` dialog for the open session.
-pub fn open(host: &mut dyn ForkHost, tx: &mut Tx) -> bool {
+pub fn open(host: &mut dyn ForkHost, tx: &mut Tx) -> bool { open_for(host, Purpose::Fork, tx) }
+
+/// Opens the message picker for the open session, for `purpose`.
+pub fn open_for(host: &mut dyn ForkHost, purpose: Purpose, tx: &mut Tx) -> bool {
     if !can_fork_session(host) {
         return false;
     }
@@ -422,6 +449,7 @@ pub fn open(host: &mut dyn ForkHost, tx: &mut Tx) -> bool {
         f.clear_cache();
         f.search = TextEdit::new("");
         f.search.focused = true;
+        f.modal = ForkModal::Open { purpose: purpose.clone(), active: None, restore_composer, slow: false };
     }
     let first = cached_filtered(host).1.first().map(|m| m.id.clone());
     let now = host.clock();
@@ -429,7 +457,7 @@ pub fn open(host: &mut dyn ForkHost, tx: &mut Tx) -> bool {
         machine::State::Forking { session, due, .. } if host.is_session_open(session) => now + 1e-9 >= slow_at(*due),
         machine::State::Forking { .. } | machine::State::Idle => false,
     };
-    host.fork_mut().modal = ForkModal::Open { active: first, restore_composer, slow };
+    host.fork_mut().modal = ForkModal::Open { purpose, active: first, restore_composer, slow };
     if !was_open {
         host.on_overlay_opened(FORK_OVERLAY_ID, return_focus);
     }
@@ -500,6 +528,11 @@ fn cached_filtered(host: &dyn ForkHost) -> (bool, Rc<[ForkableMessage]>) {
     let fork = host.fork();
     let query = fork.search.text.trim();
     let Some(session) = host.active_session_id() else { return (false, Rc::from([])) };
+    if matches!(fork.purpose(), Purpose::RewindScope { .. }) {
+        let row = |s: Scope| ForkableMessage { id: s.id().to_owned(), text: s.label().to_owned(), time: String::new() };
+        return (true, host.rewind_scopes(session).into_iter().map(row).collect());
+    }
+    let whole = *fork.purpose() == Purpose::Fork;
     let revert = host.session(session).and_then(SessionInfo::revert);
     let Some(t) = host.transcript(session) else { return (false, Rc::from([])) };
     let (shown, locale_tag, full_label, sys_locale) =
@@ -518,7 +551,11 @@ fn cached_filtered(host: &dyn ForkHost) -> (bool, Rc<[ForkableMessage]>) {
         }
         reuse_options = Some(Rc::clone(&c.options));
     }
-    let options = reuse_options.unwrap_or_else(|| Rc::from(prepend_full(messages_from(t, shown, sys_locale), full_label)));
+    // The cache is dropped whenever the dialog opens, so it needn't know the purpose.
+    let options = reuse_options.unwrap_or_else(|| {
+        let messages = messages_from(t, shown, sys_locale);
+        Rc::from(if whole { prepend_full(messages, full_label) } else { messages })
+    });
     let filtered = if query.is_empty() || options.is_empty() {
         Rc::clone(&options)
     } else {
@@ -552,7 +589,10 @@ pub fn key(host: &mut dyn ForkHost, ev: &KeyEvent, tx: &mut Tx) -> bool {
     match ev.key {
         Key::Escape => {
             tx.instant();
-            close(host, true);
+            match host.fork().purpose().clone() {
+                Purpose::RewindScope { message } => set_purpose(host, Purpose::RewindTo, Some(message)),
+                Purpose::Fork | Purpose::RewindTo => close(host, true),
+            }
             true
         }
         // While a fork runs the list holds still (`fork-dialog.tsx:97-103`).
@@ -590,11 +630,38 @@ pub fn key(host: &mut dyn ForkHost, ev: &KeyEvent, tx: &mut Tx) -> bool {
             .or_else(|| list.first())
             .map(|m| m.id.clone());
             if let Some(chosen_key) = chosen {
-                fork_target(host, &session, target_from_key(&chosen_key), tx);
+                choose(host, &session, &chosen_key, tx);
             }
             true
         }
         _ => false,
+    }
+}
+
+/// Moves the open dialog to `purpose`, with an empty search and `active` or its first row lit.
+fn set_purpose(host: &mut dyn ForkHost, next: Purpose, active: Option<String>) {
+    let f = host.fork_mut();
+    let ForkModal::Open { purpose, .. } = &mut f.modal else { return };
+    *purpose = next;
+    f.search = TextEdit::new("");
+    f.search.focused = true;
+    let lit = active.or_else(|| cached_filtered(host).1.first().map(|m| m.id.clone()));
+    if let ForkModal::Open { active, .. } = &mut host.fork_mut().modal { *active = lit; }
+}
+
+/// Row `key` was chosen: forks there, or goes on with the rewind.
+fn choose(host: &mut dyn ForkHost, session: &str, key: &str, tx: &mut Tx) {
+    match host.fork().purpose().clone() {
+        Purpose::Fork => {
+            fork_target(host, session, target_from_key(key), tx);
+        }
+        Purpose::RewindTo => set_purpose(host, Purpose::RewindScope { message: key.to_owned() }, None),
+        Purpose::RewindScope { message } => {
+            let Some(scope) = Scope::ALL.into_iter().find(|s| s.id() == key) else { return };
+            close(host, true);
+            tx.animated();
+            host.rewind_to_message(session, &message, scope, tx);
+        }
     }
 }
 
@@ -666,127 +733,4 @@ fn short_time(id: &str, sys_locale: usize) -> String {
     let moment = |ms| session_view::turn_errors::moment(LocalTime::at(ms));
     ms.map(|ms| opencode_i18n::date::format_in(sys_locale, opencode_i18n::date::Style::Time, moment(ms)))
         .unwrap_or_default()
-}
-
-// --- Thin non-generic callback helpers invoked by `view` ---
-
-fn set_modal_active(host: &mut dyn ForkHost, next: Option<String>) {
-    match &mut host.fork_mut().modal {
-        ForkModal::Open { active, .. } => *active = next,
-        ForkModal::Closed => {}
-    }
-}
-
-fn on_query_change(host: &mut dyn ForkHost, tx: &mut Tx) {
-    tx.instant();
-    let first = cached_filtered(host).1.first().map(|m| m.id.clone());
-    set_modal_active(host, first);
-}
-
-fn key_or_shortcut(host: &mut dyn ForkHost, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    key(host, ev, tx) || host.handle_shortcut(ev, tx)
-}
-
-fn clear_search(host: &mut dyn ForkHost, tx: &mut Tx) {
-    tx.instant();
-    {
-        let f = host.fork_mut();
-        f.search = TextEdit::new("");
-        f.search.focused = true;
-    }
-    let first = cached_filtered(host).1.first().map(|m| m.id.clone());
-    set_modal_active(host, first);
-}
-
-fn on_row_hover(host: &mut dyn ForkHost, id: &str, inside: bool, tx: &mut Tx) {
-    let next = inside.then_some(id);
-    let fork = host.fork();
-    if fork.is_pending() || !fork.is_open() || fork.active() == next {
-        tx.live_only();
-        return;
-    }
-    tx.instant();
-    set_modal_active(host, next.map(str::to_owned));
-}
-
-fn on_row_press(host: &mut dyn ForkHost, sid: &str, key: &str, tx: &mut Tx) {
-    tx.instant();
-    fork_target(host, sid, target_from_key(key), tx);
-}
-
-fn row_shell(p: &Pal, item: &ForkableMessage, is_active: bool, is_pending: bool, slow: bool) -> El {
-    let trailing = if is_pending {
-        // Past `SLOW` the wait says what it waits for (Desktop's loader says nothing).
-        let words = slow.then(|| text(opencode_i18n::t!("rune.fork.slow")).key("slow").font(UI).color(p.muted));
-        Some(row().key("pending").gap(6.0).center_y().children(words).child(rune_kit::Loader::new().size(12.0).build(&opencode_ui::palette::kit(p))))
-    } else {
-        (!item.time.is_empty()).then(|| text(item.time.clone()).key("time").font(dlg::COMPACT_TIME_STYLE).color(p.muted))
-    };
-    dlg::compact_option_row(p, format!("fork-row-{}", item.id), item.text.clone(), is_active, 12.0)
-        .child(text(item.text.clone()).key("text").font(UI).color(p.text).truncate().grow(1.0).shrink().min_w(0.0))
-        .children(trailing)
-}
-
-/// Desktop's `DialogFork` (`fork-dialog.tsx`, `search-list.css:243-289`) in
-/// `<Dialog size="large" fit>`: large on bg-base with `--v2-elevation-overlay` and 12 pt corners,
-/// as tall as its rows up to the size's height, growing down from its top edge.
-pub fn view<H: ForkHost + 'static>(s: &H, p: &Pal, cx: &Cx<H>) -> [El; 2] {
-    let host: &dyn ForkHost = s;
-    let win = dialog_window(cx, host.zoom());
-    let size = DialogSize::Large;
-    let (w, max_h) = (size.width(win[0]), size.height(win[1]));
-    let (any, list_items) = cached_filtered(host);
-    let (active, slow) = match &host.fork().modal {
-        ForkModal::Open { active, slow, .. } => (active.as_deref(), *slow),
-        ForkModal::Closed => (None, false),
-    };
-    let session = host.active_session_id().unwrap_or_default().to_owned();
-    let typed = !host.fork().search.text.is_empty();
-
-    let search_input = dlg::compact_search_field(&host.fork().search, p, "fork-input", opencode_i18n::t!("common.search.placeholder"))
-        .spellcheck(host.spellcheck())
-        .on_edit(|s: &mut H| &mut s.fork_mut().search)
-        .on_input_change(|s: &mut H, tx: &mut Tx| on_query_change(s, tx))
-        .on_input_key(|s: &mut H, ev, tx| key_or_shortcut(s, ev, tx));
-    let clear = typed.then(|| dlg::compact_clear_button(p, "fork-clear", &ic::CIRCLE_XMARK).on_press(|s: &mut H, tx: &mut Tx| clear_search(s, tx)));
-    let search_metrics = dlg::SearchRowMetrics { pr: if typed { 2.0 } else { 6.0 }, ..dlg::COMPACT_SEARCH_ROW_WIDE };
-    let search = dlg::compact_search_row("fork-field", search_metrics, dlg::compact_search_icon(p), search_input, clear);
-
-    let max_scroll_h = (max_h - dlg::COMPACT_HEAD_H - dlg::COMPACT_SECTION_H).max(0.0);
-    let (list, scroll_h, windowed) = if list_items.is_empty() {
-        let empty = if any { opencode_i18n::t!("dialog.fork.search.empty") } else { opencode_i18n::t!("dialog.fork.empty") };
-        (dlg::compact_empty_results(p, "fork-results", "fork-empty", empty), dlg::COMPACT_EMPTY_H.min(max_scroll_h), false)
-    } else {
-        let content_h = dlg::compact_rows_height(list_items.len());
-        let scroll_h = content_h.min(max_scroll_h);
-        let window = compact_window("fork-scroll", "fork-results", list_items.len(), content_h, scroll_h);
-        // While a fork runs the rows hold still, and its row shows a loader for its time
-        // (`fork-dialog.tsx:164-189`, `Loader class="size-3"`).
-        let pending_key = host.fork().pending_key();
-        let mut children = Vec::with_capacity(if window.is_some() { 40 } else { list_items.len() });
-        let mut skipped: Option<(usize, usize)> = None;
-        for (idx, item) in list_items.iter().enumerate() {
-            let is_active = active == Some(item.id.as_str());
-            let is_pending = pending_key == Some(item.id.as_str());
-            if !is_active && !is_pending && !window.is_none_or(|w| w.contains(idx as f32 * COMPACT_STRIDE, dlg::COMPACT_ROW_H)) {
-                match &mut skipped { Some((_, n)) => *n += 1, None => skipped = Some((idx, 1)) }
-                continue;
-            }
-            flush_compact_gap(&mut children, &mut skipped, "fork-gap");
-            let (sid, mid, hover_id) = (session.clone(), item.id.clone(), item.id.clone());
-            let r = row_shell(p, item, is_active, is_pending, slow)
-                .on_hover_change(move |s: &mut H, inside, tx: &mut Tx| on_row_hover(s, &hover_id, inside, tx))
-                .on_press(move |s: &mut H, tx: &mut Tx| on_row_press(s, &sid, &mid, tx));
-            children.push(r);
-        }
-        flush_compact_gap(&mut children, &mut skipped, "fork-gap");
-        (dlg::compact_results_col("fork-results").children(children), scroll_h, window.is_some())
-    };
-    let scroll = compact_listbox_scroll::<H>("fork-scroll", opencode_i18n::t!("command.session.fork"), p, scroll_h, list, windowed);
-    let section = dlg::compact_section_bar(p, "fork-desc", opencode_i18n::t!("dialog.fork.description"), None);
-    let card = dlg::CompactCard { dialog: "fork-dialog", label: opencode_i18n::t!("command.session.fork"), search: "fork-search", divider: "fork-divider" };
-    let dialog = dlg::compact_dialog_card(p, card, [w, dlg::COMPACT_HEAD_H + dlg::COMPACT_SECTION_H + scroll_h], search, Some(section), scroll)
-        .modal(true, |s: &mut H| close(s, true));
-    let [scrim, card] = dlg::compact_modal_layer("fork-scrim", p, size, win, dialog);
-    [scrim, card.raise()]
 }

@@ -47,6 +47,7 @@ pub fn parse_session(p: &Value) -> SessionInfo {
         cold: SessionCold::pack(revert, custom_outcome, archived, parse_fork_source(&p["fork"])),
         browser: BrowserGrant::of(&p["permissions"]),
     };
+    info.set_revert_keeps_files(p["revert"]["snapshot"].is_null());
     info.set_workspace_id(p["location"]["workspaceID"].as_str().map(Box::from));
     info
 }

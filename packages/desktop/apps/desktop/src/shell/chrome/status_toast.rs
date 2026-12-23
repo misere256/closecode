@@ -19,7 +19,7 @@ use rune::{El, LiveRegion, Tx};
 
 use crate::App;
 use crate::palette::Pal;
-use crate::rewind::UndoRewind;
+use crate::rewind::{UndoFiles, UndoRewind};
 
 /// Built-in recovery toast buttons (`crate::crash_notice`): first is primary neutral, rest ghost.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -55,6 +55,8 @@ impl std::fmt::Debug for PluginButton {
 #[derive(Clone, Debug)]
 pub enum DesktopToastAction {
     UndoRewind(UndoRewind),
+    /// Puts back the files a code-only rewind moved.
+    UndoFiles(UndoFiles),
     /// Puts back what the toast says was done (`crate::undo`): its offer goes with the toast.
     Undo,
     /// A tip's Install (`crate::tips`): the tip is done and its page opens.
@@ -142,7 +144,7 @@ impl ToastHost for App {
 
     fn custom_action_meta(&self, action: &DesktopToastAction) -> ActionMeta {
         match action {
-            DesktopToastAction::UndoRewind(_) | DesktopToastAction::Undo => ActionMeta {
+            DesktopToastAction::UndoRewind(_) | DesktopToastAction::UndoFiles(_) | DesktopToastAction::Undo => ActionMeta {
                 key: "toast-undo",
                 label: opencode_i18n::t!("session.rewind.toast.undo").to_owned(),
                 dedup: "undo".to_owned(),
@@ -185,6 +187,10 @@ impl ToastHost for App {
             DesktopToastAction::UndoRewind(undo) => {
                 dismiss_id(self, id);
                 self.undo_rewind(undo, tx);
+            }
+            DesktopToastAction::UndoFiles(undo) => {
+                dismiss_id(self, id);
+                crate::rewind::undo_files(self, undo);
             }
             DesktopToastAction::Tip(tip) => {
                 dismiss_id(self, id);
@@ -312,13 +318,23 @@ pub fn say_copy_file(s: &mut App, title: impl Into<String>, path: PathBuf) -> u6
     show(s, e, Some(DURATION))
 }
 
-/// Shows `"Reverted"` with an `"Undo"` button bound to `undo`.
-pub fn rewound(s: &mut App, undo: UndoRewind) -> u64 {
+/// Shows `"Reverted"` with an `"Undo"` button bound to `undo`, or that the code stayed as it is.
+pub fn rewound(s: &mut App, undo: UndoRewind, files: bool) -> u64 {
+    let title = if files { opencode_i18n::t!("session.rewind.toast.title") } else { opencode_i18n::t!("rune.rewind.toast.conversation") };
     let e = Entry {
         action: Some(ToastAction::Custom(DesktopToastAction::UndoRewind(undo))),
-        ..Entry::new(opencode_i18n::t!("session.rewind.toast.title"), None, false)
+        ..Entry::new(title, None, false)
     };
     show(s, e, Some(DURATION))
+}
+
+/// Shows that `count` files went back without the conversation, with an `"Undo"` button.
+pub fn files_restored(s: &mut App, undo: UndoFiles, count: usize) {
+    let e = Entry {
+        action: Some(ToastAction::Custom(DesktopToastAction::UndoFiles(undo))),
+        ..Entry::new(opencode_i18n::t!("rune.rewind.toast.code"), Some(opencode_i18n::t!("rune.rewind.toast.files", count = count)), false)
+    };
+    show(s, e, Some(DURATION));
 }
 
 /// Shows `title` with an `Undo` button for [`crate::undo::SECS`] s; its id, which the offer goes by.

@@ -2,6 +2,7 @@ export * as SessionRevert from "./revert.js"
 
 import { and, asc, eq, gt } from "drizzle-orm"
 import { Effect } from "effect"
+import type { RestoredFiles, RestoreTarget } from "@opencode/schema/session-revert"
 import { Database } from "../database/database.js"
 import { Bus } from "../bus.js"
 import { Instance } from "../instance/service.js"
@@ -67,6 +68,36 @@ export const stage = Effect.fn("SessionRevert.stage")(function* (input: {
       revert,
     })
     return revert
+  }).pipe(instances.provide(input.session))
+})
+
+/** Puts files back without touching the conversation. The result holds what undoes it. */
+export const restoreFiles = Effect.fn("SessionRevert.restoreFiles")(function* (input: {
+  session: SessionSchema.Info
+  target: RestoreTarget
+}) {
+  const instances = yield* Instance.Service
+  const database = yield* Database.Service
+
+  return yield* Effect.gen(function* () {
+    const target = input.target
+    const next =
+      "messageID" in target
+        ? yield* plan(database.db, { sessionID: input.session.id, messageID: target.messageID })
+        : new Map(target.files.map((file) => [file, target.snapshot]))
+    if (!next.size) return { files: [] } satisfies RestoredFiles
+    const snapshot = yield* Snapshot.Service
+    const original = yield* snapshot.capture()
+    yield* snapshot.restore({ files: next })
+    if (!original) return { files: [] } satisfies RestoredFiles
+    return {
+      snapshot: original,
+      files: yield* snapshot.diff({
+        from: original,
+        to: (yield* snapshot.capture()) ?? original,
+        paths: Array.from(next.keys()),
+      }),
+    } satisfies RestoredFiles
   }).pipe(instances.provide(input.session))
 })
 

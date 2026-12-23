@@ -1,6 +1,6 @@
 # CloseCode (see FORK.md): builds the Windows installer.
 #
-#   powershell -ExecutionPolicy Bypass -File script/fork/build-windows.ps1 [-Out dist/fork] [-Version 0.1.0] [-SkipWeb]
+#   powershell -ExecutionPolicy Bypass -File script/fork/build-windows.ps1 [-Out dist/fork] [-Version 0.1.0] [-SkipWeb] [-SkipServer]
 #
 # 1. Compiles the server (packages/cli) for this machine into a single opencode.exe. It carries
 #    the fork's core changes, so the app must run it rather than OpenCode's published CLI.
@@ -9,7 +9,7 @@
 #    it, and with the server from step 1 bundled as opencode-cli.exe.
 #
 # The page the iPhone opens (packages/desktop/apps/web) is built first and embedded in the server; -SkipWeb embeds the
-# last one built. The in-app browser and Office engines ship in the installer when script/fork/engines.ps1 built them.
+# last one built, and -SkipServer packages the last server built. The in-app browser and Office engines ship in the installer when script/fork/engines.ps1 built them.
 #
 # An installed CloseCode keeps everything under %LOCALAPPDATA%\Programs\CloseCode (program), %LOCALAPPDATA%\CloseCode
 # (server, engines, caches, logs) and %APPDATA%\CloseCode (windows, tabs, drafts): apps/desktop/src/workspace/system/dirs.rs.
@@ -25,7 +25,8 @@ param(
     [string] $BundleId = 'dev.closecode.desktop',
     [string] $UrlScheme = 'closecode',
     [string] $Homepage = 'https://github.com/misere256/closecode',
-    [switch] $SkipWeb
+    [switch] $SkipWeb,
+    [switch] $SkipServer
 )
 
 $ErrorActionPreference = 'Stop'
@@ -47,16 +48,18 @@ if (-not $SkipWeb) {
     }
 }
 
-Write-Host "== Building the server ($(Get-Date -Format HH:mm))"
-Push-Location (Join-Path $root 'packages/cli')
-try {
-    $env:OPENCODE_VERSION = $Version
-    # Otherwise the branch's name: another registration file than the app reads, and the flags off.
-    $env:OPENCODE_CHANNEL = 'local'
-    bun run script/build.ts --single
-    if ($LASTEXITCODE -ne 0) { throw 'building packages/cli failed' }
-} finally {
-    Pop-Location
+$env:OPENCODE_VERSION = $Version
+# Otherwise the branch's name: another registration file than the app reads, and the flags off.
+$env:OPENCODE_CHANNEL = 'local'
+if (-not $SkipServer) {
+    Write-Host "== Building the server ($(Get-Date -Format HH:mm))"
+    Push-Location (Join-Path $root 'packages/cli')
+    try {
+        bun run script/build.ts --single
+        if ($LASTEXITCODE -ne 0) { throw 'building packages/cli failed' }
+    } finally {
+        Pop-Location
+    }
 }
 $cli = Get-ChildItem -Path (Join-Path $root 'packages/cli/dist') -Recurse -Filter 'opencode.exe' |
     Sort-Object LastWriteTime -Descending | Select-Object -First 1

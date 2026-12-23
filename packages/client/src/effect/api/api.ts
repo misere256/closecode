@@ -18,6 +18,7 @@ import type { Money } from "@opencode/schema/money"
 import type { Form } from "@opencode/schema/form"
 import type { DateTime } from "effect"
 import type { Skill } from "@opencode/schema/skill"
+import type { Snapshot } from "@opencode/schema/snapshot"
 import type { SessionContextUsage } from "@opencode/schema/session-context-usage"
 import type { SessionAsset } from "@opencode/schema/session-asset"
 import type { InstructionEntry } from "@opencode/schema/instruction-entry"
@@ -26,7 +27,6 @@ import type { Event } from "@opencode/schema/event"
 import type { EventLog } from "@opencode/schema/event-log"
 import type { Workspace } from "@opencode/schema/workspace"
 import type { Instruction } from "@opencode/schema/instruction"
-import type { Snapshot } from "@opencode/schema/snapshot"
 import type { Credential } from "@opencode/schema/credential"
 import type { Shell } from "@opencode/schema/shell"
 import type { Generate } from "@opencode/schema/generate"
@@ -596,6 +596,20 @@ export type ExperimentalSessionWaitOutput = void
 export type ExperimentalSessionWaitOperation<E = never> = (
   input: ExperimentalSessionWaitInput,
 ) => Effect.Effect<ExperimentalSessionWaitOutput, E>
+
+export type ExperimentalSessionFilesRestoreInput = {
+  readonly sessionID: Session.ID
+  readonly payload:
+    | { readonly messageID: SessionMessage.ID }
+    | { readonly snapshot: Snapshot.ID; readonly files: ReadonlyArray<RelativePath> }
+}
+export type ExperimentalSessionFilesRestoreOutput = {
+  readonly snapshot?: Snapshot.ID | undefined
+  readonly files: ReadonlyArray<FileDiff.Info>
+}
+export type ExperimentalSessionFilesRestoreOperation<E = never> = (
+  input: ExperimentalSessionFilesRestoreInput,
+) => Effect.Effect<ExperimentalSessionFilesRestoreOutput, E>
 
 export type ExperimentalSessionContextUsageInput = {
   readonly sessionID: Session.ID
@@ -1513,6 +1527,7 @@ export interface ExperimentalSessionApi<E = never> {
   readonly export: ExperimentalSessionExportOperation<E>
   readonly skill: ExperimentalSessionSkillOperation<E>
   readonly wait: ExperimentalSessionWaitOperation<E>
+  readonly files: { readonly restore: ExperimentalSessionFilesRestoreOperation<E> }
   readonly contextUsage: ExperimentalSessionContextUsageOperation<E>
   readonly contextRaw: ExperimentalSessionContextRawOperation<E>
   readonly asset: ExperimentalSessionAssetOperation<E>

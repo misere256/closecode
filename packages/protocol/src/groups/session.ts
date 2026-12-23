@@ -4,6 +4,7 @@ import { PromptInput } from "@opencode/schema/prompt-input"
 import { Session } from "@opencode/schema/session"
 import { SessionAsset } from "@opencode/schema/session-asset"
 import { SessionContextUsage } from "@opencode/schema/session-context-usage"
+import { RestoredFiles, RestoreTarget } from "@opencode/schema/session-revert"
 import { SessionStats } from "@opencode/schema/session-stats"
 import { TokenUsage } from "@opencode/schema/token-usage"
 import { Money } from "@opencode/schema/money"
@@ -573,6 +574,23 @@ export const makeSessionGroup = <I extends HttpApiMiddleware.AnyId, S, FormI ext
         success: HttpApiSchema.NoContent,
         error: [SessionNotFoundError, SessionBusyError],
       }).annotateMerge(OpenApi.annotations({ identifier: "session.revert.commit", summary: "Commit staged revert" })),
+    )
+    .add(
+      HttpApiEndpoint.post("session.files.restore", "/api/experimental/session/:sessionID/files/restore", {
+        params: { sessionID: Session.ID },
+        payload: RestoreTarget,
+        success: Schema.Struct({ data: RestoredFiles }),
+        error: [MessageNotFoundError, SessionNotFoundError, SessionBusyError, UnknownError],
+      })
+        .middleware(sessionLocationMiddleware)
+        .annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.session.files.restore",
+            summary: "Restore session files",
+            description:
+              "Put the files the agent changed back as they were at a message, and leave the conversation as it is. To undo it, send back the returned snapshot with the returned files' paths. Experimental: may change without compatibility guarantees.",
+          }),
+        ),
     )
     .add(
       HttpApiEndpoint.get("session.contextUsage", "/api/experimental/session/:sessionID/context/usage", {

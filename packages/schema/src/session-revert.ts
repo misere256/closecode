@@ -1,6 +1,6 @@
 import { Schema, SchemaTransformation } from "effect"
 import { FileDiff } from "./file-diff.js"
-import { optional } from "./schema.js"
+import { optional, RelativePath } from "./schema.js"
 import { SessionMessage } from "./session-message.js"
 import { Snapshot } from "./snapshot.js"
 
@@ -12,6 +12,20 @@ export const Revert = Schema.Struct({
   snapshot: Snapshot.ID.pipe(optional),
   files: Schema.Array(FileDiff.Info).pipe(optional),
 }).annotate({ identifier: "Session.Revert" })
+
+/** Where to put a session's files back: as they were at a message, or as a snapshot holds them. */
+export type RestoreTarget = typeof RestoreTarget.Type
+export const RestoreTarget = Schema.Union([
+  Schema.Struct({ messageID: SessionMessage.ID }),
+  Schema.Struct({ snapshot: Snapshot.ID, files: Schema.Array(RelativePath) }),
+]).annotate({ identifier: "Session.RestoreTarget" })
+
+/** What a restore changed, and the snapshot from just before it, which undoes it. */
+export interface RestoredFiles extends Schema.Schema.Type<typeof RestoredFiles> {}
+export const RestoredFiles = Schema.Struct({
+  snapshot: Snapshot.ID.pipe(optional),
+  files: Schema.Array(FileDiff.Info),
+}).annotate({ identifier: "Session.RestoredFiles" })
 
 const FileDiffV1 = Schema.Struct({
   path: Schema.String,

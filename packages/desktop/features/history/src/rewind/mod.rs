@@ -10,8 +10,13 @@
 //! undelivered prompt is withdrawn instead, its words back in the composer once the server lets
 //! it go.
 
-pub mod machine;
+mod files;
 pub mod limit_recall;
+pub mod machine;
+mod menu;
+
+pub use files::{UndoFiles, files_restored, undo_files};
+pub use menu::{Scope, message_items, on_message_menu_picked, run_message_item, sent_label, toggle_message_menu, toggle_rewind_menu, user_actions, user_actions_version};
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -23,15 +28,14 @@ use opencode_kit::mention::{self, MentionKind};
 use opencode_kit::model::{self, Attachment, Inbox, Message, PromptComment, SessionInfo, Transcript};
 use opencode_kit::wire_error::WireError;
 use opencode_runtime::{ContextFile, DehydratedFile};
-use opencode_ui::popup::{Align, Item, Menu};
+use opencode_ui::popup::Menu;
+use rune::Tx;
 use rune::machine::Attempt;
-use rune::{El, Tx, icon};
-use rune_theme_opencode::icons as ic;
 use serde_json::Value;
-use session_view::palette::Pal;
 
 pub use session_view::composer::history::Entry;
 
+pub use machine::Boundary;
 use machine::{Doubt, Effect, Event, Operation, Rollback, SessionRevert, State};
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -114,7 +118,7 @@ pub trait RewindHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback {
     fn rewind(&self) -> &RewindState;
     fn rewind_mut(&mut self) -> &mut RewindState;
     fn session(&self, session: &str) -> Option<&SessionInfo>;
-    fn set_session_revert(&mut self, session: &str, revert: Option<String>);
+    fn set_session_revert(&mut self, session: &str, revert: Option<Boundary>);
     fn transcript(&self, session: &str) -> Option<&Transcript>;
     /// Truncates `session`'s loaded hot messages to `keep`, recording the edit when shortened.
     fn truncate_transcript(&mut self, session: &str, keep: usize);
@@ -144,12 +148,17 @@ pub trait RewindHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback {
     fn status_text(&self) -> &str { "" }
     fn format_wire_error(&self, err: &WireError) -> String { err.to_string() }
     fn touch_peer(&mut self) {}
-    fn toast_rewound(&mut self, undo: UndoRewind) -> u64;
+    /// `files`: the code went back with the conversation.
+    fn toast_rewound(&mut self, undo: UndoRewind, files: bool) -> u64;
+    /// `count` files went back on their own; `undo` puts them as they were.
+    fn toast_files_restored(&mut self, undo: UndoFiles, count: usize);
     fn toast_dismiss_id(&mut self, id: u64);
     fn dismiss_rewound_toast(&mut self, session: &str);
     fn popup_open_at(&self, _anchor: &str) -> bool { false }
     fn dismiss_popup(&mut self, _tx: &mut Tx) {}
     fn open_message_popup(&mut self, _menu: Menu, _anchor: String, _session: String, _message_id: String, _tx: &mut Tx) {}
+    /// Opens the three rewind choices from `anchor`; a pick runs as a message menu's does.
+    fn open_rewind_popup(&mut self, _menu: Menu, _anchor: String, _session: String, _message_id: String, _tx: &mut Tx) {}
     fn queue_pending(&mut self, _session: &str, _message_id: &str, _tx: &mut Tx) {}
     fn withdraw_pending(&mut self, _session: &str, _message_id: &str, _tx: &mut Tx) {}
     fn fork_from_message(&mut self, _session: &str, _message_id: &str, _tx: &mut Tx) {}
@@ -169,7 +178,9 @@ fn on_server<R>(host: &mut dyn RewindHost, server: &str, f: impl FnOnce(&mut dyn
     ran.then_some(out).flatten()
 }
 
-fn session_revert_owned(host: &dyn RewindHost, session: &str) -> Option<String> { host.session(session).and_then(|i| i.revert().map(str::to_owned)) }
+fn session_revert_owned(host: &dyn RewindHost, session: &str) -> Option<Boundary> {
+    host.session(session).and_then(|i| i.revert().map(|m| Boundary { message: m.to_owned(), files: !i.revert_keeps_files() }))
+}
 
 /// Whether `session` is a root session (subagent sessions hide rewind and fork).
 pub fn can_rewind_session(host: &dyn RewindHost, session: &str) -> bool { host.session(session).is_none_or(|i| i.parent.is_none()) }
@@ -238,9 +249,9 @@ pub fn draft_from_message_with(
     }
 }
 
-/// Rewinds `session` to user message `message_id` (the message menu's Undo or Revert to here),
-/// or withdraws it when it's still in the inbox.
-pub fn rewind_to(host: &mut dyn RewindHost, session: &str, message_id: &str, _tx: &mut Tx) {
+/// Rewinds `session` to user message `message_id`, its files too when `files` says so, or
+/// withdraws it when it's still in the inbox.
+pub fn rewind_to(host: &mut dyn RewindHost, session: &str, message_id: &str, files: bool, _tx: &mut Tx) {
     close_message_menu(host);
     if !can_rewind_session(host, session) || host.rewind().busy_on(host.rewind_server(), session) { return; }
     // An undelivered inbox prompt has no history to rewind: withdraw it into the composer.
@@ -261,6 +272,7 @@ pub fn rewind_to(host: &mut dyn RewindHost, session: &str, message_id: &str, _tx
         return;
     };
 
+    let to = Boundary { message: message_id.to_owned(), files };
     let prior = session_revert_owned(host, session);
     let owns = host.owns_draft(session);
     let prior_draft = if owns { host.capture_draft(session) } else { SavedDraft::default() };
@@ -271,12 +283,12 @@ pub fn rewind_to(host: &mut dyn RewindHost, session: &str, message_id: &str, _tx
 
     // Shown on the press: the rows leave, the prompt comes back, the toast offers Undo.
     if host.is_simulated() { host.clear_playback(session); }
-    host.set_session_revert(session, Some(message_id.to_owned()));
+    host.set_session_revert(session, Some(to.clone()));
     if owns { host.exit_shell(); host.apply_draft(session, restored.clone()); }
-    let toast = host.toast_rewound(UndoRewind { server, session: session.to_owned(), attempt });
+    let toast = host.toast_rewound(UndoRewind { server, session: session.to_owned(), attempt }, files);
 
     let rollback = Rollback { revert: prior.clone(), stopped, draft: owns.then(|| prior_draft.clone()), left: Some(restored.clone()), toast: Some(toast) };
-    let operation = Operation::Rewind { message: message_id.to_owned(), prior, draft: prior_draft, restored, rollback };
+    let operation = Operation::Rewind { to, prior, draft: prior_draft, restored, rollback };
     let now = host.clock();
     step_revert(host, session, Event::Requested { operation, now });
 }
@@ -287,7 +299,7 @@ pub fn undo_last(host: &mut dyn RewindHost, tx: &mut Tx) -> bool {
     let Some(session) = host.active_session_id().map(str::to_owned) else { return false };
     if host.rewind().busy_on(host.rewind_server(), &session) { return false; }
     let Some(last) = undo_target(host, &session) else { return false };
-    rewind_to(host, &session, &last, tx);
+    rewind_to(host, &session, &last, true, tx);
     true
 }
 
@@ -348,9 +360,9 @@ fn revert_effect(host: &mut dyn RewindHost, session: &str, effect: Effect) {
         Effect::Run { attempt, operation } => {
             let write = match &operation {
                 Operation::Withdraw { message, .. } => Write::Cancel { session: session.to_owned(), item: message.clone() },
-                Operation::Rewind { message, .. } => Write::RevertStage { session: session.to_owned(), message: message.clone(), settle: true },
+                Operation::Rewind { to, .. } => Write::RevertStage { session: session.to_owned(), message: to.message.clone(), files: to.files, settle: true },
                 Operation::Redo { .. } | Operation::UndoRewind { prior: None, .. } => Write::RevertClear(session.to_owned()),
-                Operation::UndoRewind { prior: Some(prior), .. } => Write::RevertStage { session: session.to_owned(), message: prior.clone(), settle: false },
+                Operation::UndoRewind { prior: Some(prior), .. } => Write::RevertStage { session: session.to_owned(), message: prior.message.clone(), files: prior.files, settle: false },
             };
             // The fixture and the storybook act as if the server agreed at once.
             if host.is_simulated() { step_revert(host, session, Event::Succeeded { attempt }); return; }
@@ -389,13 +401,14 @@ fn revert_effect(host: &mut dyn RewindHost, session: &str, effect: Effect) {
         // The server holds the boundary of a rewind that was rolled back: it shows, and its
         // prompt comes back unless something was typed over the rolled-back draft since.
         Effect::Land { attempt, boundary, rolled_back, restored } => {
+            let files = boundary.files;
             host.set_session_revert(session, Some(boundary));
             if host.owns_draft(session) && host.capture_draft(session).same_words(&rolled_back) {
                 host.exit_shell();
                 host.apply_draft(session, restored);
             }
             let server = host.rewind_server().to_owned();
-            let _ = host.toast_rewound(UndoRewind { server, session: session.to_owned(), attempt });
+            let _ = host.toast_rewound(UndoRewind { server, session: session.to_owned(), attempt }, files);
         }
         Effect::DismissToast => host.dismiss_rewound_toast(session),
     }
@@ -432,12 +445,12 @@ pub fn revert_timeouts(host: &mut dyn RewindHost, tx: &mut Tx) -> bool {
     changed
 }
 
-pub fn set_session_revert(host: &mut dyn RewindHost, session: &str, revert: Option<String>) { host.set_session_revert(session, revert); }
+pub fn set_session_revert(host: &mut dyn RewindHost, session: &str, revert: Option<Boundary>) { host.set_session_revert(session, revert); }
 
 /// Commits a staged revert locally right before sending a new prompt (`composer/submit.ts`),
 /// so the reverted tail is dropped and the new prompt isn't hidden behind the old boundary.
 pub fn commit_staged_revert(host: &mut dyn RewindHost, session: &str) -> bool {
-    let Some(boundary) = session_revert_owned(host, session) else { return false };
+    let Some(Boundary { message: boundary, .. }) = session_revert_owned(host, session) else { return false };
     host.set_session_revert(session, None);
     step_revert(host, session, Event::Committed);
     if let Some(inbox) = host.inbox_mut(session) { inbox.retain_items(|i| i.id < boundary); }
@@ -446,29 +459,6 @@ pub fn commit_staged_revert(host: &mut dyn RewindHost, session: &str) -> bool {
     }
     host.dismiss_rewound_toast(session);
     true
-}
-
-/// Opens message `message_id`'s menu from its footer's actions, as Desktop's `Menu` opens from
-/// its trigger (`message-content.tsx:426-503`), or closes it when it's the one open.
-pub fn toggle_message_menu(host: &mut dyn RewindHost, session: &str, message_id: &str, tx: &mut Tx) {
-    let key = menu_key(message_id);
-    if host.rewind().menu_is(session, message_id) && host.popup_open_at(&key) {
-        tx.instant();
-        host.dismiss_popup(tx);
-        return;
-    }
-    let Some(menu) = message_menu(host, session, message_id) else { return };
-    host.rewind_mut().menu = Some((session.to_owned(), message_id.to_owned()));
-    host.open_message_popup(menu, key, session.to_owned(), message_id.to_owned(), tx);
-}
-
-/// Callback invoked by the host when a message popup opened via
-/// [`RewindHost::open_message_popup`] closes or selects an item.
-pub fn on_message_menu_picked(host: &mut dyn RewindHost, session: &str, message_id: &str, picked: Option<&str>, tx: &mut Tx) {
-    close_message_menu(host);
-    if let Some(id) = picked {
-        run_message_item(host, session, message_id, id, tx);
-    }
 }
 
 pub fn close_message_menu(host: &mut dyn RewindHost) { host.rewind_mut().menu = None; }
@@ -486,7 +476,7 @@ pub fn reported(ty: &str, data: &Value) -> Option<Option<String>> {
 /// A `session.revert.*` event in this window: its machine takes the echo of its own request, or
 /// a change from elsewhere. While its later requests are still out, the boundary it shows is
 /// the last one's, which a stale echo mustn't overwrite: that boundary is returned.
-pub fn landed(host: &mut dyn RewindHost, ty: &str, data: &Value, sid: &str) -> Option<Option<String>> {
+pub fn landed(host: &mut dyn RewindHost, ty: &str, data: &Value, sid: &str) -> Option<Option<Boundary>> {
     let reported = reported(ty, data)?;
     if host.rewind().get_session(host.rewind_server(), sid).is_none() { return None; }
     let event = if ty == "session.revert.committed" { Event::Committed } else { Event::Reported(reported) };
@@ -504,7 +494,7 @@ pub fn read_sessions(host: &mut dyn RewindHost) {
         .sessions
         .iter()
         .filter(|((srv, _), r)| srv.as_str() == server && r.doubtful())
-        .map(|((_, id), _)| (id.clone(), session_revert_owned(h, id)))
+        .map(|((_, id), _)| (id.clone(), session_revert_owned(h, id).map(|b| b.message)))
         .collect();
     for (sid, revert) in doubtful {
         step_revert(host, &sid, Event::Read(revert));
@@ -525,47 +515,6 @@ pub fn inbox_changed(host: &mut dyn RewindHost, sid: &str) {
     if !queued && !delivered {
         step_revert(host, sid, Event::Withdrawn { message });
     }
-}
-
-/// The key of message `id`'s footer actions, which its menu opens from.
-fn menu_key(id: &str) -> String { format!("user-menu-{id}") }
-
-/// A delivered prompt's actions after Copy in its hover footer (`message-content.tsx:440-498`'s
-/// items as buttons): Fork from here, then Undo on the newest prompt or Revert to here on an older
-/// one, where the session can rewind (a subagent's can't fork or rewind). The row carries the menu's
-/// key, so [`toggle_message_menu`] opens the menu from it. Its right-click menu has the rest.
-pub fn user_actions<H: RewindHost + 'static>(host: &H, p: &Pal, session: &str, id: &str) -> Option<El> {
-    if session.is_empty() || !can_rewind_session(host, session) { return None; }
-    let busy = host.rewind().busy_on(host.rewind_server(), session);
-    let latest = is_latest_user(host, session, id);
-    let turn = host.assistive()
-        .then(|| host.transcript(session).and_then(|t| t.hot_index_of(id).map(|i| session_view::timeline::turn_of(t, i).0)))
-        .flatten();
-    let button = |key: &str, label: &'static str, glyph: &'static rune::Icon, item: &'static str| {
-        let (sid, mid) = (session.to_owned(), id.to_owned());
-        let b = session_view::timeline::user_action_button(p, format!("{key}-{id}"), label);
-        let b = match turn { Some(n) => b.label(format!("{label} ({n})")), None => b }
-            .child(icon(glyph, 14.0).color(p.icon_muted));
-        if busy {
-            b.inert().opacity(0.5)
-        } else {
-            b.on_press(move |s: &mut H, tx: &mut Tx| run_message_item(s, &sid, &mid, item, tx))
-        }
-    };
-    let fork = button("fork", opencode_i18n::t!("ui.message.forkMessage"), &ic::FORK, "fork");
-    let revert = if latest {
-        button("revert", opencode_i18n::t!("ui.message.undoMessage"), &ic::OUTLINE_UNDO, "revert")
-    } else {
-        button("revert", opencode_i18n::t!("ui.message.revertMessage"), &ic::RESET, "revert")
-    };
-    Some(rune::row().key(menu_key(id)).gap(4.0).center_y().child(fork).child(revert))
-}
-
-/// What [`user_actions`] shows for prompt `id`, for its row's memo key.
-pub fn user_actions_version(host: &dyn RewindHost, session: &str, id: &str) -> u64 {
-    if session.is_empty() || !can_rewind_session(host, session) { return 0; }
-    let latest = is_latest_user(host, session, id);
-    1 | (u64::from(latest) << 1) | (u64::from(host.rewind().busy_on(host.rewind_server(), session)) << 2) | (u64::from(host.assistive()) << 3)
 }
 
 const MAX_LATEST_USER: usize = 16;
@@ -619,78 +568,6 @@ fn with_latest_user_id<R>(host: &dyn RewindHost, session: &str, f: impl FnOnce(O
         list.push(LatestUser { key, server: server.into(), session: session.into(), revert: revert.map(Into::into), ends: ends.map(|s| s.map(Into::into)), latest: latest.map(Into::into) });
     }
     f(latest)
-}
-
-fn is_latest_user(host: &dyn RewindHost, session: &str, id: &str) -> bool { with_latest_user_id(host, session, |l| l == Some(id)) }
-
-/// Message `mid`'s menu from its footer: [`message_items`] in a menu of their own.
-fn message_menu(host: &dyn RewindHost, session: &str, mid: &str) -> Option<Menu> {
-    let menu = Menu::new(opencode_i18n::t!("ui.message.moreActions")).above().align(Align::End).min_width(160.0);
-    message_items(host, session, mid, menu)
-}
-
-/// Message `mid`'s items after `menu`'s, as Desktop builds them (`message-content.tsx:440-498`):
-/// when it was sent (or Pending), then Move to queue on a steer, Copy message, Fork from here
-/// on a delivered message, and last, after a rule, Delete on a steer or Undo (the newest prompt)
-/// or Revert to here where the session can rewind. A subagent's session can't fork or rewind. A
-/// reply has when it was written and Copy message.
-pub fn message_items(host: &dyn RewindHost, session: &str, mid: &str, mut menu: Menu) -> Option<Menu> {
-    let now_ms = host.now_ms();
-    if let Some(reply) = reply_body(host, session, mid) {
-        if let Some(when) = sent_label(mid, now_ms) {
-            menu = menu.group(when).separator();
-        }
-        return Some(menu.item(Item::new("copy", opencode_i18n::t!("ui.message.copyMessage")).icon(&ic::OUTLINE_COPY).enabled(!reply.trim().is_empty())));
-    }
-    let delivered = message_body(host, session, mid);
-    let pending = delivered.is_none();
-    let body = delivered.or_else(|| pending_body(host, session, mid))?;
-    let root = can_rewind_session(host, session);
-    let busy = host.rewind().busy_on(host.rewind_server(), session);
-    let when = if pending { opencode_i18n::t!("ui.message.pending").to_owned() } else { sent_label(mid, now_ms).unwrap_or_default() };
-    if !when.is_empty() {
-        menu = menu.group(when).separator();
-    }
-    if root && pending {
-        menu = menu.item(Item::new("queue", opencode_i18n::t!("ui.message.moveToQueue")).icon(&ic::BULLET_LIST).enabled(!busy));
-    }
-    menu = menu.item(Item::new("copy", opencode_i18n::t!("ui.message.copyMessage")).icon(&ic::OUTLINE_COPY).enabled(!body.trim().is_empty()));
-    if !root {
-        // Official `timeline-actions.ts:36-45`: child sessions omit fork, revert, and pending actions.
-        return Some(menu);
-    }
-    if pending {
-        return Some(menu.separator().item(Item::new("delete", opencode_i18n::t!("ui.message.deletePending")).icon(&ic::OUTLINE_TRASH).danger(true).enabled(!busy)));
-    }
-    menu = menu.item(Item::new("fork", opencode_i18n::t!("ui.message.forkMessage")).icon(&ic::FORK).enabled(!busy));
-    let latest = is_latest_user(host, session, mid);
-    let revert = if latest {
-        Item::new("revert", opencode_i18n::t!("ui.message.undoMessage")).icon(&ic::OUTLINE_UNDO).enabled(!busy)
-    } else {
-        Item::new("revert", opencode_i18n::t!("ui.message.revertMessage")).icon(&ic::RESET).enabled(!busy)
-    };
-    Some(menu.separator().item(revert))
-}
-
-/// Runs message item `id` ([`message_items`]) on message `mid`.
-pub fn run_message_item(host: &mut dyn RewindHost, sid: &str, mid: &str, id: &str, tx: &mut Tx) {
-    match id {
-        "queue" => host.queue_pending(sid, mid, tx),
-        "copy" => {
-            if let Some(body) = message_body(host, sid, mid).or_else(|| pending_body(host, sid, mid)).or_else(|| reply_body(host, sid, mid)) {
-                tx.copy(body);
-            }
-        }
-        "fork" => host.fork_from_message(sid, mid, tx),
-        "revert" => {
-            // The menu closes in its frame, but the rows it reverts leave on their own exits, as
-            // a revert from anywhere else does.
-            tx.animated();
-            rewind_to(host, sid, mid, tx);
-        }
-        "delete" => host.withdraw_pending(sid, mid, tx),
-        _ => {}
-    }
 }
 
 /// A reply's words: its text parts, a blank line apart.
@@ -788,5 +665,3 @@ fn restore_pills(
     (out, pills)
 }
 
-/// When a user message was sent, as its menu names it (`session_view::timeline::sent_label`).
-pub fn sent_label(id: &str, now: i64) -> Option<String> { session_view::timeline::sent_label(id, now) }

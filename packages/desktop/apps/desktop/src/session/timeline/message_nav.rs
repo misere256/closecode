@@ -205,6 +205,21 @@ impl Feature<App> for HistoryFeature {
             .section("session")
             .when(App::can_redo_session),
         );
+        // CloseCode (see FORK.md): the message, then the conversation, the code or both.
+        builder.add_command(
+            CommandEntry::<App>::from_key(
+                "session.rewind",
+                opencode_i18n::key!("rune.command.session.rewind"),
+                crate::commands::order::REWIND,
+                |s, tx| {
+                    s.open_rewind_dialog(tx);
+                },
+            )
+            .describe(opencode_i18n::key!("rune.command.session.rewind.description"))
+            .slash("rewind")
+            .section("session")
+            .when(App::can_fork_session),
+        );
         builder.add_command(
             CommandEntry::<App>::from_key(
                 "session.fork",

@@ -17,6 +17,22 @@ const FORK_TIMEOUT: Duration = Duration::from_secs(30);
 /// Default HTTP GET timeout matching `Server::get` (`client.rs`).
 const SESSION_GET_TIMEOUT: Duration = Duration::from_secs(15);
 
+/// Where [`Server::restore_files`] puts files back.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RestoreTarget {
+    /// As they were when this message was sent.
+    Message(String),
+    /// `files` as `snapshot` holds them: what an earlier restore answered with, which undoes it.
+    Snapshot { snapshot: String, files: Vec<String> },
+}
+
+/// The files a restore changed, and the snapshot from just before it (`None`: nothing to undo).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RestoredFiles {
+    pub snapshot: Option<String>,
+    pub files: Vec<String>,
+}
+
 #[derive(Serialize)]
 struct ShellBody<'a> {
     command: &'a str,
@@ -98,16 +114,35 @@ impl Server {
         self.write_within("POST", &format!("/api/session/{session}/move"), Some(serde_json::json!({ "directory": directory })), timeout).await.map(|_| ())
     }
 
-    /// Stages a revert at `message` (`POST /api/session/:id/revert/stage`).
-    pub async fn revert_stage(&self, session: &str, message: &str) -> Result<Value, WireError> {
-        self.write_within("POST", &format!("/api/session/{session}/revert/stage"), Some(serde_json::json!({ "messageID": message })), REVERT_TIMEOUT).await
+    /// Stages a revert at `message` (`POST /api/session/:id/revert/stage`), putting the files back
+    /// too when `files` says so. `settle` stops the agent first (`interrupt`, `wait`).
+    pub async fn revert_stage(&self, session: &str, message: &str, files: bool, settle: bool) -> Result<Value, WireError> {
+        if settle { self.settle(session).await?; }
+        self.write_within("POST", &format!("/api/session/{session}/revert/stage"), Some(serde_json::json!({ "messageID": message, "files": files })), REVERT_TIMEOUT).await
     }
 
-    /// Desktop's rewind sequence: `interrupt`, `wait`, then `revert/stage` at `message`.
-    pub async fn revert_to(&self, session: &str, message: &str) -> Result<Value, WireError> {
+    async fn settle(&self, session: &str) -> Result<(), WireError> {
         self.interrupt(session).await?;
-        self.wait(session).await?;
-        self.revert_stage(session, message).await
+        self.wait(session).await.map(|_| ())
+    }
+
+    /// CloseCode (see FORK.md): puts files back and leaves the conversation as it is
+    /// (`POST /api/experimental/session/:id/files/restore`). Going back to a message stops the
+    /// agent first; undoing an earlier restore doesn't, and the server refuses it while one runs.
+    pub async fn restore_files(&self, session: &str, target: &RestoreTarget) -> Result<RestoredFiles, WireError> {
+        let body = match target {
+            RestoreTarget::Message(message) => {
+                self.settle(session).await?;
+                serde_json::json!({ "messageID": message })
+            }
+            RestoreTarget::Snapshot { snapshot, files } => serde_json::json!({ "snapshot": snapshot, "files": files }),
+        };
+        let v = self.write_within("POST", &format!("/api/experimental/session/{session}/files/restore"), Some(body), REVERT_TIMEOUT).await?;
+        let data = &v["data"];
+        Ok(RestoredFiles {
+            snapshot: data["snapshot"].as_str().map(str::to_owned),
+            files: data["files"].as_array().into_iter().flatten().filter_map(|f| f["file"].as_str().map(str::to_owned)).collect(),
+        })
     }
 
     /// Clears a staged revert (`DELETE /api/session/:id/revert`), restoring reverted messages.

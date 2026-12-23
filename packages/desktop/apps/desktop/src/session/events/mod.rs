@@ -534,7 +534,11 @@ impl App {
         let (mut changed, mut reread_inbox) = (false, false);
         let boundary = next.clone();
         if let Some(idx) = self.session_index(sid) && rune::Tracked::untracked(&self.sessions)[idx].revert() != next.as_deref() {
-            self.write_session_meta_at(idx, |info| info.set_revert(next));
+            let keeps_files = data["revert"]["snapshot"].is_null();
+            self.write_session_meta_at(idx, |info| {
+                info.set_revert(next);
+                info.set_revert_keeps_files(keeps_files);
+            });
             changed = true;
         }
         if let Some(b) = boundary.as_deref() { self.unpack_cold_for_revert(sid, b); }

@@ -2,7 +2,7 @@
 
 pub use opencode_feature_history::fork::*;
 
-use opencode_feature_history::rewind::SavedDraft;
+use opencode_feature_history::rewind::{SavedDraft, Scope};
 use opencode_kit::client::Write;
 use opencode_kit::model::{SessionInfo, Transcript};
 use opencode_kit::wire_error::WireError;
@@ -84,6 +84,14 @@ impl ForkHost for App {
         crate::errors::said(self, "", err)
     }
 
+    fn rewind_scopes(&self, session: &str) -> Vec<Scope> {
+        Scope::ALL.into_iter().filter(|scope| scope.enabled(self, session)).collect()
+    }
+
+    fn rewind_to_message(&mut self, session: &str, message: &str, scope: Scope, tx: &mut Tx) {
+        scope.run(self, session, message, tx);
+    }
+
     fn before_fork_open(&mut self) -> bool {
         // Replacing an open or dispatching palette inherits its focus-return origin
         // (`packages/ui/src/context/dialog-machine.ts:5-8,166-181`,
@@ -122,6 +130,14 @@ impl App {
             self.unpack_all_cold(&id);
         }
         open(self, tx)
+    }
+
+    /// `/rewind`: the message to go back to, then what goes back.
+    pub fn open_rewind_dialog(&mut self, tx: &mut Tx) -> bool {
+        if let Some(id) = self.active_session_id().map(str::to_owned) {
+            self.unpack_all_cold(&id);
+        }
+        open_for(self, Purpose::RewindTo, tx)
     }
 
     pub fn close_fork_dialog(&mut self, restore_focus: bool) {

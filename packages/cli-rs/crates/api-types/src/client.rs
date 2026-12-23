@@ -585,6 +585,16 @@ pub fn experimental_session_wait(input: &ExperimentalSessionWaitInput) -> Call<(
     call
 }
 
+/// `POST /api/experimental/session/:sessionID/files/restore` (`files.restore`)
+pub fn experimental_session_files_restore(
+    input: &ExperimentalSessionFilesRestoreInput,
+) -> Call<ExperimentalSessionFilesRestoreOutput> {
+    let mut call = Call::new("POST", String::new(), Reply::Data, 200, &[400, 401, 404, 409, 500]);
+    call.path = format!("/api/experimental/session/{}/files/restore", call.param(&input.session_id));
+    call.json(&input.payload);
+    call
+}
+
 /// `GET /api/experimental/session/:sessionID/context/usage` (`contextUsage`)
 pub fn experimental_session_context_usage(
     input: &ExperimentalSessionContextUsageInput,
@@ -3132,6 +3142,13 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
         "experimental.session.wait" => Some((|| {
             Ok(experimental_session_wait(&ExperimentalSessionWaitInput { session_id: field(input, "sessionID")? })
                 .cast())
+        })()),
+        "experimental.session.files.restore" => Some((|| {
+            Ok(experimental_session_files_restore(&ExperimentalSessionFilesRestoreInput {
+                session_id: field(input, "sessionID")?,
+                payload: field(input, "payload")?,
+            })
+            .cast())
         })()),
         "experimental.session.contextUsage" => Some((|| {
             Ok(experimental_session_context_usage(&ExperimentalSessionContextUsageInput {

@@ -101,6 +101,8 @@ import type {
   ExperimentalSessionSkillOutput,
   ExperimentalSessionWaitInput,
   ExperimentalSessionWaitOutput,
+  ExperimentalSessionFilesRestoreInput,
+  ExperimentalSessionFilesRestoreOutput,
   ExperimentalSessionContextUsageInput,
   ExperimentalSessionContextUsageOutput,
   ExperimentalSessionContextRawInput,
@@ -962,6 +964,21 @@ const EndpointExperimentalSessionWait = (raw: RawClient["server.session"]) => (i
     raw["session.wait"]({ params: { sessionID: input["sessionID"] } }).pipe(Effect.mapError(mapClientError)),
   )
 
+type ExperimentalSessionFilesRestoreRequest = Parameters<RawClient["server.session"]["session.files.restore"]>[0] & {
+  readonly responseMode?: "decoded-only"
+}
+const EndpointExperimentalSessionFilesRestore =
+  (raw: RawClient["server.session"]) => (input: ExperimentalSessionFilesRestoreInput) =>
+    preserveEffect<ExperimentalSessionFilesRestoreOutput>()(
+      raw["session.files.restore"]({
+        params: { sessionID: input["sessionID"] },
+        payload: input["payload"],
+      } as ExperimentalSessionFilesRestoreRequest).pipe(
+        Effect.mapError(mapClientError),
+        Effect.map((value) => value.data),
+      ),
+    )
+
 const EndpointExperimentalSessionContextUsage =
   (raw: RawClient["server.session"]) => (input: ExperimentalSessionContextUsageInput) =>
     preserveEffect<ExperimentalSessionContextUsageOutput>()(
@@ -1048,6 +1065,7 @@ const adaptGroupExperimentalSession = (raw: RawClient["server.session"]) => ({
   export: EndpointExperimentalSessionExport(raw),
   skill: EndpointExperimentalSessionSkill(raw),
   wait: EndpointExperimentalSessionWait(raw),
+  files: { restore: EndpointExperimentalSessionFilesRestore(raw) },
   contextUsage: EndpointExperimentalSessionContextUsage(raw),
   contextRaw: EndpointExperimentalSessionContextRaw(raw),
   asset: EndpointExperimentalSessionAsset(raw),

@@ -4169,6 +4169,18 @@ declare module "opencode:plugin" {
     title: string
   }>
 
+  export type SessionRestoreTarget = {
+    messageID: SessionMessageID
+  } | {
+    snapshot: SnapshotID
+    files: RelativePath[]
+  }
+
+  export type SessionRestoredFiles = {
+    snapshot?: SnapshotID
+    files: FileDiffInfo[]
+  }
+
   export type SessionRetryScheduled = _Event2<"session.retry.scheduled", {
     sessionID: SessionID
     assistantMessageID: SessionMessageID
@@ -5674,6 +5686,12 @@ declare module "opencode:plugin" {
           sessionID: string
           sanitize?: boolean
         }) => Promise<SessionTransferData>
+        files: {
+          restore: (input: {
+            sessionID: string
+            payload: SessionRestoreTarget
+          }) => Promise<SessionRestoredFiles>
+        }
         import: (input: {
           info: SessionInfo
           messages: unknown[]
