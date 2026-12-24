@@ -401,6 +401,12 @@ powershell -ExecutionPolicy Bypass -File script/fork/build-windows.ps1   # insta
 tourne depuis les sources, et seul le Rust modifié se recompile. Il sert aussi les moteurs construits par
 `engines.ps1` (ports 47981 et 47982) et compile alors les aperçus Office.
 
+Le bac à sable de certains outils (niveau d'intégrité « faible » posé sur le dossier du dépôt) bride tout programme
+lancé depuis ce dossier : l'installeur échoue alors avec « Accès refusé ». Le copier ailleurs avant de le lancer.
+
+La compilation complète de l'installeur prend plusieurs heures. `build-windows.ps1 -Fast` (LTO partielle) suffit pour
+une mise à jour de tous les jours ; `-SkipWeb` et `-SkipServer` réutilisent la page web et le serveur déjà construits.
+
 Prérequis sous Windows : Git, Bun, Rust (`rustup`, la version vient de `packages/desktop/rust-toolchain.toml`),
 Visual Studio Build Tools avec la charge de travail C++, et PowerShell 7. Si la première compilation échoue sur
 « `zig.exe version` timed out » (l'antivirus analyse le Zig téléchargé plus de 15 s), installer Zig 0.17.0

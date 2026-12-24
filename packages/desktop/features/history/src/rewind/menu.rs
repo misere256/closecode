@@ -132,8 +132,8 @@ pub fn user_actions<H: RewindHost + 'static>(host: &H, p: &Pal, session: &str, i
     Some(rune::row().key(menu_key(id)).gap(4.0).center_y().child(fork).child(revert))
 }
 
-/// What [`user_actions`] shows for prompt `id`, for its row's memo key.
-pub fn user_actions_version(host: &dyn RewindHost, session: &str, id: &str) -> u64 {
+/// What [`user_actions`] shows for a prompt of `session`, for its row's memo key.
+pub fn user_actions_version(host: &dyn RewindHost, session: &str) -> u64 {
     if session.is_empty() || !can_rewind_session(host, session) { return 0; }
     1 | (u64::from(host.rewind().busy_on(host.rewind_server(), session)) << 2) | (u64::from(host.assistive()) << 3)
 }

@@ -240,7 +240,7 @@ pub(super) fn poll(s: &mut App, tx: &mut Tx) -> bool {
 
 /// A new profile's first window, on Home with no tabs and only the built-in sidecar server:
 /// Desktop's first launch (`lifecycle/onboarding.ts`, `renderer/onboarding/index.tsx`) makes
-/// `Documents/Default Project`, adds it as a project, and opens a new session draft there.
+/// `Default Project`, adds it as a project, and opens a new session draft there.
 pub(crate) fn first_launch(s: &mut App, tx: &mut Tx) {
     if !eligible_for_onboarding(s) {
         crate::view::splash::reveal_now(s, tx);
@@ -284,7 +284,7 @@ pub(crate) fn first_launch(s: &mut App, tx: &mut Tx) {
     }
     let should_trigger = on_empty_home && only_sidecar;
     let directory = if should_trigger {
-        let Some(dir) = documents_dir().map(|d| d.join(opencode_i18n::t!("desktop.onboarding.defaultProject"))) else {
+        let Some(dir) = default_projects_dir().map(|d| d.join(opencode_i18n::t!("desktop.onboarding.defaultProject"))) else {
             crate::view::splash::reveal_now(s, tx);
             return;
         };
@@ -334,42 +334,8 @@ pub(crate) fn first_launch(s: &mut App, tx: &mut Tx) {
     }
 }
 
-/// The user's Documents folder, as Electron's `app.getPath("documents")` finds it; under the run's
-/// own root when `RUNE_DIRS_ROOT` moves every folder the app writes.
-fn documents_dir() -> Option<PathBuf> {
-    if let Some(root) = std::env::var_os("RUNE_DIRS_ROOT").filter(|v| !v.is_empty()) {
-        return Some(PathBuf::from(root).join("Documents"));
-    }
-    #[cfg(target_os = "windows")]
-    return win_install::documents();
-    #[cfg(not(target_os = "windows"))]
-    {
-        let home = rune::dirs::home()?;
-        #[cfg(target_os = "linux")]
-        if let Some(dir) = xdg_documents(&home) {
-            return Some(dir);
-        }
-        Some(home.join("Documents"))
-    }
-}
-
-/// `XDG_DOCUMENTS_DIR` from `user-dirs.dirs`, as GLib reads it (`"$HOME/…"`, `"${HOME}/…"`, or an
-/// absolute path).
-#[cfg(target_os = "linux")]
-fn xdg_documents(home: &std::path::Path) -> Option<PathBuf> {
-    let config = std::env::var_os("XDG_CONFIG_HOME")
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .unwrap_or_else(|| home.join(".config"));
-    let text = std::fs::read_to_string(config.join("user-dirs.dirs")).ok()?;
-    let value = text.lines().find_map(|l| l.trim().strip_prefix("XDG_DOCUMENTS_DIR="))?.trim().trim_matches('"');
-    let path = if value == "$HOME" || value == "${HOME}" {
-        home.to_path_buf()
-    } else if let Some(rest) = value.strip_prefix("$HOME/").or_else(|| value.strip_prefix("${HOME}/")) {
-        home.join(rest.trim_start_matches('/'))
-    } else {
-        PathBuf::from(value)
-    };
-    (path.is_absolute() && path != home).then_some(path)
+/// CloseCode (see FORK.md): the default project lives with the app's own files
+/// (`%LOCALAPPDATA%\CloseCode\projects`), not in Documents as Desktop's does.
+fn default_projects_dir() -> Option<PathBuf> {
+    Some(crate::dirs::app()?.state().join("projects"))
 }

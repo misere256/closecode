@@ -1,6 +1,6 @@
 # CloseCode (see FORK.md): builds the Windows installer.
 #
-#   powershell -ExecutionPolicy Bypass -File script/fork/build-windows.ps1 [-Out dist/fork] [-Version 0.1.0] [-SkipWeb] [-SkipServer]
+#   powershell -ExecutionPolicy Bypass -File script/fork/build-windows.ps1 [-Out dist/fork] [-Version 0.1.0] [-SkipWeb] [-SkipServer] [-Fast]
 #
 # 1. Compiles the server (packages/cli) for this machine into a single opencode.exe. It carries
 #    the fork's core changes, so the app must run it rather than OpenCode's published CLI.
@@ -9,7 +9,8 @@
 #    it, and with the server from step 1 bundled as opencode-cli.exe.
 #
 # The page the iPhone opens (packages/desktop/apps/web) is built first and embedded in the server; -SkipWeb embeds the
-# last one built, and -SkipServer packages the last server built. The in-app browser and Office engines ship in the installer when script/fork/engines.ps1 built them.
+# last one built, and -SkipServer packages the last server built. -Fast compiles the app with
+# thin LTO (cargo's release-thin): far quicker, for an app a little slower and larger. The in-app browser and Office engines ship in the installer when script/fork/engines.ps1 built them.
 #
 # An installed CloseCode keeps everything under %LOCALAPPDATA%\Programs\CloseCode (program), %LOCALAPPDATA%\CloseCode
 # (server, engines, caches, logs) and %APPDATA%\CloseCode (windows, tabs, drafts): apps/desktop/src/workspace/system/dirs.rs.
@@ -26,7 +27,8 @@ param(
     [string] $UrlScheme = 'closecode',
     [string] $Homepage = 'https://github.com/misere256/closecode',
     [switch] $SkipWeb,
-    [switch] $SkipServer
+    [switch] $SkipServer,
+    [switch] $Fast
 )
 
 $ErrorActionPreference = 'Stop'
@@ -93,7 +95,7 @@ $env:OPENCODE_FORK_CLI = $cli.FullName
 $env:OPENCODE_FORK_CLI_VERSION = $Version
 Push-Location (Join-Path $root 'packages/desktop')
 try {
-    & (Join-Path $root 'packages/desktop/apps/installer/scripts/package.ps1') -Out $outDir -NoPgo
+    & (Join-Path $root 'packages/desktop/apps/installer/scripts/package.ps1') -Out $outDir -NoPgo -Profile $(if ($Fast) { 'release-thin' } else { 'release' })
     if (-not $?) { throw 'packaging the desktop app failed' }
 } finally {
     Pop-Location
