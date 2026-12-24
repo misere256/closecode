@@ -93,6 +93,8 @@ foreach ($engine in 'browser', 'office') {
 $env:CLOSECODE_ENGINES = $engines -join ';'
 $env:OPENCODE_FORK_CLI = $cli.FullName
 $env:OPENCODE_FORK_CLI_VERSION = $Version
+# In a repository folder a sandbox marked low integrity, the build scripts cannot write to the user's own temporary folder.
+$env:TEMP = $env:TMP = (New-Item -ItemType Directory -Force (Join-Path $root 'packages/desktop/target/tmp')).FullName
 Push-Location (Join-Path $root 'packages/desktop')
 try {
     & (Join-Path $root 'packages/desktop/apps/installer/scripts/package.ps1') -Out $outDir -NoPgo -Profile $(if ($Fast) { 'release-thin' } else { 'release' })
