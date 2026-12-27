@@ -104,23 +104,31 @@ const layer = Layer.effect(
       resolved: Resolved,
       selected: { readonly info: Model.Info; readonly variant: Model.VariantID | undefined },
       accounts: ModelResolver.Accounts,
+      sessionID: SessionSchema.ID,
     ) {
       if (!limits || !rotation || resolved.credentialID === undefined) return resolved
       if ((yield* limits.until(resolved.credentialID)) === undefined) return resolved
       const integrationID =
         (yield* providers.get(resolved.ref.providerID))?.integrationID ?? Integration.ID.make(resolved.ref.providerID)
-      const next = yield* rotation.takeOver(resolved.credentialID, {
-        integrationID,
-        model: selected.info,
-        ...(selected.variant === undefined ? {} : { variant: selected.variant }),
-      })
+      const next = yield* rotation.takeOver(
+        resolved.credentialID,
+        {
+          integrationID,
+          model: selected.info,
+          ...(selected.variant === undefined ? {} : { variant: selected.variant }),
+        },
+        { images: limits.needImages.has(sessionID) },
+      )
       if (!next) return resolved
       yield* Effect.logInfo("account limited, the next account of the rotation serves the step", {
         from: resolved.credentialID,
         to: next.credentialID,
         model: `${next.model.providerID}/${next.model.id}`,
       })
-      return yield* resolver.resolveModel(next.model, next.variant, { ...accounts, [next.integrationID]: next.credentialID })
+      return yield* resolver.resolveModel(next.model, next.variant, {
+        ...accounts,
+        [next.integrationID]: next.credentialID,
+      })
     })
     // Location plugins populate and filter the catalog asynchronously during layer startup.
     const select = Effect.fn("SessionRunnerModel.select")(function* (
@@ -169,7 +177,12 @@ const layer = Layer.effect(
         })).model
         const accounts = SessionAccount.pinned(session.metadata)
         if (model.providerID === ref.providerID && model.id === ref.id && model.variant === ref.variant)
-          return yield* takeOver(yield* resolver.resolveModel(selected.info, selected.variant, accounts), selected, accounts)
+          return yield* takeOver(
+            yield* resolver.resolveModel(selected.info, selected.variant, accounts),
+            selected,
+            accounts,
+            session.id,
+          )
         // Same provider only: the model may be hidden from the picker, and its credentials and hooks stay the selection's.
         const resolved = model.providerID === ref.providerID ? yield* resolver.resolve(model, accounts) : undefined
         if (resolved) return resolved

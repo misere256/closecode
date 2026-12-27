@@ -2,7 +2,7 @@ export * as SessionRunnerLLM from "./llm.js"
 
 import { Message } from "@opencode/ai/effect"
 import { and, desc, eq, inArray, sql } from "drizzle-orm"
-import { Cause, Effect, Exit, FiberMap, Layer, Option } from "effect"
+import { Cause, Effect, Exit, FiberMap, Layer } from "effect"
 import { Database } from "../../database/database.js"
 import { Bus } from "../../bus.js"
 import { CodeModeAgents } from "../../codemode/agents.js"
@@ -29,7 +29,6 @@ import { SessionStore } from "../store.js"
 import { SessionMessageTable } from "../sql.js"
 import { SessionTitle } from "../title.js"
 import { MediaLimit } from "../media-limit.js"
-import { AccountRotation } from "../../account-rotation.js"
 import { ThinkingSignature } from "../thinking-signature.js"
 import { toSessionError } from "../to-session-error.js"
 import { DrainResult, reach, Service, type Interface, type Position } from "./index.js"
@@ -37,6 +36,7 @@ import { Snapshot } from "../../snapshot.js"
 import { makeLocationNode } from "@opencode/util/effect/app-node"
 import { aiClient } from "../../effect/app-node-platform.js"
 import { StepFailedError } from "../error.js"
+import { SessionAccountSwitch } from "./account-switch.js"
 import { SessionRunnerRetry } from "./retry.js"
 import { SessionStep } from "./step.js"
 import { PersistentPty } from "../../persistent-pty/index.js"
@@ -77,8 +77,8 @@ const layer = Layer.effect(
     const repl = yield* CodeModeRepl.Service
     const mediaLimits = yield* MediaLimit.Service
     const signatures = yield* ThinkingSignature.Service
-    // Fork (see FORK.md): hands a step refused for a limit to the next account of the rotation.
-    const rotation = Option.getOrUndefined(yield* Effect.serviceOption(AccountRotation.Service))
+    // Fork (see FORK.md): hands a step refused for a limit to another account, on its own or as the user chooses.
+    const accounts = yield* SessionAccountSwitch.Service
     // Title generation starts once input is visible and must not delay model execution.
     const titles = yield* FiberMap.make<SessionSchema.ID, void, never>()
 
@@ -424,7 +424,7 @@ const layer = Layer.effect(
                 model: loaded.model.ref,
                 hook: prepared.retry,
                 retry: proposed,
-                ...(rotation === undefined ? {} : { rotate: rotation.rotate(loaded.model.credentialID, cause.reason) }),
+                ...accounts.refused({ sessionID, credentialID: loaded.model.credentialID, reason: cause.reason }),
               }),
             recoverContinuation,
             recoverOverflow: Effect.suspend(() =>
@@ -614,7 +614,7 @@ export const node = makeLocationNode({
     Job.node,
     SessionTitle.node,
     MediaLimit.node,
-    AccountRotation.node,
+    SessionAccountSwitch.node,
     ThinkingSignature.node,
     Snapshot.node,
     PersistentPty.node,

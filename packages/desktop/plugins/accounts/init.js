@@ -292,8 +292,9 @@ module.exports = plugin.defineWindow((ctx) => {
     Server.OnEvent("session.execution.failed").Connect(failed);
 
     function clock(ms) {
-        const d = new Date(ms);
-        return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+        // The plugin engine has no time zone of its own: its `getHours()` is UTC.
+        const d = new Date(ms + System.UtcOffset(ms) * 1000);
+        return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
     }
 
     function untilText(until) {

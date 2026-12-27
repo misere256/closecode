@@ -129,9 +129,41 @@ describe("SessionRunnerRetry.policy account rotation", () => {
         retry: true,
         attempt: 1,
         delay: 0,
+        moved: true,
       })
       // Once no other account is free, the usual decision applies: a used-up quota is not retried.
       expect((yield* policy({ ...input(quota), rotate: Effect.succeed(false) })).retry).toBe(false)
+    }),
+  )
+
+  it.effect("asks for an account at once when the limit lasts, and ends the turn when the user keeps theirs", () =>
+    Effect.gen(function* () {
+      const policy = yield* SessionRunnerRetry.policy(SessionSchema.ID.make("ses_retry"))
+      const choose = (answer: "moved" | "stopped" | undefined, lasting = true) => ({
+        ...input(quota),
+        rotate: Effect.succeed(false),
+        choose: { lasting, ask: Effect.succeed(answer) },
+      })
+      expect(yield* policy(choose("moved"))).toEqual({ retry: true, attempt: 1, delay: 0, moved: true })
+      expect((yield* policy({ ...choose("stopped"), retry: true })).retry).toBe(false)
+      // Nobody to ask: the usual decision applies.
+      expect((yield* policy(choose(undefined))).retry).toBe(false)
+    }),
+  )
+
+  it.effect("waits a short throttle out before asking", () =>
+    Effect.gen(function* () {
+      const policy = yield* SessionRunnerRetry.policy(SessionSchema.ID.make("ses_retry"))
+      const asked: number[] = []
+      const throttled = {
+        ...input(quota),
+        retry: true,
+        choose: { lasting: false, ask: Effect.sync(() => (asked.push(1), "moved" as const)) },
+      }
+      for (let i = 0; i < 10; i++) expect((yield* policy(throttled)).retry).toBe(true)
+      expect(asked).toEqual([])
+      expect((yield* policy(throttled)).retry).toBe(true)
+      expect(asked).toEqual([1])
     }),
   )
 

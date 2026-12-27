@@ -3,10 +3,11 @@ export * as ComputerPlugin from "./computer.js"
 import { ToolFailure } from "@opencode/ai/effect"
 import { define } from "@opencode/plugin/effect/plugin"
 import type { Entry } from "@opencode/schema/config"
-import type { SessionID } from "@opencode/schema/session-id"
+import { SessionID } from "@opencode/schema/session-id"
 import { Global } from "@opencode/util/global"
 import { Effect, Queue, Schema, Stream } from "effect"
 import path from "path"
+import { AccountLimits } from "../account-limits.js"
 import { ComputerApps } from "../computer/apps.js"
 import { ComputerHelper } from "../computer/helper.js"
 import { Config } from "../config.js"
@@ -111,6 +112,7 @@ export const Plugin = define({
   effect: Effect.fn("ComputerPlugin")(function* (ctx) {
     const file = ComputerHelper.executable()
     if (!file) return
+    const accounts = yield* AccountLimits.Service
     const config = yield* Config.Service
     const global = yield* Global.Service
     const location = yield* Location.Service
@@ -167,13 +169,15 @@ export const Plugin = define({
       )
 
     const sighted = Effect.fnUntraced(function* (sessionID: SessionID) {
-      const session = yield* store.get(sessionID)
-      const model = session?.model ?? (yield* store.lastModel(sessionID))
+      // The model of the step that calls: another account's, while the session's own is limited.
+      const model = (yield* store.lastModel(sessionID)) ?? (yield* store.get(sessionID))?.model
       const info = model && (yield* models.get(model.providerID, model.id))
-      if (info && !info.capabilities.input.some((item) => item.startsWith("image")))
+      if (info && !Model.seesImages(info))
         return yield* new ToolFailure({
           message: `${info.name} cannot see images, so it cannot use the computer. Ask the user to choose a model that can.`,
         })
+      // From here to the end of the turn, an account that takes over must see the screen too.
+      accounts.needImages.add(sessionID)
     })
 
     const access = Effect.fn("ComputerPlugin.access")(function* (input: typeof AccessInput.Type, context: Invocation) {
@@ -323,12 +327,17 @@ export const Plugin = define({
           "session.execution.failed",
           "session.execution.interrupted",
           "session.deleted",
+          "form.created",
         ],
       })
       .pipe(
         Stream.runForEach((event) =>
           Effect.sync(() => {
+            // A question can wait for hours, and the user needs the mouse and Escape to answer it: the agent gives the
+            // computer back, and takes it again with its next action.
+            if (event.type === "form.created") return release(SessionID.make(event.data.form.sessionID))
             release(event.data.sessionID)
+            accounts.needImages.delete(event.data.sessionID)
             if (event.type === "session.deleted") granted.delete(event.data.sessionID)
           }),
         ),

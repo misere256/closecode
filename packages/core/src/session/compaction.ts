@@ -46,6 +46,7 @@ import { SessionHistory } from "./history.js"
 import type { SessionMessage } from "./message.js"
 import { SessionModelRequest } from "./model-request.js"
 import { SessionRunnerModel } from "./runner/model.js"
+import { SessionAccountSwitch } from "./runner/account-switch.js"
 import { SessionRunnerRetry } from "./runner/retry.js"
 import { toLLMMessages } from "./runner/to-llm-message.js"
 import { SessionRecentText } from "./recent-text.js"
@@ -121,6 +122,8 @@ type Result = {
 
 type Failure = {
   readonly error: SessionError.Error
+  /** Fork (see FORK.md): the account was limited and the Session moved to another, which can compact instead. */
+  readonly moved?: boolean
 }
 
 type Prepared = Effect.Success<ReturnType<SessionModelRequest.Interface["compaction"]>>
@@ -293,6 +296,7 @@ export const layer = Layer.effect(
     const llm = yield* AI.Service
     const catalog = yield* Model.Service
     const models = yield* SessionRunnerModel.Service
+    const accounts = yield* SessionAccountSwitch.Service
     const db = (yield* Database.Service).db
     const requests = yield* SessionModelRequest.Service
     const store = yield* SessionStore.Service
@@ -393,33 +397,59 @@ export const layer = Layer.effect(
         return { status: "skipped" }
       const held = precomputed.get(context.session.id)
       precomputed.delete(context.session.id)
-      const native = context.model.compaction?.type === "native"
-      const model = yield* selectModel(context, settings.buffer, native)
-      // The provider just rejected this context, so the estimate ran low; the first attempt already aims below it.
-      const budget =
-        trigger.reason === "overflow"
-          ? Math.min(model.cap, Math.floor(total(trigger.estimate ?? estimatePrompt(context)) * SHRINK_STEPS[0]))
-          : model.cap
+      return yield* attempt(trigger, held, true)
+    })
 
-      const selected = model.context === context ? trigger : { ...trigger, context: model.context }
-      // The runner opened the manual compaction's message when it delivered the `/compact` item. An automatic one
-      // opens here, before any wait, so a background summary still being written shows as a running compaction.
-      if (trigger.reason !== "manual")
-        yield* bus.publish(SessionEvent.Compaction.Started, { sessionID: context.session.id, reason: "auto" })
-      const swapped = held ? yield* usePrecomputed(selected, held, budget, native) : undefined
-      const compaction = swapped
-        ? Effect.succeed(swapped)
-        : native
-          ? compactNatively(selected, budget, settings.keep)
-          : summarize(selected, budget, settings.keep)
-      return yield* compaction.pipe(
-        Effect.matchEffect({
-          // A window replays only on the model it is stamped with. One a hook supplied for a summary was not written by
-          // the compaction agent's model, so it belongs to the session's model.
-          onSuccess: (result) => publish(result.native === undefined ? selected : trigger, result),
-          onFailure: (failure) => publish(selected, failure),
-        }),
-      )
+    /** Fork (see FORK.md): runs again, under the same marker, on the account a limited one hands the Session to. */
+    const attempt = (trigger: Trigger, held: Precomputed | undefined, first: boolean): Effect.Effect<Outcome> =>
+      Effect.gen(function* () {
+        const settings = state.get()
+        const context = trigger.context
+        const native = context.model.compaction?.type === "native"
+        // Once moved, the Session's own model compacts: the compaction agent's may be tied to the limited account.
+        const model = yield* selectModel(context, settings.buffer, native || !first)
+        // The provider just rejected this context, so the estimate ran low; the first attempt already aims below it.
+        const budget =
+          trigger.reason === "overflow"
+            ? Math.min(model.cap, Math.floor(total(trigger.estimate ?? estimatePrompt(context)) * SHRINK_STEPS[0]))
+            : model.cap
+
+        const selected = model.context === context ? trigger : { ...trigger, context: model.context }
+        // The runner opened the manual compaction's message when it delivered the `/compact` item. An automatic one
+        // opens here, before any wait, so a background summary still being written shows as a running compaction.
+        if (first && trigger.reason !== "manual")
+          yield* bus.publish(SessionEvent.Compaction.Started, { sessionID: context.session.id, reason: "auto" })
+        const swapped = held ? yield* usePrecomputed(selected, held, budget, native) : undefined
+        const compaction = swapped
+          ? Effect.succeed(swapped)
+          : native
+            ? compactNatively(selected, budget, settings.keep)
+            : summarize(selected, budget, settings.keep)
+        return yield* compaction.pipe(
+          Effect.matchEffect({
+            // A window replays only on the model it is stamped with. One a hook supplied for a summary was not written by
+            // the compaction agent's model, so it belongs to the session's model.
+            onSuccess: (result) => publish(result.native === undefined ? selected : trigger, result),
+            onFailure: (failure) =>
+              failure.moved
+                ? moved(trigger).pipe(
+                    Effect.flatMap((next) => (next ? attempt(next, undefined, false) : publish(selected, failure))),
+                  )
+                : publish(selected, failure),
+          }),
+        )
+      })
+
+    const moved = Effect.fnUntraced(function* (trigger: Trigger) {
+      const session = yield* store.get(trigger.context.session.id)
+      if (!session) return undefined
+      const model = yield* models
+        .resolve(session, catalog.available, { kind: "compaction", agent: trigger.context.agent.id })
+        .pipe(Effect.orElseSucceed(() => undefined))
+      if (!model) return undefined
+      // What a model reads of the history depends on it: another one's native window means nothing to it.
+      const messages = yield* SessionHistory.load(db, session.id, model).pipe(Effect.orElseSucceed(() => undefined))
+      return messages && { ...trigger, context: { ...trigger.context, session, model, messages } }
     })
 
     /**
@@ -865,8 +895,17 @@ export const layer = Layer.effect(
           model: context.model.ref,
           hook: prepared.retry,
           retry: cause.isRetryable,
+          // A background summary is only a head start: it neither moves the Session nor asks for an account.
+          ...(background
+            ? {}
+            : accounts.refused({
+                sessionID: context.session.id,
+                credentialID: context.model.credentialID,
+                reason: cause.reason,
+              })),
         })
         if (!decision.retry) return yield* Effect.fail<Failure>({ error })
+        if (decision.moved) return yield* Effect.fail<Failure>({ error, moved: true })
         yield* Effect.sleep(decision.delay)
       }
     })
@@ -1150,6 +1189,7 @@ export const node = makeLocationNode({
     Model.node,
     SessionModelRequest.node,
     SessionRunnerModel.node,
+    SessionAccountSwitch.node,
     SessionStore.node,
   ],
 })

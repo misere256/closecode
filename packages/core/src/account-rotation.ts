@@ -28,6 +28,30 @@ export interface TakeOver {
   readonly variant?: Model.VariantID
 }
 
+/** What the Session needs from the account that takes over. */
+export interface Needs {
+  /** The Session uses the computer, so the model has to see images. */
+  readonly images?: boolean
+}
+
+/** An account the user can go on with, and the model it serves with when it is another provider's. */
+export interface Choice {
+  readonly credentialID: Credential.ID
+  readonly integrationID: Integration.ID
+  readonly provider: string
+  readonly label: string
+  readonly model?: Model.Info
+  readonly variant?: Model.VariantID
+  /** The Session needs a model that sees images, and this account has none. */
+  readonly blind: boolean
+}
+
+export interface Choices {
+  /** The limited account's name. */
+  readonly from: string | undefined
+  readonly accounts: ReadonlyArray<Choice>
+}
+
 export interface Interface {
   /** Every account in rotation order, with what the settings page shows of it. */
   readonly info: () => Effect.Effect<Info>
@@ -40,12 +64,22 @@ export interface Interface {
   readonly takeOver: (
     from: Credential.ID,
     current: { readonly integrationID: Integration.ID; readonly model: Model.Info; readonly variant?: Model.VariantID },
+    needs?: Needs,
   ) => Effect.Effect<TakeOver | undefined>
+  /**
+   * Every account free to go on in place of `from`, in rotation order, for the user to choose from: those kept out of
+   * the automatic rotation included.
+   */
+  readonly choices: (from: Credential.ID, needs?: Needs) => Effect.Effect<Choices>
   /**
    * Sets aside the credential that served a call the provider refused for a limit, and tells whether another account
    * can take over the next attempt. Any other failure, or an unknown credential, leaves the rotation as it is.
    */
-  readonly rotate: (credentialID: Credential.ID | undefined, reason: AIError["reason"]) => Effect.Effect<boolean>
+  readonly rotate: (
+    credentialID: Credential.ID | undefined,
+    reason: AIError["reason"],
+    needs?: Needs,
+  ) => Effect.Effect<boolean>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/AccountRotation") {}
@@ -119,7 +153,10 @@ export const layer = Layer.effect(
         models: Object.fromEntries(
           [...byIntegration].map(([integrationID, list]) => [
             integrationID,
-            list.map((model) => ({ ref: Model.Ref.make({ providerID: model.providerID, id: model.id }), name: model.name })),
+            list.map((model) => ({
+              ref: Model.Ref.make({ providerID: model.providerID, id: model.id }),
+              name: model.name,
+            })),
           ]),
         ),
       } satisfies Info
@@ -127,7 +164,12 @@ export const layer = Layer.effect(
 
     const takeOver = Effect.fn("AccountRotation.takeOver")(function* (
       from: Credential.ID,
-      current: { readonly integrationID: Integration.ID; readonly model: Model.Info; readonly variant?: Model.VariantID },
+      current: {
+        readonly integrationID: Integration.ID
+        readonly model: Model.Info
+        readonly variant?: Model.VariantID
+      },
+      needs?: Needs,
     ) {
       if (!(yield* limits.settings()).enabled) return undefined
       const byIntegration = yield* modelsByIntegration()
@@ -135,20 +177,46 @@ export const layer = Layer.effect(
         if (account.credentialID === from || !account.enabled || account.needsAuth) continue
         if ((yield* limits.until(account.credentialID)) !== undefined) continue
         if (account.integrationID === current.integrationID)
-          return { credentialID: account.credentialID, integrationID: account.integrationID, model: current.model, variant: current.variant }
-        const list = byIntegration.get(account.integrationID) ?? []
-        const chosen = account.model
-        const found = chosen && list.find((item) => item.providerID === chosen.providerID && item.id === chosen.id)
-        const model = found ?? list[0]
-        if (!model) continue
-        return {
-          credentialID: account.credentialID,
-          integrationID: account.integrationID,
-          model,
-          ...(found && chosen?.variant !== undefined ? { variant: chosen.variant } : {}),
-        }
+          return {
+            credentialID: account.credentialID,
+            integrationID: account.integrationID,
+            model: current.model,
+            variant: current.variant,
+          }
+        const served = serving(byIntegration.get(account.integrationID) ?? [], account.model, needs)
+        if (!served) continue
+        return { credentialID: account.credentialID, integrationID: account.integrationID, ...served }
       }
       return undefined
+    })
+
+    const choices = Effect.fn("AccountRotation.choices")(function* (from: Credential.ID, needs?: Needs) {
+      const byIntegration = yield* modelsByIntegration()
+      const list = yield* accounts(byIntegration)
+      const limited = list.find((account) => account.credentialID === from)
+      const free = yield* Effect.filter(list, (account) =>
+        account.credentialID === from || account.needsAuth
+          ? Effect.succeed(false)
+          : limits.until(account.credentialID).pipe(Effect.map((until) => until === undefined)),
+      )
+      return {
+        from: limited?.label,
+        accounts: free.flatMap((account): Choice[] => {
+          const shown = {
+            credentialID: account.credentialID,
+            integrationID: account.integrationID,
+            provider: account.provider,
+            label: account.label,
+          }
+          // The Session keeps its model on another account of the same provider.
+          if (account.integrationID === limited?.integrationID) return [{ ...shown, blind: false }]
+          const models = byIntegration.get(account.integrationID) ?? []
+          const served = serving(models, account.model, needs)
+          if (served) return [{ ...shown, ...served, blind: false }]
+          const blind = serving(models, account.model)
+          return blind ? [{ ...shown, ...blind, blind: true }] : []
+        }),
+      }
     })
 
     return Service.of({
@@ -158,14 +226,23 @@ export const layer = Layer.effect(
         return yield* info()
       }),
       takeOver,
-      rotate: Effect.fn("AccountRotation.rotate")(function* (credentialID, reason) {
+      choices,
+      rotate: Effect.fn("AccountRotation.rotate")(function* (credentialID, reason, needs) {
         if (credentialID === undefined || !AccountLimits.isLimit(reason)) return false
         yield* limits.mark(credentialID, reason)
         // Whatever model the next attempt runs on, any account able to take over is enough to retry at once.
         const byIntegration = yield* modelsByIntegration()
         if (!(yield* limits.settings()).enabled) return false
-        for (const account of yield* accounts(byIntegration)) {
+        const list = yield* accounts(byIntegration)
+        const from = list.find((account) => account.credentialID === credentialID)
+        for (const account of list) {
           if (account.credentialID === credentialID || !account.enabled || account.needsAuth) continue
+          // `takeOver` skips it too: retrying for it would come back to the limited account at once, again and again.
+          if (
+            account.integrationID !== from?.integrationID &&
+            !serving(byIntegration.get(account.integrationID) ?? [], account.model, needs)
+          )
+            continue
           if ((yield* limits.until(account.credentialID)) === undefined) return true
         }
         return false
@@ -179,6 +256,18 @@ export const node = makeLocationNode({
   layer,
   deps: [AccountLimits.node, Integration.node, Provider.node, Model.node],
 })
+
+/**
+ * The model an account serves another provider's Session with: the one chosen for it, else its provider's first. When
+ * the Session needs images, a model that cannot see them gives way to the first that can.
+ */
+function serving(models: ReadonlyArray<Model.Info>, chosen: Model.Ref | undefined, needs?: Needs) {
+  const able = needs?.images ? models.filter(Model.seesImages) : models
+  const found = chosen && able.find((item) => item.providerID === chosen.providerID && item.id === chosen.id)
+  const model = found ?? able[0]
+  if (!model) return undefined
+  return { model, ...(found && chosen?.variant !== undefined ? { variant: chosen.variant } : {}) }
+}
 
 /**
  * Accounts in rotation order: those the user placed first, in the saved order, with their switch and model; then the

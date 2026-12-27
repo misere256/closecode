@@ -34,6 +34,8 @@ export interface Interface {
   /** The rotation order and switches the user saved. */
   readonly settings: () => Effect.Effect<AccountRotation.Settings>
   readonly save: (settings: AccountRotation.Settings) => Effect.Effect<void>
+  /** Sessions using the computer now: an account whose model cannot see images never takes one over. */
+  readonly needImages: Set<string>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/AccountLimits") {}
@@ -48,6 +50,7 @@ export const make = (file?: string): Interface => {
     return saved
   }
   return {
+    needImages: new Set(),
     mark: Effect.fn("AccountLimits.mark")(function* (credentialID, reason) {
       const now = yield* Clock.currentTimeMillis
       const end = Math.max(limitEnd(reason, now), limited.get(credentialID) ?? 0)
@@ -90,12 +93,19 @@ export const isLimit = (reason: AIError["reason"]): boolean =>
  * `resets_in_seconds` or `resets_at`), else an hour from now. Never sooner than `MINIMUM_MS`.
  */
 export function limitEnd(reason: AIError["reason"], now: number) {
-  const asked =
-    (reason._tag === "RateLimit" || reason._tag === "QuotaExceeded") && reason.retryAfterMs !== undefined
-      ? now + reason.retryAfterMs
-      : bodyReset("body" in reason ? reason.body : undefined, now)
-  return Math.max(asked ?? now + DEFAULT_MS, now + MINIMUM_MS)
+  return Math.max(asked(reason, now) ?? now + DEFAULT_MS, now + MINIMUM_MS)
 }
+
+/** When the limit lifts as the provider says it, or undefined when it does not. */
+export function asked(reason: AIError["reason"], now: number) {
+  if ((reason._tag === "RateLimit" || reason._tag === "QuotaExceeded") && reason.retryAfterMs !== undefined)
+    return now + reason.retryAfterMs
+  return bodyReset("body" in reason ? reason.body : undefined, now)
+}
+
+/** Whether waiting is no answer: a used-up quota, or a limit known to outlast a per-minute throttle. */
+export const isLasting = (reason: AIError["reason"]) =>
+  reason._tag === "QuotaExceeded" || (isLimit(reason) && (asked(reason, 0) ?? 0) > MINIMUM_MS)
 
 function bodyReset(body: string | undefined, now: number) {
   if (!body) return undefined

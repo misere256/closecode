@@ -11,6 +11,7 @@ import type { PluginHooks } from "../../plugin/hooks.js"
 import { SessionEvent } from "../event.js"
 import { SessionMessage } from "../message.js"
 import { SessionSchema } from "../schema.js"
+import type { SessionAccountSwitch } from "./account-switch.js"
 
 interface Input {
   readonly cause: AIError
@@ -24,12 +25,16 @@ interface Input {
    * tells whether another account can serve the next attempt. A step that can move to another account retries at once.
    */
   readonly rotate?: Effect.Effect<boolean>
+  /** Fork: asks the user which account goes on when none takes over on its own. See `SessionAccountSwitch`. */
+  readonly choose?: SessionAccountSwitch.Refused["choose"]
 }
 
 export interface Decision {
   readonly retry: true
   readonly attempt: number
   readonly delay: number
+  /** Fork: another account serves the next attempt, so whatever was prepared for this one is resolved again. */
+  readonly moved?: boolean
 }
 
 export const policy = (sessionID: SessionSchema.ID) =>
@@ -40,7 +45,13 @@ export const policy = (sessionID: SessionSchema.ID) =>
       Effect.gen(function* () {
         // A refused account always leaves the rotation for good, so these retries end once every account is limited.
         const rotated = input.rotate !== undefined && (yield* input.rotate)
-        const next = rotated ? { attempt: ++rotations, delay: 0, retry: true } : yield* decide(input)
+        const usual = rotated ? undefined : yield* decide(input)
+        // A short throttle is waited out as usual; the user is asked once waiting is no answer.
+        const answer =
+          !rotated && input.choose && (input.choose.lasting || !usual?.retry) ? yield* input.choose.ask : undefined
+        if (answer === "stopped") return { retry: false as const }
+        const moved = rotated || answer === "moved"
+        const next = moved ? { attempt: ++rotations, delay: 0, retry: true } : usual
         if (!next) return { retry: false as const }
         const event: PluginHooks.Domains["session"]["retry"] = {
           sessionID,
@@ -56,7 +67,7 @@ export const policy = (sessionID: SessionSchema.ID) =>
           Number.isFinite(event.decision.delay) && event.decision.delay >= 0
             ? Math.ceil(event.decision.delay)
             : next.delay
-        return { retry: true as const, attempt: next.attempt, delay: normalized }
+        return { retry: true as const, attempt: next.attempt, delay: normalized, ...(moved ? { moved } : {}) }
       })
   })
 

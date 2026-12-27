@@ -91,8 +91,19 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
     `<state>/account-rotation.json` (dossier d'état de l'app, jamais le dossier du projet) et exposés par
     `GET` / `PUT /api/experimental/rotation` ; un compte ajouté plus tard se place en fin de liste, actif ;
   - l'épinglage de la session n'est pas modifié : son compte la sert de nouveau dès que sa limite est levée ;
-  - quand aucun autre compte n'est libre, ou que la rotation est désactivée, le comportement d'origine s'applique
-    (attente du délai ou erreur) ;
+  - quand aucun autre compte n'est libre, le comportement d'origine s'applique (attente du délai ou erreur) ;
+  - la compaction de l'historique change de compte comme une étape : elle recommence sur le compte qui prend le
+    relais. Un résumé préparé en arrière-plan n'en change pas et ne pose pas de question ;
+  - rotation désactivée (`session/runner/account-switch.ts`) : la session demande si elle doit reprendre avec un
+    autre compte, et lequel. La question est un formulaire ordinaire, donc visible dans l'app, le terminal, la page
+    iPhone et ses notifications. Elle propose tous les comptes libres, y compris hors rotation. Elle est posée tout
+    de suite pour un quota épuisé ou une attente de plus d'une minute ; une limite par minute est d'abord attendue
+    comme d'habitude. Le choix est durable : le compte est épinglé, et le modèle de la session change si le
+    fournisseur change. « Arrêter ici », ou fermer la question, arrête le tour. Une session et ses sous-agents
+    partagent une seule question. `opencode run`, sans personne pour répondre, annule la question et s'arrête ;
+  - pendant le contrôle de l'ordinateur, seul un compte dont un modèle voit les images prend le relais tout seul (le
+    modèle choisi pour lui, sinon le premier qui voit) ; la question signale ceux qui ne voient pas l'écran. Les
+    autorisations d'applications sont conservées, et la souris et Échap sont rendus pendant une question ;
   - les limites vivent en mémoire, partagées par tous les dossiers du processus : un redémarrage les oublie et le
     prochain refus remet le compte de côté ;
   - en changeant de fournisseur, le raisonnement chiffré et les signatures d'un fournisseur ne sont pas rejoués à
@@ -102,6 +113,8 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
   `session-runner-retry.test.ts`. Vérifié de bout en bout contre un serveur isolé et deux faux fournisseurs :
   une session Claude limitée continue sur ChatGPT avec son modèle choisi, et plus aucune bascule n'a lieu une fois
   ChatGPT mis hors rotation.
+  Rotation désactivée, compaction et contrôle de l'ordinateur : `session-account-switch.test.ts`, et de bout en bout
+  avec de faux fournisseurs et la Calculatrice, question répondue dans l'app comprise.
 - Comptes Claude par abonnement (`plugin/provider/claude-agent/subscription.ts`) : la méthode « Claude subscription
   (Pro / Max) » de l'intégration `Claude Agent` lance le `claude auth login` officiel dans un dossier propre au
   compte (`<data>/claude-accounts/<id>`). Claude Code y garde et renouvelle la connexion ; le compte enregistré
@@ -119,13 +132,13 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
 - Limites et rotation automatique (voir « Rotation automatique des comptes » plus bas) : quand le serveur bascule
   une session, une notification « La session continue sur B » le dit, et la pastille affiche « B (bascule auto) »
   tant que le compte choisi est limité. Quand aucun autre compte n'est libre, la notification « A a atteint une
-  limite » donne l'heure du nouvel essai automatique, ou invite à ajouter un compte. Le changement de compte
+  limite » donne l'heure du nouvel essai automatique, ou invite à choisir ou ajouter un compte. Le changement de compte
   manuel reste possible à tout moment.
 - Commande « Changer de compte » dans la palette.
 - Paramètres › Comptes (`rotation.js`, première partie de la page) : tous les comptes, tous fournisseurs confondus, dans l'ordre où
   ils prennent le relais. On les réordonne par glisser-déposer ou avec les flèches ; un interrupteur par compte le
   retire de la bascule automatique (il reste choisissable dans la pastille), un menu choisit le modèle qu'il sert
-  quand il relaie un autre fournisseur, et un interrupteur général coupe la rotation. Chaque changement est
+  quand il relaie un autre fournisseur, et un interrupteur général coupe la rotation : CloseCode demande alors quel compte prend la suite. Chaque changement est
   enregistré aussitôt. Le bouton ⚙ d'une ligne ouvre les paramètres du compte. Commande « Comptes : ordre de rotation » dans la palette.
 - Barre latérale (`sidebar.js`) : une section « Comptes » liste chaque compte connecté, tous fournisseurs
   confondus, avec une barre par fenêtre de quota (pourcentage utilisé, délai avant réinitialisation ; orange à
@@ -466,8 +479,9 @@ Les mentions « à construire » désignent les features qui restent à impléme
 
 - **Rotation automatique des comptes à l'atteinte des quotas (fait).** Quand un compte atteint sa limite,
   CloseCode bascule automatiquement vers le compte suivant de la liste ordonnée dans les Paramètres, quel que soit
-  son fournisseur : la session continue sans interruption, historique et contexte compris. Chaque compte peut être
-  retiré de la rotation. Détails dans « Moteur ».
+  son fournisseur : la session continue sans interruption, historique et contexte compris, même pendant le contrôle
+  de l'ordinateur. Chaque compte peut être retiré de la rotation. Bascule coupée, CloseCode demande quel compte
+  prend la suite. Détails dans « Moteur ».
 - **Connexion avec un compte Claude à abonnement (fait).** Chaque abonnement Claude se connecte via le CLI officiel
   `claude`, dans un dossier qui lui est propre : pas besoin de clé API Anthropic, et autant de comptes que voulu.
 - **DeepSeek : clés API officielles uniquement.** DeepSeek ne propose aucune connexion par compte pour les

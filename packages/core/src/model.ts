@@ -420,6 +420,11 @@ function preferFree(models: Info[]) {
   return [...picks, ...models.filter((model) => !picks.includes(model))]
 }
 
+/** Fork: whether the model can look at a screenshot, as using the computer needs. */
+export function seesImages(model: Pick<Info, "capabilities">) {
+  return model.capabilities.input.some((item) => item.startsWith("image"))
+}
+
 export function supportsText(model: Pick<Info, "capabilities">) {
   return (
     (model.capabilities.input.length === 0 || model.capabilities.input.some((item) => item.startsWith("text"))) &&
