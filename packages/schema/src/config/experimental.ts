@@ -96,6 +96,11 @@ export class Info extends Schema.Class<Info>("ConfigExperimental.Info")({
         "Iroh relay server URLs (`http://` or `https://`) for machine connections. Omit to use n0's public relays, set to `false` or `[]` to disable relays (direct UDP only), or provide one or more custom relay URLs. Changes take effect on server restart.",
     }),
   sandbox: Sandbox.pipe(optional),
+  // Fork (see FORK.md): automatic approvals.
+  approvals: Schema.Literals(["rules", "auto"]).pipe(optional).annotate({
+    description:
+      'How the agent\'s actions are approved: "rules" (the permission rules alone, the default) or "auto" (a model also checks each action only a blanket rule allows, and you are asked about the risky ones). A project can turn the check on, not off.',
+  }),
   // Fork (see FORK.md): Settings › Privacy.
   model_catalog: Schema.Boolean.pipe(optional).annotate({
     description:

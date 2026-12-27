@@ -287,6 +287,17 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   à `/api/experimental/webpush` ; son service worker affiche les notifications et ouvre la session touchée. Le
   serveur envoie ce qu'il envoie à l'app téléphone d'OpenCode (session terminée, question ou permission en
   attente), selon la cloche de chaque session. Le téléphone doit joindre le serveur par HTTPS, comme pour la PWA.
+- Approbations automatiques, comme l'« auto mode » de Claude Code et l'« auto-review » de Codex : Réglages › Sécurité
+  écrit `experimental.approvals` (`rules`, par défaut, ou `auto` ; un projet peut activer le contrôle, jamais le couper).
+  En `auto`, `Permission.assert` (`packages/core/src/permission.ts`) soumet à une IA chaque action que seule une règle
+  générale autorise. `packages/core/src/permission/review.ts` dit lesquelles : ni les lectures, ni les fichiers du projet, ni
+  les commandes connues pour ne faire que lire ; une règle précise ou un « Toujours autoriser » dispense aussi du contrôle, et
+  une règle « demander » s'adresse toujours à vous. L'IA (`packages/core/src/plugin/approvals.ts`) est le petit modèle du
+  compte de la session, sinon son modèle. Elle ne voit que vos messages et l'action, jamais les résultats d'outils ni ce que
+  dit l'agent, pour qu'une page piégée ne puisse pas plaider sa cause. Une action jugée risquée, ou un contrôle qui échoue
+  (quota, réseau, réponse illisible), affiche une demande avec la raison, même si l'app accepte tout ; sans personne
+  (automatisation), l'action est refusée. C'est un filet de sécurité, pas une garantie : l'IA peut se tromper.
+  Quitter le bac à sable (`unsandboxed`) n'est plus couvert par la règle générale : l'app demande, ou l'IA juge en `auto`.
 - Bac à sable Windows des commandes de l'agent, comme le mode « non élevé » de Codex (`windows-sandbox-rs`) :
   `closecode-sandbox.exe` (`packages/desktop/apps/sandbox`) lance la commande avec un jeton restreint
   (`CreateRestrictedToken` avec `WRITE_RESTRICTED` et `LUA_TOKEN`), dans un job qui la tue avec tout son arbre.
@@ -294,7 +305,7 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   d'état de l'app) et une ACE qui l'autorise ; `.git`, `.opencode` et `.agents` reçoivent une ACE qui le refuse.
   Les lectures ne sont pas limitées. Sans réseau, proxys, pip, npm, cargo et git sont mis hors ligne et ssh/scp
   remplacés par des scripts qui échouent : comme chez Codex, c'est consultatif, un programme peut passer outre.
-  Réglages › Bac à sable (`packages/desktop/plugins/sandbox`) écrit `experimental.sandbox` (`mode` :
+  Réglages › Sécurité (`packages/desktop/plugins/sandbox`) écrit `experimental.sandbox` (`mode` :
   `off` par défaut, `workspace-write` ou `read-only` ; `network` ; `writable_roots`). `Shell.create`
   (`packages/core/src/shell.ts`, `packages/core/src/sandbox.ts`) n'enveloppe que les commandes locales de
   l'agent, pas les terminaux de l'utilisateur. Quand le bac à sable bloque une commande légitime, l'agent peut la

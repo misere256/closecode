@@ -1,4 +1,5 @@
-// CloseCode (see FORK.md): Settings › Sandbox. Turns on the Windows sandbox for the agent's shell commands
+// CloseCode (see FORK.md): Settings › Security. Chooses how the agent's actions are approved (experimental.approvals),
+// and turns on the Windows sandbox for the agent's shell commands
 // (closecode-sandbox.exe, packages/desktop/apps/sandbox), set as Codex's: where commands may write, whether they keep
 // the network, and which other folders they may write in. Read from GET /api/config (the latest
 // experimental.sandbox, as the server reads it) and saved with PATCH /api/experimental/config.
@@ -19,7 +20,8 @@ module.exports = plugin.defineWindow((ctx) => {
     const changed = ctx.CreateSignal();
 
     // `phase`: idle (nothing read yet), loading, ready, failed. `settings`: experimental.sandbox as saved.
-    const store = { phase: "idle", settings: {}, error: null, saving: false };
+    // `auto`: whether a model checks the agent's actions.
+    const store = { phase: "idle", settings: {}, auto: false, error: null, saving: false };
     let disposed = false;
     ctx.Disposing.Connect(() => {
         disposed = true;
@@ -51,6 +53,10 @@ module.exports = plugin.defineWindow((ctx) => {
                 .filter((entry) => entry && entry.type === "document" && entry.info && entry.info.experimental && entry.info.experimental.sandbox)
                 .pop();
             store.settings = latest ? Object.assign({}, latest.info.experimental.sandbox) : {};
+            // Any document can turn the check on and none can turn it off, as the server reads it.
+            store.auto = res.json.some(
+                (entry) => entry && entry.type === "document" && entry.info && entry.info.experimental && entry.info.experimental.approvals === "auto",
+            );
             store.phase = "ready";
             store.error = null;
         } else {
@@ -72,6 +78,23 @@ module.exports = plugin.defineWindow((ctx) => {
         }
         if (!res || !res.ok) {
             store.settings = previous;
+            Toast.Error(I18n.T("saveFailed"), failure(res));
+        }
+        redraw();
+    }
+
+    async function saveApprovals(auto) {
+        const previous = store.auto;
+        store.auto = auto;
+        store.saving = true;
+        redraw();
+        const res = await Server.RequestAsync("PATCH", "/api/experimental/config", { experimental: { approvals: auto ? "auto" : null } });
+        store.saving = false;
+        if (disposed) {
+            return;
+        }
+        if (!res || !res.ok) {
+            store.auto = previous;
             Toast.Error(I18n.T("saveFailed"), failure(res));
         }
         redraw();
@@ -147,6 +170,25 @@ module.exports = plugin.defineWindow((ctx) => {
         }
         const mode = MODES.includes(store.settings.mode) ? store.settings.mode : "off";
         return ui.col({ key: "sandbox-body", w: "full", gap: 14 }, [
+            ui.settingsList({ key: "approvals-settings" }, [
+                ui.settingsRow(
+                    { id: "approvals-mode", title: I18n.T("approvals"), description: I18n.T(store.auto ? "approvals.auto.description" : "approvals.rules.description") },
+                    ui.select({
+                        key: "approvals-mode-select",
+                        label: I18n.T("approvals"),
+                        value: store.auto ? "auto" : "rules",
+                        options: ["rules", "auto"].map((value) => ({ value, label: I18n.T(`approvals.${value}`) })),
+                        disabled: store.saving,
+                        w: 220,
+                        onChange: (event) => {
+                            if (event && typeof event.value === "string" && (event.value === "auto") !== store.auto) {
+                                task.spawn(() => saveApprovals(event.value === "auto"));
+                            }
+                        },
+                    }),
+                ),
+            ]),
+            ui.text(I18n.T("intro"), MUTED),
             ui.settingsList({ key: "sandbox-settings" }, [
                 ui.settingsRow(
                     { id: "sandbox-mode", title: I18n.T("mode"), description: I18n.T(`mode.${mode}.description`) },
@@ -187,6 +229,11 @@ module.exports = plugin.defineWindow((ctx) => {
         description: I18n.T("description"),
         entries: [
             {
+                id: "approvals-mode",
+                title: I18n.T("approvals"),
+                keywords: "auto approve approval review permissions ask risky automatic approbation automatique vérifier demander risque",
+            },
+            {
                 id: "sandbox-mode",
                 title: I18n.T("mode"),
                 keywords: "sandbox codex security restricted write network isolation bac à sable sécurité écriture réseau isoler",
@@ -197,7 +244,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 task.spawn(load);
             }
             return view.Memo("sandbox-page", `${changed.Version()}:${I18n.Locale().id}`, () =>
-                ui.col({ key: "sandbox-page", w: "full", gap: 14 }, [ui.text(I18n.T("intro"), MUTED), body()]),
+                ui.col({ key: "sandbox-page", w: "full", gap: 14 }, [body()]),
             );
         },
     });
@@ -205,7 +252,7 @@ module.exports = plugin.defineWindow((ctx) => {
     ctx.AddCommand({
         id: "sandbox.open",
         title: I18n.T("cmdOpen"),
-        keywords: "sandbox security bac à sable sécurité",
+        keywords: "sandbox security approvals auto bac à sable sécurité approbations",
         group: I18n.T("title"),
         run: () => {
             store.phase = "idle";

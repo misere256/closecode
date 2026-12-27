@@ -334,7 +334,7 @@ const layer = Layer.effect(
 /** Variant IDs that minimize reasoning output, in preference order. */
 const MINIMAL_REASONING_VARIANTS = ["none", "minimal", "low"].map((id) => Model.VariantID.make(id))
 
-const minimalVariant = (info: Model.Info) =>
+export const minimalVariant = (info: Model.Info) =>
   MINIMAL_REASONING_VARIANTS.find((id) => info.variants.some((item) => item.id === id))
 
 /**

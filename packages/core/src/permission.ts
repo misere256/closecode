@@ -19,6 +19,7 @@ import { InteractionSettlement } from "./session/interaction-settlement.js"
 import { SessionSchema } from "./session/schema.js"
 import { SessionStore } from "./session/store.js"
 import { PermissionPolicy } from "./permission/policy.js"
+import { PermissionReview } from "./permission/review.js"
 import { PermissionSaved } from "./permission/saved.js"
 import { PluginHooks } from "./plugin/hooks.js"
 
@@ -200,6 +201,7 @@ const layer = Layer.effect(
     const sessions = yield* SessionStore.Service
     const saved = yield* PermissionSaved.Service
     const hooks = yield* PluginHooks.Service
+    const reviewer = yield* PermissionReview.Service
     const options = yield* evaluateOptions
     const pending = new Map<ID, Pending>()
     const parents = new Map<string, Tool.CallID>()
@@ -299,6 +301,53 @@ const layer = Layer.effect(
       }
     })
 
+    // Fork (see FORK.md): with automatic approvals, a model checks what the rules let through without naming it. What it
+    // doesn't clear is asked, or denied when nobody is present, so `allow` never comes back here for a risky action.
+    const reviewed = Effect.fnUntraced(function* (input: AssertInput) {
+      const result = yield* evaluateInput(input)
+      if (result.effect === "deny" || result.required === true) return result
+      if (!PermissionReview.enabled(yield* config.entries())) return result
+      const unattended = yield* Unattended
+      if (result.effect === "ask") {
+        // Rules and hooks ask for a person. Only leaving the sandbox asks by itself, and is the model's to judge.
+        if (input.action !== "unsandboxed") return result
+        if (PermissionPolicy.relevant(result.policy, input.action).some((rule) => rule.effect === "ask")) return result
+      }
+      if (result.effect === "allow") {
+        if (!PermissionReview.checks(input)) return result
+        const saves = yield* savedPolicy()
+        const named = input.resources.every((resource) =>
+          [result.policy, saves, ...(unattended === undefined ? [] : [PermissionPolicy.fromRules(unattended)])].some(
+            (policy) => PermissionReview.names(PermissionPolicy.evaluate(policy, input.action, resource, options), input.action),
+          ),
+        )
+        if (named && input.resources.length > 0) return result
+      }
+      const verdict = yield* reviewer.review({
+        sessionID: input.sessionID,
+        action: input.action,
+        resources: input.resources,
+        metadata: input.metadata,
+        source: row(input.source),
+      })
+      if (verdict.allow) return { effect: "allow" as const, policy: result.policy }
+      if (unattended !== undefined)
+        return {
+          effect: "deny" as const,
+          message: `Permission ${input.action} needs approval, and nobody is present to give it: ${verdict.reason ?? "the automatic check could not run"}`,
+          policy: result.policy,
+        }
+      return {
+        effect: "ask" as const,
+        message: verdict.reason ?? "The automatic check could not run, so this needs your approval.",
+        policy: result.policy,
+        // A client that accepts every request for the user must still show this one.
+        required: true,
+        // "Always" on a file edit covers every file, more than one flagged edit should grant.
+        save: input.action === "edit" || input.action === "unsandboxed" ? undefined : input.save,
+      }
+    })
+
     const blocked = (
       input: AssertInput,
       result: { readonly policy: PermissionPolicy.Policy; readonly message?: string },
@@ -357,7 +406,7 @@ const layer = Layer.effect(
     const assert = Effect.fn("Permission.assert")((input: AssertInput) =>
       Effect.gen(function* () {
         // A running step still borrows this Location after reload. Only creating a prompt needs an open Location.
-        const result = yield* evaluateInput(input)
+        const result = yield* reviewed(input)
         return yield* Effect.uninterruptibleMask((restore) =>
           Effect.gen(function* () {
             if (result.effect === "deny") return yield* blocked(input, result)
@@ -502,5 +551,6 @@ export const node = makeLocationNode({
     SessionStore.node,
     PermissionSaved.node,
     PluginHooks.node,
+    PermissionReview.node,
   ],
 })

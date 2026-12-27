@@ -1,12 +1,17 @@
 {
-  "title": "Sandbox",
-  "description": "Limit what the agent's commands can change on this computer",
+  "title": "Security",
+  "description": "How the agent's actions are approved, and where its commands may write",
   "intro": "As in Codex, the commands the agent runs (tests, scripts, installs) can run in a Windows sandbox: they read everything but write only where you allow. When a command needs more, the agent asks you to run it outside the sandbox.",
   "offline": "No server connected",
   "loading": "Loading…",
   "loadFailed": "Couldn't read the settings: {{error}}",
   "retry": "Try again",
-  "saveFailed": "Couldn't save the sandbox",
+  "saveFailed": "Couldn't save the security settings",
+  "approvals": "Approvals",
+  "approvals.rules": "Rules only",
+  "approvals.auto": "Automatic",
+  "approvals.rules.description": "The agent acts without asking, except where a permission rule asks you first.",
+  "approvals.auto.description": "An AI checks each action before it runs. Ordinary work goes through, and you are asked about the risky ones, with the reason. It uses a little of your account's quota and can be wrong.",
   "mode": "Sandbox",
   "mode.off": "Off",
   "mode.workspace-write": "Write in the project",
@@ -21,5 +26,5 @@
   "addFolder": "Add a folder",
   "remove": "Remove",
   "escape": "Only the agent's commands are affected, not your own terminals. The sandbox is Windows only.",
-  "cmdOpen": "Open the sandbox settings"
+  "cmdOpen": "Open security settings"
 }
