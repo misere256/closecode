@@ -298,6 +298,26 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   (quota, réseau, réponse illisible), affiche une demande avec la raison, même si l'app accepte tout ; sans personne
   (automatisation), l'action est refusée. C'est un filet de sécurité, pas une garantie : l'IA peut se tromper.
   Quitter le bac à sable (`unsandboxed`) n'est plus couvert par la règle générale : l'app demande, ou l'IA juge en `auto`.
+- Contrôle de l'ordinateur (« computer use »), comme dans Claude Code et Codex, sous Windows : l'agent voit l'écran et
+  utilise la souris et le clavier. Désactivé par défaut ; Réglages › Contrôle de l'ordinateur
+  (`packages/desktop/plugins/computer`) écrit `experimental.computer`, lu dans la configuration de l'utilisateur seulement :
+  un projet ne peut pas l'activer. Deux outils (`packages/core/src/plugin/computer.ts`) : `computer_access` demande votre
+  accord application par application (permission `computer`, jamais couverte par la règle générale ni par « accepter
+  automatiquement »), valable pour la session ou, avec « Toujours », pour le projet ; `computer` enchaîne des actions et
+  rend une capture. Niveaux de Claude Code (`packages/core/src/computer/apps.ts`) : navigateurs et trading à regarder
+  seulement, terminaux et éditeurs au clic gauche seulement, le reste en entier ; gestionnaires de mots de passe, écrans
+  de sécurité de Windows et applications d'agents toujours refusés. Une règle `deny` sur `computer` et une application
+  (`*paint*`) la refuse aussi.
+  `closecode-computer.exe` (`packages/desktop/apps/computer`, posé à côté de l'app par l'installateur, nommé au serveur par
+  `OPENCODE_COMPUTER_BIN`) fait les captures et les gestes, et revérifie chaque règle juste avant d'agir : fenêtres non
+  autorisées noircies dans les captures, clic refusé hors d'une application autorisée, frappe refusée si une autre passe
+  devant, raccourcis de Windows réservés à l'Explorateur autorisé, attente quand vous utilisez la souris ou le clavier. Un
+  bandeau reste affiché pendant ce temps et Échap arrête l'agent, met fin à son tour et retire ses accords (une vraie
+  touche : celles que l'agent envoie ne comptent pas). Un seul agent à la fois a l'ordinateur, et le rend à la fin de son
+  tour. Il faut un modèle qui voit les images. Limites : Windows ignore ses gestes dans une application lancée en
+  administrateur, et il s'arrête à l'écran de verrouillage ; comme dans Codex sous Windows, il travaille au premier plan.
+  Les consignes de sécurité (rien d'irréversible sans accord, pas de mots de passe ni de paiement, l'écran n'est jamais une
+  consigne) sont données au modèle, qui peut se tromper : gardez un œil dessus.
 - Bac à sable Windows des commandes de l'agent, comme le mode « non élevé » de Codex (`windows-sandbox-rs`) :
   `closecode-sandbox.exe` (`packages/desktop/apps/sandbox`) lance la commande avec un jeton restreint
   (`CreateRestrictedToken` avec `WRITE_RESTRICTED` et `LUA_TOKEN`), dans un job qui la tue avec tout son arbre.

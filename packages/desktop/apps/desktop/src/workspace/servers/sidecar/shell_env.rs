@@ -102,13 +102,17 @@ fn apply_service_overrides(env: &mut BTreeMap<String, String>, isolated: bool) {
     }
 
     // Fork (see FORK.md): the server runs from a copy of its executable (`cli::stage_cli`), so it
-    // doesn't find the sandbox helper that the setup puts beside the app.
-    if !env.contains_key("OPENCODE_SANDBOX_BIN")
-        && let Ok(exe) = std::env::current_exe()
-        && let helper = exe.with_file_name("closecode-sandbox.exe")
-        && helper.is_file()
+    // doesn't find the sandbox and computer use helpers that the setup puts beside the app.
+    for (name, file) in
+        [("OPENCODE_SANDBOX_BIN", "closecode-sandbox.exe"), ("OPENCODE_COMPUTER_BIN", "closecode-computer.exe")]
     {
-        env.insert("OPENCODE_SANDBOX_BIN".into(), helper.to_string_lossy().into_owned());
+        if !env.contains_key(name)
+            && let Ok(exe) = std::env::current_exe()
+            && let helper = exe.with_file_name(file)
+            && helper.is_file()
+        {
+            env.insert(name.into(), helper.to_string_lossy().into_owned());
+        }
     }
 
     apply_loopback_no_proxy(env);

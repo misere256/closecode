@@ -1,0 +1,19 @@
+{
+  "title": "Computer use",
+  "description": "Let the agent use applications on this computer",
+  "intro": "As in Claude Code and Codex, the agent can see your screen and use your mouse and keyboard, for what neither the terminal nor the browser can do. It asks first, application by application, and Escape stops it at any time.",
+  "offline": "No server connected",
+  "loading": "Loading…",
+  "loadFailed": "Couldn't read the settings: {{error}}",
+  "retry": "Try again",
+  "saveFailed": "Couldn't save the setting",
+  "toggle": "Allow computer use",
+  "toggleDescription": "Off, the agent cannot see or touch anything on screen. Windows only.",
+  "levels": "Browsers and trading applications can only be looked at, terminals and code editors only clicked, others used in full. Password managers, Windows' security screens and agents' own applications are always refused. The windows of applications you did not approve are blacked out in what the agent sees.",
+  "caution": "What the agent sees goes to the AI model of your account. A window can show text meant to mislead it: keep sensitive applications closed and watch what it does.",
+  "apps": "Always allowed applications",
+  "appsDescription": "The agent can use these without asking again in the projects where you chose “Always”.",
+  "appsEmpty": "None. The agent asks in each session.",
+  "remove": "Remove",
+  "cmdOpen": "Open computer use settings"
+}

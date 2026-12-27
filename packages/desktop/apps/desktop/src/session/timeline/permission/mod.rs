@@ -145,8 +145,17 @@ fn open_menu(s: &mut App, id: &str, server: &ServerKey, session: Option<&str>, t
     }
     use crate::popup::{Align, Item, Menu};
     use opencode_i18n::t;
+    // CloseCode (see FORK.md): the button allows computer use for the session, and the menu for good.
+    let computer = s.pending.iter().any(|p| {
+        p.id() == id && matches!(p, opencode_kit::model::Pending::Permission { action, .. } if action == "computer")
+    });
+    let other = if computer {
+        Item::new("always", t!("ui.permission.allowAlways"))
+    } else {
+        Item::new("once", t!("ui.permission.allowOnce"))
+    };
     let menu = Menu::new(t!("rune.permission.options"))
-        .item(Item::new("once", t!("ui.permission.allowOnce")))
+        .item(other)
         .above()
         .align(Align::End)
         .gap(6.0)

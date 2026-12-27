@@ -667,6 +667,8 @@
   "rune.tips.mobile.title": "Continue on your phone",
   "rune.toast.renameFailed": "Failed to rename session",
   "rune.toast.renameNoAnswer": "The server didn't confirm the new title in time, so the title it last accepted is back. Try again in a moment.",
+  "rune.tool.computer": "Used the computer",
+  "rune.tool.computerAccess": "Asked to use applications",
   "rune.tool.failed": "{{tool}} failed",
   "rune.undo.commentDiscarded": "Comment discarded",
   "rune.undo.draftClosed": "Draft closed",
@@ -714,6 +716,7 @@
   "rune.office.engine.retry": "Retry",
   "rune.office.engine.opening": "Opening document…",
   "rune.permission.allowAutomation": "Allow automation",
+  "rune.permission.allowSession": "Allow for this session",
   "rune.permission.automation": "Allow this automation to use {{action}}?",
   "rune.permission.automationRead": "Allow this automation to read files?",
   "rune.permission.command": "Run this command?",
@@ -879,5 +882,7 @@
   "rune.rewind.toast.code": "Code restored, conversation unchanged",
   "rune.rewind.toast.files": "Files changed: {{count}}",
   "rune.rewind.noFiles": "No files to restore",
-  "rune.rewind.noFiles.description": "The agent has changed nothing since this message, or the project doesn't use Git."
+  "rune.rewind.noFiles.description": "The agent has changed nothing since this message, or the project doesn't use Git.",
+  "rune.permission.computer": "Let the agent use this application?",
+  "rune.permission.computers": "Let the agent use these applications?"
 }

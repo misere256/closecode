@@ -120,6 +120,7 @@ import BrowserPlugin from "@opencode/plugin-browser"
 import { BrowserTunnelHost } from "@opencode/plugin-browser/experimental/tunnel-host"
 import { BrowserTunnelGateway } from "../experimental/browser-tunnel.js"
 import { CommandPlugin } from "./command.js"
+import { ComputerPlugin } from "./computer.js"
 import { IdentityPlugin } from "./identity.js"
 import { ForkNoticePlugin } from "./fork-notice.js"
 import { HomeMemoryPlugin } from "./home-memory.js"
@@ -240,6 +241,7 @@ const pre = [
   CommandPlugin.Plugin,
   GoalPlugin.Plugin,
   ApprovalsPlugin.Plugin,
+  ComputerPlugin.Plugin,
   SkillPlugin.Plugin,
   VcsHgPlugin.Plugin,
   ModelsDevPlugin,

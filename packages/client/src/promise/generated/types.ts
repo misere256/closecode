@@ -3299,6 +3299,8 @@ export type ConfigEntry =
           location_idle_timeout?: string | false
           machine_relays?: Array<string> | false
           sandbox?: ConfigExperimentalSandbox
+          computer?: boolean
+          approvals?: "rules" | "auto"
           model_catalog?: boolean
           policies?: Array<{
             action:
@@ -6107,6 +6109,8 @@ export type ExperimentalConfigUpdateInput = {
           readonly network?: boolean
           readonly writable_roots?: ReadonlyArray<string>
         } | null
+        readonly computer?: boolean | null
+        readonly approvals?: "rules" | "auto" | null
         readonly model_catalog?: boolean | null
       }
     | undefined

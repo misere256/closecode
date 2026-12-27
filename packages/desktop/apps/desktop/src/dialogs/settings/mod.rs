@@ -353,6 +353,7 @@ impl SettingsHost for App {
             (key("privacy"), PluginPagePlace::Rail(RailGroup::Accounts)),
             (key("personalize"), PluginPagePlace::Rail(RailGroup::Agent)),
             (key("sandbox"), PluginPagePlace::Rail(RailGroup::Agent)),
+            (key("computer"), PluginPagePlace::Rail(RailGroup::Agent)),
             (key("browser"), PluginPagePlace::Rail(RailGroup::Agent)),
             (key("transfer"), PluginPagePlace::Rail(RailGroup::Projects)),
             (key("devices"), PluginPagePlace::Inside(Page::Plugin(pairing.clone()))),

@@ -1,0 +1,49 @@
+//! `closecode-computer.exe`: CloseCode's computer use on Windows (see FORK.md), as in Claude Code and
+//! Codex. The server starts it when the agent first uses the computer and ends it when the turn does.
+//!
+//! It reads one JSON request a line on stdin (`{"id":1,"op":"left_click","x":10,"y":20,"grants":{...}}`)
+//! and writes one answer a line on stdout (`{"id":1,"ok":{...}}` or `{"id":1,"error":"..."}`). `grants` maps
+//! an application's id to what the user allowed: `view`, `click` or `full`. Every rule is applied here, right
+//! before the input is sent, because what is on screen can change between two requests:
+//!
+//! - a screenshot blacks out the windows of every other application
+//! - a click needs `click` or `full` on the application under the pointer, and only a plain left click passes with
+//!   `click`; typing needs `full` on the application in front
+//! - the user pressing Escape stops everything (`{"event":"stopped"}`), and the agent waits while they use the
+//!   mouse or keyboard
+//!
+//! `--apps` only lists the open and installed applications, and exits.
+//!
+//! A notice stays on screen the whole time. Only one of these runs at once in a Windows session.
+
+#![allow(
+    unsafe_code,
+    clippy::undocumented_unsafe_blocks,
+    clippy::let_underscore_must_use,
+    reason = "each file is a run of Win32 calls, whose failures leave nothing to undo"
+)]
+#![windows_subsystem = "windows"]
+
+#[cfg(target_os = "windows")]
+mod apps;
+#[cfg(target_os = "windows")]
+mod input;
+#[cfg(target_os = "windows")]
+mod keys;
+#[cfg(target_os = "windows")]
+mod notice;
+#[cfg(target_os = "windows")]
+mod requests;
+#[cfg(target_os = "windows")]
+mod screen;
+
+#[cfg(not(target_os = "windows"))]
+fn main() {
+    eprintln!("closecode-computer: computer use only runs on Windows");
+    std::process::exit(1);
+}
+
+#[cfg(target_os = "windows")]
+fn main() {
+    requests::serve();
+}

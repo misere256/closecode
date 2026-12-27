@@ -1,0 +1,19 @@
+{
+  "title": "Contrôle de l'ordinateur",
+  "description": "Laisser l'agent utiliser des applications sur cet ordinateur",
+  "intro": "Comme dans Claude Code et Codex, l'agent peut voir votre écran et utiliser votre souris et votre clavier, pour ce que ni le terminal ni le navigateur ne savent faire. Il demande d'abord votre accord, application par application, et Échap l'arrête à tout moment.",
+  "offline": "Aucun serveur connecté",
+  "loading": "Chargement…",
+  "loadFailed": "Impossible de lire les réglages : {{error}}",
+  "retry": "Réessayer",
+  "saveFailed": "Impossible d'enregistrer le réglage",
+  "toggle": "Autoriser le contrôle de l'ordinateur",
+  "toggleDescription": "Désactivé, l'agent ne peut rien voir ni toucher à l'écran. Windows seulement.",
+  "levels": "Les navigateurs et les applications de trading peuvent seulement être regardés, les terminaux et les éditeurs de code seulement cliqués, les autres utilisés entièrement. Les gestionnaires de mots de passe, les écrans de sécurité de Windows et les applications d'agents sont toujours refusés. Les fenêtres des applications que vous n'avez pas autorisées sont noircies dans ce que voit l'agent.",
+  "caution": "Ce que l'agent voit est envoyé au modèle d'IA de votre compte. Une fenêtre peut afficher un texte fait pour le tromper : gardez fermées les applications sensibles et surveillez ce qu'il fait.",
+  "apps": "Applications toujours autorisées",
+  "appsDescription": "L'agent les utilise sans redemander dans les projets où vous avez choisi « Toujours ».",
+  "appsEmpty": "Aucune. L'agent demande à chaque session.",
+  "remove": "Retirer",
+  "cmdOpen": "Ouvrir les réglages du contrôle de l'ordinateur"
+}

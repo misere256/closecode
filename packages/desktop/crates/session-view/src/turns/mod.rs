@@ -746,7 +746,7 @@ pub fn tool_title(name: &str) -> &str {
         "patch" | "apply_patch" => t!("ui.tool.patch"),
         "question" => t!("ui.tool.questions"),
         "skill" => t!("ui.tool.skill"),
-        _ => name,
+        _ => crate::tools::computer_title(name).unwrap_or(name),
     }
 }
 

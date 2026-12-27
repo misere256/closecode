@@ -221,7 +221,7 @@
 "experimental.flag.get":{"location":{"directory":"s3"}},
 "config.get":{"location":{"directory":"s3"}},
 "config.shells":{},
-"experimental.config.update":{"shell":"s1","agents":{"key":{"model":"s3"}},"experimental":{"mcp_apps":true,"env_secrets":true,"sandbox":{"mode":"off","network":true,"writable_roots":["s4"]},"model_catalog":true}},
+"experimental.config.update":{"shell":"s1","agents":{"key":{"model":"s3"}},"experimental":{"mcp_apps":true,"env_secrets":true,"sandbox":{"mode":"off","network":true,"writable_roots":["s4"]},"computer":true,"approvals":"rules","model_catalog":true}},
 "experimental.config.experimental.customize.get":{"location":{"directory":"s3"}},
 "experimental.config.experimental.customize.instructions":{"location":{"directory":"s3"},"scope":"global","text":"s0"},
 "experimental.config.experimental.customize.skill.save":{"location":{"directory":"s3"},"scope":"global","name":"s0","description":"s0","body":"s0"},

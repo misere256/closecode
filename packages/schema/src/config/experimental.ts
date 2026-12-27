@@ -20,7 +20,10 @@ export const Sandbox = Schema.Struct({
   writable_roots: Schema.Array(Schema.String).pipe(optional).annotate({
     description: "Folders sandboxed commands may also write in, with workspace-write.",
   }),
-}).annotate({ identifier: "ConfigExperimental.Sandbox", description: "The Windows sandbox for the agent's shell commands." })
+}).annotate({
+  identifier: "ConfigExperimental.Sandbox",
+  description: "The Windows sandbox for the agent's shell commands.",
+})
 
 export class Info extends Schema.Class<Info>("ConfigExperimental.Info")({
   portable_shell_scanner: Schema.Boolean.pipe(optional).annotate({
@@ -30,7 +33,8 @@ export class Info extends Schema.Class<Info>("ConfigExperimental.Info")({
     description: "Deprecated: ignored because Code Mode always runs on the VM.",
   }),
   session_tools: Schema.Boolean.pipe(optional).annotate({
-    description: "Deprecated: opencode.session.create and opencode.session.prompt are now always available in local sessions.",
+    description:
+      "Deprecated: opencode.session.create and opencode.session.prompt are now always available in local sessions.",
   }),
   all_flags: Schema.Boolean.pipe(optional).annotate({
     description:
@@ -96,6 +100,11 @@ export class Info extends Schema.Class<Info>("ConfigExperimental.Info")({
         "Iroh relay server URLs (`http://` or `https://`) for machine connections. Omit to use n0's public relays, set to `false` or `[]` to disable relays (direct UDP only), or provide one or more custom relay URLs. Changes take effect on server restart.",
     }),
   sandbox: Sandbox.pipe(optional),
+  // Fork (see FORK.md): computer use.
+  computer: Schema.Boolean.pipe(optional).annotate({
+    description:
+      "Let the agent see the screen and use the mouse and keyboard on Windows, in the applications you approve one by one. Off by default, and only read from the global config: a project cannot turn it on.",
+  }),
   // Fork (see FORK.md): automatic approvals.
   approvals: Schema.Literals(["rules", "auto"]).pipe(optional).annotate({
     description:

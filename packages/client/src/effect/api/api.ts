@@ -3558,6 +3558,8 @@ export type ExperimentalConfigUpdateInput = {
             }
           | null
           | undefined
+        readonly computer?: boolean | null | undefined
+        readonly approvals?: "rules" | "auto" | undefined | null | undefined
         readonly model_catalog?: boolean | null | undefined
       }
     | undefined

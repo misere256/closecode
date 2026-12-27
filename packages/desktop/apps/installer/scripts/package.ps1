@@ -249,10 +249,12 @@ if ($Payload) {
         & $js (Join-Path $root 'scripts/fetch-cli.mjs') --target "windows-$Arch" --dest $stage --channel $channel
         if ($LASTEXITCODE -ne 0) { throw 'fetching bundled opencode-cli failed' }
     }
-    # Fork (see FORK.md): the Windows sandbox for the agent's shell commands (apps/sandbox). The server looks for it
-    # beside its own executable.
-    Invoke-Cargo (@('build', '-p', 'closecode-sandbox') + $flags)
-    Copy-Item (Join-Path $bin 'closecode-sandbox.exe') (Join-Path $stage 'closecode-sandbox.exe')
+    # Fork (see FORK.md): the Windows sandbox for the agent's shell commands (apps/sandbox) and computer use
+    # (apps/computer). The app names them to the server.
+    Invoke-Cargo (@('build', '-p', 'closecode-sandbox', '-p', 'closecode-computer') + $flags)
+    foreach ($helper in 'closecode-sandbox.exe', 'closecode-computer.exe') {
+        Copy-Item (Join-Path $bin $helper) (Join-Path $stage $helper)
+    }
     # Fork (see FORK.md): the browser and Office engines ship with the app, which installs them from here
     # (`app:engines/...`), pinned by hash: no OpenCode release publishes engines for this build to download.
     if ($env:CLOSECODE_ENGINES) {

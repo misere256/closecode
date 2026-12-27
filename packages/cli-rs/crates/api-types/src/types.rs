@@ -15229,6 +15229,13 @@ pub struct ConfigExperimentalSandbox {
     pub writable_roots: Option<Vec<String>>,
 }
 
+literal_enum! {
+ConfigEntryDocumentInfoExperimentalApprovals {
+    Rules => "rules",
+    Auto => "auto",
+}
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct ConfigEntryDocumentInfoExperimental {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -15311,6 +15318,10 @@ pub struct ConfigEntryDocumentInfoExperimental {
     pub machine_relays: Option<ConfigEntryDocumentInfoExperimentalMachineRelays>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<ConfigExperimentalSandbox>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub computer: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approvals: Option<ConfigEntryDocumentInfoExperimentalApprovals>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_catalog: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -15463,6 +15474,10 @@ pub struct ExperimentalConfigUpdateInputExperimental {
     pub env_secrets: Option<Option<bool>>,
     #[serde(default, deserialize_with = "crate::de::double_option", skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<Option<ConfigExperimentalSandbox>>,
+    #[serde(default, deserialize_with = "crate::de::double_option", skip_serializing_if = "Option::is_none")]
+    pub computer: Option<Option<bool>>,
+    #[serde(default, deserialize_with = "crate::de::double_option", skip_serializing_if = "Option::is_none")]
+    pub approvals: Option<Option<ConfigEntryDocumentInfoExperimentalApprovals>>,
     #[serde(default, deserialize_with = "crate::de::double_option", skip_serializing_if = "Option::is_none")]
     pub model_catalog: Option<Option<bool>>,
 }

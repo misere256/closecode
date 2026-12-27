@@ -18,6 +18,7 @@ import { SessionEvent } from "./session/event.js"
 import { InteractionSettlement } from "./session/interaction-settlement.js"
 import { SessionSchema } from "./session/schema.js"
 import { SessionStore } from "./session/store.js"
+import { Locale } from "./util/locale.js"
 import { PermissionPolicy } from "./permission/policy.js"
 import { PermissionReview } from "./permission/review.js"
 import { PermissionSaved } from "./permission/saved.js"
@@ -318,7 +319,8 @@ const layer = Layer.effect(
         const saves = yield* savedPolicy()
         const named = input.resources.every((resource) =>
           [result.policy, saves, ...(unattended === undefined ? [] : [PermissionPolicy.fromRules(unattended)])].some(
-            (policy) => PermissionReview.names(PermissionPolicy.evaluate(policy, input.action, resource, options), input.action),
+            (policy) =>
+              PermissionReview.names(PermissionPolicy.evaluate(policy, input.action, resource, options), input.action),
           ),
         )
         if (named && input.resources.length > 0) return result
@@ -339,7 +341,11 @@ const layer = Layer.effect(
         }
       return {
         effect: "ask" as const,
-        message: verdict.reason ?? "The automatic check could not run, so this needs your approval.",
+        message:
+          verdict.reason ??
+          (Locale.french()
+            ? "La vérification automatique n'a pas pu se faire : c'est à vous d'approuver."
+            : "The automatic check could not run, so this needs your approval."),
         policy: result.policy,
         // A client that accepts every request for the user must still show this one.
         required: true,

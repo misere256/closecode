@@ -363,6 +363,9 @@ fn question(action: &str, count: usize) -> String {
         "glob" => t!("rune.permission.glob"),
         "grep" => t!("rune.permission.grep"),
         "skill" => t!("rune.permission.skill"),
+        // CloseCode (see FORK.md): computer use.
+        "computer" if count > 1 => t!("rune.permission.computers"),
+        "computer" => t!("rune.permission.computer"),
         "question" => t!("rune.permission.question"),
         "todowrite" => t!("rune.permission.todos"),
         "request_secret" => t!("rune.permission.secret"),
@@ -533,7 +536,12 @@ pub fn face<S: DockHost>(s: &S, p: &Pal) -> Option<Vec<El>> {
         let label = if automation.is_some() { t!("rune.permission.allowAutomation") } else { t!("ui.permission.allowOnce") };
         answer("perm-once", label, Variant::Submit, "once")
     } else {
-        let main = answer("perm-always", t!("ui.permission.allowAlways"), Variant::Submit, "always");
+        // CloseCode (see FORK.md): lasting computer use is the menu's choice, not the button's.
+        let main = if action == "computer" {
+            answer("perm-once", t!("rune.permission.allowSession"), Variant::Submit, "once")
+        } else {
+            answer("perm-always", t!("ui.permission.allowAlways"), Variant::Submit, "always")
+        };
         let mut arrow = permission_split_arrow(p, live);
         if live {
             arrow = s.dock_permission_menu(&id, arrow);

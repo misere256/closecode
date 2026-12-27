@@ -1,0 +1,7 @@
+#:schema ../plugin.schema.json
+id = "computer"
+name = "Computer use"
+version = "0.1.0"
+contract = "1.15"
+description = "CloseCode (see FORK.md): Settings › Computer use lets the agent use the applications the user approves, as in Claude Code and Codex"
+entry = "init.js"

@@ -388,6 +388,15 @@ pub(super) fn loaded_item<S: TimelineHost>(s: &S, p: &Pal, label: &str, values: 
 }
 
 #[inline(never)]
+/// CloseCode (see FORK.md): computer use says what it does, not the tool's name.
+pub fn computer_title(name: &str) -> Option<&'static str> {
+    match name {
+        "computer" => Some(opencode_i18n::t!("rune.tool.computer")),
+        "computer_access" => Some(opencode_i18n::t!("rune.tool.computerAccess")),
+        _ => None,
+    }
+}
+
 fn generic_trigger(name: &str, sum: &opencode_kit::model::ToolSummary) -> Trigger {
     let subtitle = sum.generic_subtitle().map(str::to_owned);
     let args = sum
@@ -395,7 +404,9 @@ fn generic_trigger(name: &str, sum: &opencode_kit::model::ToolSummary) -> Trigge
         .custom()
         .map(|ci| ci.generic_args.iter().map(ToString::to_string).collect())
         .unwrap_or_default();
-    Trigger { title: opencode_i18n::t!("ui.basicTool.called", tool = name).into(), subtitle, args, ..Default::default() }
+    let title = computer_title(name)
+        .map_or_else(|| opencode_i18n::t!("ui.basicTool.called", tool = name), str::to_owned);
+    Trigger { title: title.into(), subtitle, args, ..Default::default() }
 }
 
 /// Any other tool, an MCP server's: "Called `tool`", the first of its description, query, URL,
