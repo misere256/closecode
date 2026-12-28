@@ -547,6 +547,8 @@ lancé depuis ce dossier : l'installeur échoue alors avec « Accès refusé ».
 
 La compilation complète de l'installeur prend plusieurs heures. `build-windows.ps1 -Fast` (LTO partielle) suffit pour
 une mise à jour de tous les jours ; `-SkipWeb` et `-SkipServer` réutilisent la page web et le serveur déjà construits.
+Après un changement Rust, `pwsh scripts/web.ps1 -Check` (depuis `packages/desktop`) vérifie en peu de temps que la page de
+l'iPhone compile encore : ni l'app de développement ni les garde-fous ne la compilent.
 
 Prérequis sous Windows : Git, Bun, Rust (`rustup`, la version vient de `packages/desktop/rust-toolchain.toml`),
 Visual Studio Build Tools avec la charge de travail C++, et PowerShell 7. Si la première compilation échoue sur

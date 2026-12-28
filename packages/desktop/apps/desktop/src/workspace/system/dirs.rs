@@ -76,6 +76,10 @@ pub(crate) fn server_home() -> Option<PathBuf> {
     closecode().then(app).flatten()?.state().parent().map(|local| local.join("opencode-server"))
 }
 
+/// The page a phone opens keeps no files.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn server_home() -> Option<PathBuf> { None }
+
 /// Moves the folder up to 0.1.2 (`%LOCALAPPDATA%\CloseCode\server`) to its new place, and leaves a
 /// junction there for the paths conversations saved. Windows refuses the move while a server runs
 /// from the folder: it stays, and the next launch tries again.
