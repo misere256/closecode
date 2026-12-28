@@ -78,6 +78,8 @@ export type IntegrationOAuthMethodRegistration = {
   /** Signs the credential out remotely before it is removed. A failure is logged and the credential is still removed. */
   readonly revoke?: (credential: Credential.OAuth) => Effect.Effect<void, unknown>
   readonly label?: (credential: Credential.OAuth) => string | undefined
+  /** Fork (see FORK.md): the ID of the saved credential this new sign-in renews, which keeps its ID and label. */
+  readonly renews?: (credential: Credential.OAuth) => Effect.Effect<string | undefined>
 }
 export type IntegrationMethodRegistration =
   | IntegrationOAuthMethodRegistration
@@ -92,6 +94,8 @@ export type IntegrationMethodRegistration =
   | {
       readonly integrationID: string
       readonly method: IntegrationExternalMethod
+      /** Fork (see FORK.md): checks the source and names the account before it is saved. A failure saves nothing. */
+      readonly verify?: (answer: Form.Answer) => Effect.Effect<{ readonly label?: string }, unknown>
     }
   | {
       readonly integrationID: string

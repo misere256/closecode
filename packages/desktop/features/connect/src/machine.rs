@@ -84,6 +84,8 @@ pub struct Sel {
     pub catalog: Rc<Catalog>,
     pub method: usize,
     pub answer: Option<Answer>,
+    /// Went on from another method that had nothing to connect to (`MethodSwitched`).
+    pub switched: bool,
 }
 
 impl Sel {
@@ -122,6 +124,8 @@ pub enum Outcome {
 pub enum Event {
     Loaded { attempt: u32, catalog: Catalog, manual: bool },
     MethodSelected(usize),
+    /// Goes on with another method, which takes the answers already given instead of asking again.
+    MethodSwitched(usize),
     Form(form::Input),
     FormBrowserOpened { attempt: u32, browser: u32, opened: bool },
     EntrySubmitted(String),
@@ -220,7 +224,7 @@ pub fn transition(state: &State, event: Event) -> Transition {
     }
     match state {
         State::Loading { attempt } => match event {
-            Event::Loaded { catalog, manual, .. } if !manual && catalog.methods.len() == 1 => select(Rc::new(catalog), 0, attempt + 1, None),
+            Event::Loaded { catalog, manual, .. } if !manual && catalog.methods.len() == 1 => select(Rc::new(catalog), 0, attempt + 1, None, false),
             Event::Loaded { catalog, .. } => (State::Choosing { attempt: *attempt, catalog: Rc::new(catalog) }, vec![]),
             _ => same(state, vec![]),
         },
@@ -240,7 +244,7 @@ fn after_load(state: &State, event: Event) -> Transition {
         if index >= catalog.methods.len() {
             return same(state, vec![]);
         }
-        let (next, effects) = select(catalog, index, at + 1, None);
+        let (next, effects) = select(catalog, index, at + 1, None, false);
         return (next, [cleanup(state), effects].concat());
     }
     let State::Choosing { .. } = state else { return selected(state, event, catalog, at) };
@@ -251,11 +255,21 @@ fn selected(state: &State, event: Event, catalog: Rc<Catalog>, at: u32) -> Trans
     let Some(s) = sel(state) else { return same(state, vec![]) };
     match event {
         Event::Back => return (State::Choosing { attempt: at + 1, catalog }, cleanup(state)),
+        Event::MethodSwitched(index) if index < catalog.methods.len() => {
+            let (next, effects) = select(catalog, index, at + 1, Some(s.answer.clone().unwrap_or_default()), true);
+            return (next, [cleanup(state), effects].concat());
+        }
         Event::BrowserOpen => {
-            return match signin(state).and_then(Signin::auth) {
-                Some(auth) => same(state, vec![Effect::OpenBrowser { attempt_id: auth.attempt.clone(), url: auth.url.clone() }]),
-                None => same(state, vec![]),
-            };
+            let Some(auth) = signin(state).and_then(Signin::auth) else { return same(state, vec![]) };
+            let effects = vec![Effect::OpenBrowser { attempt_id: auth.attempt.clone(), url: auth.url.clone() }];
+            let mut next = state.clone();
+            // The page that was already open finishes on its own; this one ends on a code to paste.
+            if auth.opened
+                && let State::Waiting(_, Signin::Browser { paste: Paste::Editing { open: open @ None, .. }, .. }) = &mut next
+            {
+                *open = Some(true);
+            }
+            return (next, effects);
         }
         Event::BrowserOpened { attempt_id, opened } => {
             let mut next = state.clone();
@@ -312,7 +326,7 @@ fn selected(state: &State, event: Event, catalog: Rc<Catalog>, at: u32) -> Trans
                 poll(&s.at(s.attempt + 1), next)
             }
             // The form was answered, so a retry goes straight back to the server.
-            (Event::Retry, Retry::Start) => select(catalog, s.method, at + 1, Some(s.answer.clone().unwrap_or_default())),
+            (Event::Retry, Retry::Start) => select(catalog, s.method, at + 1, Some(s.answer.clone().unwrap_or_default()), s.switched),
             _ => same(state, vec![]),
         },
         _ => {
@@ -407,18 +421,18 @@ pub fn authorizing(state: &State) -> bool {
     authorization(state).is_some() && matches!(state, State::Waiting(..) | State::Entering(..) | State::Submitting(..) | State::Refreshing(..))
 }
 
-fn select(catalog: Rc<Catalog>, index: usize, attempt: u32, answer: Option<Answer>) -> Transition {
+fn select(catalog: Rc<Catalog>, index: usize, attempt: u32, answer: Option<Answer>, switched: bool) -> Transition {
     let method = catalog.methods[index].clone();
     // An answered form already holds its hidden fields' defaults; one with nothing to ask answers itself.
     let created = if answer.is_some() || method.kind == MethodKind::Command { None } else { Some(form::create(&method.form)) };
     let resolved = match (answer, created) {
-        (_, Some(form::State::Active(f))) => return (State::Form(Sel { attempt, catalog, method: index, answer: None }, *f), vec![]),
+        (_, Some(form::State::Active(f))) => return (State::Form(Sel { attempt, catalog, method: index, answer: None, switched }, *f), vec![]),
         (Some(a), _) => a,
         (None, Some(form::State::Completed(a))) => a,
         (None, None) => Answer::new(),
     };
     let answer = (!resolved.is_empty()).then_some(resolved);
-    let s = Sel { attempt, catalog, method: index, answer: answer.clone() };
+    let s = Sel { attempt, catalog, method: index, answer: answer.clone(), switched };
     if method.kind == MethodKind::Key {
         return (State::Entering(s, Signin::Key(method), None), vec![]);
     }
@@ -429,7 +443,7 @@ fn form_step(s: &Sel, f: &form::Form, input: form::Input) -> Transition {
     let (next, open) = form::transition(f, input);
     match next {
         None => (State::Form(s.clone(), f.clone()), vec![]),
-        Some(form::State::Completed(answer)) => select(s.catalog.clone(), s.method, s.attempt + 1, Some(answer)),
+        Some(form::State::Completed(answer)) => select(s.catalog.clone(), s.method, s.attempt + 1, Some(answer), s.switched),
         Some(form::State::Active(next)) => {
             let effects = open.into_iter().map(|o| Effect::FormOpenBrowser { attempt: s.attempt, browser: o.attempt, url: o.url }).collect();
             (State::Form(s.clone(), *next), effects)
@@ -445,13 +459,13 @@ fn started(s: &Sel, event: Event) -> Transition {
         (Event::CommandStarted { id, .. }, MethodKind::Command) => poll(s, Signin::Command { method, attempt: id, output: String::new() }),
         (Event::OauthStarted { auth, .. }, MethodKind::Oauth) => {
             // As `opencode auth login`: straight to the browser, no link to click first.
-            let open = Effect::OpenBrowser { attempt_id: auth.attempt.clone(), url: auth.url.clone() };
+            let open = if auth.opened { vec![] } else { vec![Effect::OpenBrowser { attempt_id: auth.attempt.clone(), url: auth.url.clone() }] };
             if auth.code {
-                return (State::Entering(s.clone(), Signin::Code { method, auth }, None), vec![open]);
+                return (State::Entering(s.clone(), Signin::Code { method, auth }, None), open);
             }
             let paste = if auth.paste { Paste::Editing { open: None, error: None } } else { Paste::Unsupported };
             let (next, effects) = poll(s, Signin::Browser { method, auth, failed: false, paste });
-            (next, [vec![open], effects].concat())
+            (next, [open, effects].concat())
         }
         _ => (State::Starting(s.clone()), vec![]),
     }

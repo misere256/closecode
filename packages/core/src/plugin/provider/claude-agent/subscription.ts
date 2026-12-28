@@ -9,9 +9,10 @@ import { mkdir, rm } from "node:fs/promises"
 import path from "node:path"
 import { Credential } from "../../../credential.js"
 import { Integration } from "../../../integration.js"
+import { ClaudeInstall } from "./claude/install.js"
 import type { ClaudeIO } from "./claude/io.js"
-import { ClaudeProbe } from "./claude/probe.js"
 import { ClaudeQueryOptions } from "./claude/query-options.js"
+import type { ClaudeStatus } from "./claude/status.js"
 import { ClaudeProvider } from "./provider.js"
 
 // Fork (see FORK.md): one Claude subscription (Pro, Max, Team) per account. Each account gets its own Claude Code
@@ -38,23 +39,28 @@ export function configDir(credential: Credential.Value | undefined) {
   return metadata._tag === "Some" ? metadata.value.configDir : undefined
 }
 
-export const register = Effect.fn("ClaudeSubscription.register")(function* (ctx: Context, io: ClaudeIO.Interface) {
+export const register = Effect.fn("ClaudeSubscription.register")(function* (
+  ctx: Context,
+  status: ClaudeStatus.Interface,
+  io: ClaudeIO.Interface,
+) {
   yield* ctx.integration.transform((editor) => {
-    editor.method.update(signIn(io))
+    editor.method.update(signIn(ctx, status, io))
   })
 })
 
-const signIn = (io: ClaudeIO.Interface) =>
+const signIn = (ctx: Context, status: ClaudeStatus.Interface, io: ClaudeIO.Interface) =>
   ({
     integrationID: ClaudeProvider.ID,
-    method: { id: METHOD_ID, type: "oauth", label: "Claude subscription (Pro / Max)" },
-    authorize: () =>
+    method: {
+      id: METHOD_ID,
+      type: "oauth",
+      label: "Claude subscription (Pro / Max)",
+      form: ClaudeInstall.form(io),
+    },
+    authorize: (answer) =>
       Effect.gen(function* () {
-        const executable = io.which()
-        if (!executable)
-          return yield* Effect.fail(
-            new Error("Claude Code is not installed. Install it (https://code.claude.com/docs/en/setup), then try again."),
-          )
+        const executable = yield* ClaudeInstall.ensure(ctx, status, io, answer)
         const dir = path.join(root(), crypto.randomUUID())
         yield* Effect.promise(() => mkdir(dir, { recursive: true }))
         const login = yield* start(executable, dir, io)
@@ -68,10 +74,8 @@ const signIn = (io: ClaudeIO.Interface) =>
             "Sign in to your Claude account in the browser. If Claude shows a code instead of closing, paste it here.",
           callback: Effect.gen(function* () {
             yield* Deferred.await(login.exited)
-            const probe = yield* ClaudeProbe.run(
-              ClaudeQueryOptions.base({ executable, io, connection: { CLAUDE_CONFIG_DIR: dir } }),
-            )
-            if (!ClaudeProbe.isLoggedIn(probe.account))
+            const account = yield* status.signIn(executable, { CLAUDE_CONFIG_DIR: dir })
+            if (!account)
               return yield* Effect.fail(new Error("Claude Code finished without a signed-in account. Try again."))
             return Credential.OAuth.make({
               type: "oauth",
@@ -80,7 +84,7 @@ const signIn = (io: ClaudeIO.Interface) =>
               access: "",
               refresh: "",
               expires: 0,
-              metadata: { configDir: dir, ...(probe.account.email ? { email: probe.account.email } : {}) },
+              metadata: { configDir: dir, ...(account.email ? { email: account.email } : {}) },
             })
           }).pipe(Effect.tapError(() => Effect.promise(() => rm(dir, { recursive: true, force: true })))),
           // Claude Code asks for the code its page shows when the browser cannot reach this machine.
@@ -100,9 +104,14 @@ const signIn = (io: ClaudeIO.Interface) =>
     },
   }) satisfies IntegrationOAuthMethodRegistration
 
-// Runs `claude auth login` signed into `dir`. It opens the browser itself and prints the address it opened; it ends
-// once the browser's callback (or a pasted code) completed the sign-in. Closing the attempt's scope stops it.
-const start = Effect.fn("ClaudeSubscription.start")(function* (executable: string, dir: string, io: ClaudeIO.Interface) {
+// Runs `claude auth login` signed into `dir`. It opens the browser itself, on a page that comes back to it, and prints
+// another address for a browser that cannot: that page shows a code to paste. It ends once either completed the sign-in.
+// Closing the attempt's scope stops it.
+const start = Effect.fn("ClaudeSubscription.start")(function* (
+  executable: string,
+  dir: string,
+  io: ClaudeIO.Interface,
+) {
   const url = yield* Deferred.make<string>()
   const exited = yield* Deferred.make<void, Error>()
   const child = yield* Effect.acquireRelease(
@@ -119,7 +128,8 @@ const start = Effect.fn("ClaudeSubscription.start")(function* (executable: strin
   const read = (chunk: Buffer) => {
     const text = chunk.toString("utf8")
     output.push(text)
-    const found = /https:\/\/\S+/.exec(output.join(""))
+    // Followed by a space: the address may still be coming in.
+    const found = /https:\/\/\S+(?=\s)/.exec(output.join(""))
     if (found) Deferred.doneUnsafe(url, Effect.succeed(found[0]))
   }
   child.stdout.on("data", read)

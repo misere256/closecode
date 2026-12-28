@@ -12,6 +12,7 @@ export function make(input: {
   return {
     spawn: input.claude.spawn,
     which: () => EXECUTABLE,
+    install: async () => {},
     env: () => input.env ?? {},
     sessionExists: async () => true,
     fork: input.claude.fork,

@@ -96,6 +96,11 @@ export interface OAuthImplementation {
   /** Signs the credential out remotely before it is removed; a failure is logged and removal continues. */
   readonly revoke?: (credential: Credential.OAuth) => Effect.Effect<void, unknown>
   readonly label?: (credential: Credential.OAuth) => string | undefined
+  /**
+   * Fork (see FORK.md): the saved credential this new sign-in renews, if any. It keeps its ID and label, so whatever
+   * names the account (a Session's pin, the rotation, an agent) still does.
+   */
+  readonly renews?: (credential: Credential.OAuth) => Effect.Effect<Credential.ID | undefined>
 }
 
 export interface KeyImplementation {
@@ -106,6 +111,11 @@ export interface KeyImplementation {
 export interface ExternalImplementation {
   readonly integrationID: ID
   readonly method: ExternalMethod
+  /**
+   * Fork (see FORK.md): checks the credentials managed elsewhere before a reference to them is saved, and names it. A
+   * failure saves nothing. The form's answers only prepare the check: they are not kept.
+   */
+  readonly verify?: (answer: Form.Answer) => Effect.Effect<{ readonly label?: string }, unknown>
 }
 
 export interface CommandImplementation {
@@ -167,6 +177,7 @@ type Entry = {
   ref: Types.DeepMutable<Ref>
   methods: Method[]
   implementations: Map<MethodID, OAuthImplementation>
+  checks: Map<MethodID, NonNullable<ExternalImplementation["verify"]>>
 }
 
 type Data = {
@@ -336,6 +347,7 @@ const layer = Layer.effect(
             ref: { id, name: id },
             methods: [],
             implementations: new Map(),
+            checks: new Map(),
           }
           if (!editor.integrations.has(id)) editor.integrations.set(id, current)
           return current
@@ -361,6 +373,11 @@ const layer = Layer.effect(
               if ("authorize" in implementation) {
                 current.implementations.set(implementation.method.id, implementation)
               }
+              if (implementation.method.type === "external") {
+                const verify = "verify" in implementation ? implementation.verify : undefined
+                if (verify) current.checks.set(implementation.method.id, verify)
+                if (!verify) current.checks.delete(implementation.method.id)
+              }
             },
             remove: (integrationID, method) => {
               const current = editor.integrations.get(integrationID)
@@ -368,6 +385,7 @@ const layer = Layer.effect(
               const index = current.methods.findIndex((candidate) => sameMethod(candidate, method))
               if (index !== -1) current.methods.splice(index, 1)
               if (method.type === "oauth") current.implementations.delete(method.id)
+              if (method.type === "external") current.checks.delete(method.id)
             },
           },
         }
@@ -400,6 +418,13 @@ const layer = Layer.effect(
           (candidate) => !labels.has(candidate),
         ) ?? name
       return yield* credentials.create({ ...input, label })
+    })
+
+    // Selects a saved account whose sign-in changed. One already selected has every Location look at it again.
+    const reselect = Effect.fnUntraced(function* (integrationID: ID, credentialID: Credential.ID) {
+      if ((yield* credentials.list(integrationID)).at(-1)?.id !== credentialID)
+        return yield* credentials.activate(credentialID)
+      yield* bus.publish(Credential.Event.Switched, { integrationID, credentialID }, { global: true })
     })
 
     // The shared sign-ins an integration's methods offer; see OAuthImplementation.identity.
@@ -562,6 +587,11 @@ const layer = Layer.effect(
             .integrations.get(attempt.integrationID)
             ?.implementations.get(attempt.methodID)
           const shared = implementation?.identity?.integrationID
+          const renewed = yield* implementation?.renews?.(exit.value) ?? Effect.succeed(undefined)
+          if (renewed) {
+            yield* credentials.update(renewed, { value: exit.value })
+            return yield* reselect(attempt.integrationID, renewed)
+          }
           // A shared sign-in has one account: signing in again replaces it.
           const previous = shared ? yield* credentials.list(shared) : []
           const created = yield* createCredential({
@@ -849,15 +879,30 @@ const layer = Layer.effect(
           })
         }),
         external: Effect.fn("Integration.connection.external")(function* (input) {
-          const method = state
-            .get()
-            .integrations.get(input.integrationID)
-            ?.methods.find((method) => method.type === "external" && method.id === input.methodID)
+          const entry = state.get().integrations.get(input.integrationID)
+          const method = entry?.methods.find((method) => method.type === "external" && method.id === input.methodID)
           if (method?.type !== "external")
             return yield* new AuthorizationError({ cause: new Error(`External method not found: ${input.methodID}`) })
           const answer = input.answer ?? {}
-          const invalid = answerError(method.form, answer, "External")
+          const verify = entry?.checks.get(method.id)
+          // A checked method's form can go away while a client still shows it, once what it asked for is there.
+          const invalid = answerError(method.form, answer, verify ? undefined : "External")
           if (invalid) return yield* new AuthorizationError({ cause: new Error(invalid) })
+          if (verify) {
+            const checked = yield* authorize(verify(answer))
+            const label = input.label ?? checked.label
+            const saved = yield* credentials.list(input.integrationID)
+            const existing = saved.find((item) => item.value.type === "external" && item.value.methodID === method.id)
+            if (!existing)
+              return yield* createCredential({
+                integrationID: input.integrationID,
+                label,
+                value: Credential.External.make({ type: "external", methodID: method.id }),
+              }).pipe(Effect.asVoid)
+            // The same source again is the same account, so whatever names it (a Session's pin, the rotation) still does.
+            if (existing.label === entry?.ref.name) yield* credentials.update(existing.id, { label })
+            return yield* reselect(input.integrationID, existing.id)
+          }
           yield* createCredential({
             integrationID: input.integrationID,
             label: input.label,

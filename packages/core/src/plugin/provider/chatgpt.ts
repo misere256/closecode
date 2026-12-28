@@ -107,7 +107,15 @@ const decodeMetadata = Schema.decodeUnknownOption(
   }),
 )
 
-const signIn = (app: App.Info, active: () => Credential.OAuth | undefined, storage: Context["storage"]) =>
+const expiredMessage = "This ChatGPT sign-in has expired or was revoked. Connect again."
+
+const signIn = (
+  app: App.Info,
+  active: () => Credential.OAuth | undefined,
+  storage: Context["storage"],
+  credentials: Credential.Interface,
+  expiredChanged: Effect.Effect<void>,
+) =>
   ({
     integrationID,
     method: {
@@ -227,11 +235,38 @@ const signIn = (app: App.Info, active: () => Credential.OAuth | undefined, stora
             if (!(error instanceof SignInExpired) || !clientID) return
             const expired = yield* expiredClients(storage)
             if (!expired.includes(clientID)) yield* storage.set(expiredKey, [...expired, clientID])
+            yield* expiredChanged
           }),
         ),
       ),
     revoke: (value) => revoke(value, app),
+    // CloseCode (see FORK.md): signing in to an account that expired renews it instead of adding it a second time. A
+    // new client can sign in to it too, which only the address tells; a working account with that address is another
+    // workspace.
+    renews: (value) =>
+      Effect.gen(function* () {
+        const next = Option.getOrUndefined(decodeMetadata(value.metadata))
+        const expired = yield* expiredClients(storage)
+        const saved = (yield* credentials.list(integrationID)).flatMap((entry) => {
+          const metadata = tokenSharing(entry.value)
+          return metadata ? [{ id: entry.id, metadata }] : []
+        })
+        const same =
+          saved.find((entry) => entry.metadata.clientID === next?.clientID) ??
+          saved.find(
+            (entry) =>
+              next?.email !== undefined &&
+              entry.metadata.email === next.email &&
+              expired.includes(entry.metadata.clientID),
+          )
+        return same?.id
+      }),
   }) satisfies IntegrationOAuthMethodRegistration
+
+const tokenSharing = (value: Credential.Value) =>
+  value.type === "oauth" && value.methodID === methodID
+    ? Option.getOrUndefined(decodeMetadata(value.metadata))
+    : undefined
 
 export const ChatGPTPlugin = define({
   id: "opencode.provider.chatgpt",
@@ -249,8 +284,26 @@ export const ChatGPTPlugin = define({
       return !Equal.equals(previous, source)
     })
 
+    // CloseCode (see FORK.md): an account OpenAI signed out says so in the apps, and the rotation leaves it out.
+    const report = Effect.fn("ChatGPTPlugin.report")(function* () {
+      const expired = yield* expiredClients(ctx.storage)
+      yield* Effect.forEach(
+        yield* credentials.list(integrationID),
+        (entry) => {
+          const metadata = tokenSharing(entry.value)
+          if (!metadata) return Effect.void
+          return ctx.integration.connection.status({
+            integrationID,
+            connection: { type: "credential", id: entry.id, label: entry.label, method: "oauth" },
+            status: expired.includes(metadata.clientID) ? { status: "needs_auth", message: expiredMessage } : undefined,
+          })
+        },
+        { discard: true },
+      )
+    })
+
     yield* ctx.integration.transform((editor) => {
-      editor.method.update(signIn(ctx.app, () => chatgpt, ctx.storage))
+      editor.method.update(signIn(ctx.app, () => chatgpt, ctx.storage, credentials, report()))
       // CloseCode (see FORK.md): the integration is named for the product people sign in to.
       if (editor.get("openai"))
         editor.update("openai", (integration) => {
@@ -278,6 +331,7 @@ export const ChatGPTPlugin = define({
       { discard: true },
     )
     yield* load()
+    yield* report()
     // Temporary: the Sign in with ChatGPT list from models.dev, see openai-subscription-models.ts.
     const plan = yield* OpenAISubscriptionModels.track("openai-chatgpt", ctx.provider.reload())
     const account = yield* OpenAISubscriptionModels.live(ctx, {
@@ -358,7 +412,7 @@ export const ChatGPTPlugin = define({
     })
     yield* ProviderRefresh.onSwitch(
       integrationID,
-      loading.withPermit(ProviderRefresh.reloadIfChanged(load(), ctx.provider.reload())),
+      loading.withPermit(Effect.andThen(report(), ProviderRefresh.reloadIfChanged(load(), ctx.provider.reload()))),
     )
   }),
 } satisfies PluginInternal.InternalPlugin)
@@ -399,7 +453,7 @@ export function refresh(value: Credential.OAuth, app: App.Info, url = tokenURL) 
           resource,
         }).toString(),
       },
-      "This ChatGPT sign-in has expired or was revoked. Connect again.",
+      expiredMessage,
     )
     return credential(tokens, metadata)
   })

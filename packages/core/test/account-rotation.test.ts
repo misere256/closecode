@@ -30,7 +30,10 @@ const catalog = [
   model("openai", "gpt"),
   model("deepseek", "chat"),
 ]
-const integration = (name: string, connections: ReadonlyArray<readonly [string, "key" | "oauth", boolean?]>) => ({
+const integration = (
+  name: string,
+  connections: ReadonlyArray<readonly [string, "key" | "oauth" | "external", boolean?]>,
+) => ({
   id: Integration.ID.make(name),
   name,
   methods: [],
@@ -94,7 +97,10 @@ const rotationLayer = (
             ),
         }),
         Layer.succeed(Location.Service, Location.Service.of(location({ directory: AbsolutePath.make("/shop") }))),
-        Layer.mock(Provider.Service, { get: () => Effect.succeed(undefined) }),
+        Layer.mock(Provider.Service, {
+          get: () => Effect.succeed(undefined),
+          all: () => Effect.succeed([Provider.Info.empty(Provider.ID.make("claude-agent"))]),
+        }),
         Layer.mock(Model.Service, { available: () => Effect.succeed(available) }),
       ),
     ),
@@ -150,6 +156,23 @@ describe("AccountRotation", () => {
       }).pipe(Effect.provide(rotationLayer(limits)))
     },
   )
+
+  it.effect("shows an account whose provider lists no model yet, without ever handing it a Session", () => {
+    const waiting = [
+      integration("anthropic", [["claude_1", "oauth"]]),
+      integration("claude-agent", [["claude_code", "external", true]]),
+    ]
+    return Effect.gen(function* () {
+      const rotation = yield* AccountRotation.Service
+      const info = yield* rotation.info()
+      expect(info.entries.map((entry) => [entry.credentialID, entry.needsAuth])).toEqual([
+        [id("claude_1"), undefined],
+        [id("claude_code"), true],
+      ])
+      expect(yield* rotation.rotate(id("claude_1"), limit)).toBe(false)
+      expect((yield* rotation.choices(id("claude_1"))).accounts).toEqual([])
+    }).pipe(Effect.provide(rotationLayer(AccountLimits.make(), waiting)))
+  })
 
   it.effect("follows the saved order, skips switched-off and signed-out accounts, and serves the chosen model", () => {
     const limits = AccountLimits.make()

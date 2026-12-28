@@ -138,8 +138,30 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
   compte (`<data>/claude-accounts/<id>`). Claude Code y garde et renouvelle la connexion ; le compte enregistré
   ne retient que ce dossier, que le résolveur passe à Claude Code (`CLAUDE_CONFIG_DIR`). Chaque abonnement est donc
   un compte ordinaire, épinglable et pris en charge par la rotation. Supprimer le compte supprime son dossier.
-  Prérequis : Claude Code installé. Un code collé dans le dialogue de connexion sert quand le navigateur ne peut pas
-  joindre la machine. Test : `model-resolver.test.ts` (« Claude subscription »).
+  Un code collé dans le dialogue de connexion sert quand le navigateur ne peut pas joindre la machine.
+  Test : `model-resolver.test.ts` (« Claude subscription »).
+- Session Claude Code du PC (`claude-login`, « Claude Code (its current sign-in) ») : réutilise le compte déjà connecté
+  dans le Claude Code installé sur l'ordinateur, sans nouvelle connexion ni copie de jeton.
+  - Le compte n'est enregistré qu'une fois la session confirmée par Claude Code (`verify` des méthodes `external`,
+    `integration.ts` et `packages/plugin/src/effect/integration.ts`), au nom de l'adresse connectée. Avant, un clic
+    créait un compte vide. Refaire la connexion répare le compte existant au lieu d'en ajouter un.
+  - Claude Code absent : les deux méthodes proposent de l'installer (`claude/install.ts`, champ `installClaudeCode`) avec
+    l'installateur officiel d'Anthropic (`claude.ai/install.ps1` ou `install.sh`), puis continuent. `ClaudeIO.which`
+    cherche aussi là où cet installateur le place, car un serveur déjà lancé ne voit pas le nouveau PATH.
+    Windows analyse un programme aussi gros à son premier lancement et bloque celui qui le lance : un autre processus
+    s'en charge (`firstStart`), pour que le serveur ne se fige pas.
+  - L'application de bureau Claude (Microsoft Store compris) et les extensions d'éditeur apportent leur propre Claude
+    Code : `ClaudeIO.which` le trouve (`COPIES`), et il n'y a alors rien à installer. Seul le programme sert :
+    l'application garde sa connexion pour les sessions qu'elle lance, elle n'est ni lue ni copiée. Il faut donc se
+    connecter une fois depuis le navigateur.
+  - Un compte à reconnecter est signalé dans tous les projets ouverts ensuite (clé `needs-auth` du plugin).
+  - Tests : `claude-agent/plugin.test.ts` (« current sign-in »), avec un faux installateur.
+- Comptes ChatGPT expirés (`chatgpt.ts`) : un compte dont OpenAI refuse le renouvellement affiche « Reconnexion requise »
+  et sort de la rotation. S'y reconnecter le renouvelle sur place (`renews` des méthodes `oauth`) : il garde son nom, sa
+  place, ses épingles et ses agents, au lieu d'apparaître en double. ChatGPT n'a besoin d'aucun programme installé, et la
+  session de l'application Codex n'est pas reprise. Tests : `provider-chatgpt.test.ts`, `integration.test.ts`.
+- La liste des comptes (`AccountRotation.info`) montre aussi un compte dont le fournisseur n'a encore aucun modèle, avec
+  ce qui lui manque ; ce compte ne prend jamais le relais d'un autre. Test : `account-rotation.test.ts`.
 
 ### Équipes d'agents (`packages/core/src/plugin/team.ts`, `packages/core/src/team`)
 
@@ -266,6 +288,12 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   (`claude-agent`, listée sous Claude) ; la connexion par abonnement Claude y passe en premier.
 - Claude passe par la liste des méthodes quand le serveur propose l'abonnement ; l'écran propre à Claude Code
   (installer, `claude auth login`, vérifier) ne sert plus qu'à un serveur qui n'offre que l'ancienne méthode.
+- Les deux connexions Claude ont leurs écrans (`features/connect/src/steps/claude.rs`) : ce que fait chacune, l'installation
+  de Claude Code, et, sans session à réutiliser, un bouton vers la connexion par navigateur (`MethodSwitched`), qui
+  remplace alors le compte vide. `claude auth login` ouvre lui-même le navigateur : l'app n'ouvre pas de second onglet
+  quand le serveur tourne sur le même PC (`Authorization.opened`).
+- Un compte qui attend sa connexion est signalé partout de la même façon (barre latérale, Paramètres › Comptes, fenêtre du
+  compte, pastille), avec la raison et « Reconnecter », qui ouvre directement les connexions Claude.
 - Sans compte, le sélecteur de modèle propose d'ajouter un compte ChatGPT, Claude ou DeepSeek (`FEATURED` dans
   `features/connect/src/unpaid.rs`) au-dessus des modèles gratuits d'OpenCode Zen, et l'Accueil invite à ajouter
   ses comptes.

@@ -170,6 +170,9 @@ pub enum Effect {
     AccountActivate { session: u32, attempt: u32, provider: String, account: String },
     AccountRemove { session: u32, attempt: u32, provider: String, account: String, last: bool },
     ClaudeReplace(Vec<String>),
+    /// CloseCode (see FORK.md): a browser sign-in taken up because Claude Code had no session to reuse replaces the
+    /// account that stood for that session.
+    ClaudeForgetSession,
     ClaudeTimer { session: u32, check: u32 },
     ClaudeConfirm { session: u32, check: u32 },
     /// Shows every model the connection offers in the model list.

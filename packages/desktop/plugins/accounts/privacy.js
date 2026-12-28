@@ -16,6 +16,7 @@ const PAGES = Object.freeze({
     },
     "claude-agent": {
         oauth: { text: "privacyClaude", action: "privacyOpen", url: "https://claude.ai/settings/data-privacy-controls" },
+        external: { text: "privacyClaude", action: "privacyOpen", url: "https://claude.ai/settings/data-privacy-controls" },
     },
     anthropic: {
         key: { text: "privacyClaudeKey", action: "privacyRead", url: "https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training" },

@@ -5,6 +5,7 @@
 
 pub(crate) mod accounts;
 mod auth;
+mod claude;
 mod form;
 pub mod models;
 
@@ -25,6 +26,8 @@ use crate::form::{Choice, Kind as FormKind};
 use crate::machine::{self as conn, Event as Input, Screen, State as Conn};
 use crate::ui::{self, BODY, BODY_MED};
 use crate::ConnectHost;
+
+pub(crate) use claude::opens_browser;
 
 /// Console device code digit (`console.tsx:34`, `#63829`): `font-mono text-[28px] font-[530]`.
 const CODE_DIGIT: TextStyle = TextStyle::new(28.0, 530.0).mono().lh(32.0);
@@ -133,16 +136,17 @@ pub fn body<H: ConnectHost + 'static>(s: &H, p: &Pal, frame: Frame) -> El {
     let content = match kind {
         Body::Models => return col(),
         Body::Accounts { can_add, identity } => accounts::view(s, p, can_add, identity.as_deref()),
-        Body::Claude { checking, can_check, timed_out } => claude(s, p, checking, can_check, timed_out),
+        Body::Claude { checking, can_check, timed_out } => claude_setup(s, p, checking, can_check, timed_out),
         Body::NoModels { pending, refreshing } => no_models::<H>(p, pending, refreshing),
         Body::ConsoleSignIn { copied } => col().px(8.0).child(console_sign_in(s, p, copied)),
         Body::ConsoleStart { sign_in, api_key } => console_start::<H>(p, sign_in, api_key),
         Body::ConsoleKey { sign_in } => auth::console_key(s, p, sign_in),
+        Body::Screen(Screen::Busy) if let Some((words, description)) = claude::busy_words(current(s)) => claude::busy(p, words, description),
         Body::Screen(Screen::Busy) => col().px(8.0).child(ui::status_row(p, "connect-busy", opencode_i18n::t!("provider.connect.status.inProgress"))),
         Body::Screen(Screen::EnvironmentOnly) => col().px(8.0).child(text(opencode_i18n::t!("dialog.provider.environmentOnly")).font(BODY).color(p.muted)),
         Body::Screen(Screen::Methods) => methods(s, p),
         Body::Screen(Screen::Form) => form::view(s, p),
-        Body::Screen(Screen::Failed) => col().px(8.0).child(failed(s, p, console)),
+        Body::Screen(Screen::Failed) => col().px(8.0).child(claude::failed(s, p).unwrap_or_else(|| failed(s, p, console))),
         Body::Screen(Screen::Command) => auth::command(s, p),
         Body::Screen(Screen::Key) => auth::key(s, p),
         Body::Screen(Screen::Code) => auth::code(s, p),
@@ -185,14 +189,18 @@ fn method_icon(kind: MethodKind) -> &'static rune::Icon {
 }
 
 #[inline(never)]
-fn method_row_face(p: &Pal, at: usize, title: String, kind: MethodKind) -> El {
+fn method_row_face(p: &Pal, at: usize, title: String, description: Option<&'static str>, kind: MethodKind) -> El {
     // `MethodSelection` (`dialog.tsx:844-859`, `#63829`): 32 pt row, method icon, bold label,
     // trailing chevron revealed on hover/focus, inset focus ring.
     row().key(format!("connect-method-{at}")).role("button").label(title.clone())
-        .w_full().h(32.0).px(8.0).gap(8.0).center_y().radius(6.0)
+        .w_full().min_h(32.0).px(8.0).py(if description.is_some() { 8.0 } else { 0.0 }).gap(8.0).center_y().radius(6.0)
         .hover_group().hover(p.hover).press(p.pressed).focus_inset(p)
         .child(icon(method_icon(kind), 16.0).color(p.icon_muted))
-        .child(text(title).font(BODY_MED).color(p.text).grow(1.0).shrink().min_w(0.0).truncate())
+        .child(
+            col().grow(1.0).shrink().min_w(0.0)
+                .child(text(title).font(BODY_MED).color(p.text).truncate())
+                .children(description.map(|d| text(d).font(BODY).color(p.muted).wrap())),
+        )
         .child(icon(&ic::CHEVRON_RIGHT, 16.0).mirror_in_rtl().color(p.icon_muted).group_opacity(0.0, 1.0))
 }
 
@@ -205,7 +213,8 @@ fn methods<H: ConnectHost + 'static>(s: &H, p: &Pal) -> El {
     let list = conn::catalog(current(s)).map(|c| c.methods.clone()).unwrap_or_default();
     let description = opencode_i18n::t!("provider.connect.methods.description", provider = crate::provider_name(s, &provider_id(s)));
     let rows = list.into_iter().enumerate().map(|(at, m)| {
-        method_row_face(p, at, m.title(), m.kind).on_press(move |s: &mut H, tx: &mut Tx| input(s, Input::MethodSelected(at), tx))
+        let (title, description) = claude::method_words(&m).map_or_else(|| (m.title(), None), |(title, about)| (title.to_owned(), Some(about)));
+        method_row_face(p, at, title, description, m.kind).on_press(move |s: &mut H, tx: &mut Tx| input(s, Input::MethodSelected(at), tx))
     }).collect();
     methods_frame(p, description, rows)
 }
@@ -426,7 +435,7 @@ fn build_claude_layout(p: &Pal, words: Option<String>, cmd_field: El, install: E
     e.child(cmd_field).child(ui::step_actions().child(install).child(primary))
 }
 
-fn claude<H: ConnectHost + 'static>(s: &H, p: &Pal, checking: bool, can_check: bool, timed_out: bool) -> El {
+fn claude_setup<H: ConnectHost + 'static>(s: &H, p: &Pal, checking: bool, can_check: bool, timed_out: bool) -> El {
     let (words, again, url) = claude_setup_info(s, timed_out);
     let cmd_field = auth::copy_field::<H>(
         p, "claude-command", None, Some(opencode_i18n::t!("provider.connect.claudeAgent.signIn.command")), None, "claude auth login".into(),

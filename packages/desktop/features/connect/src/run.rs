@@ -16,7 +16,7 @@ use crate::catalog::{self, CatalogRead, SyncAfter};
 use crate::dialog::{CLAUDE, CLAUDE_CHECK_TIMEOUT_S, CONSOLE, Effect, Event, Snapshot};
 use crate::machine::{Catalog, Effect as SignIn, Event as Answer, Outcome, Signin};
 use crate::picker_reads::{self, PickerList, PickerRead};
-use crate::ConnectHost;
+use crate::{AuthHost, ConnectHost};
 
 /// How long the Console's workspace providers may take to show after a sign-in.
 const CONSOLE_SETTLE_TRIES: u32 = 20;
@@ -45,6 +45,8 @@ pub struct StartSignInRequest {
     pub answer: Option<Value>,
     pub window_id: String,
     pub desktop_return: bool,
+    /// The server runs on the computer this window is on.
+    pub local: bool,
 }
 
 /// Boxed payload for [`ConnectRequest::PollSignIn`].
@@ -266,7 +268,7 @@ pub async fn execute_request(srv: &Server, request: ConnectRequest) -> ConnectRe
             dialog_result(session, provider, Answer::Loaded { attempt, catalog, manual: false })
         }
         ConnectRequest::StartSignIn(req) => {
-            let StartSignInRequest { session, provider, dir, attempt, method_id, kind, answer, window_id, desktop_return } = *req;
+            let StartSignInRequest { session, provider, dir, attempt, method_id, kind, answer, window_id, desktop_return, local } = *req;
             let console = provider == CONSOLE;
             let result = match kind {
                 MethodKind::Command => srv.command_connect(&provider, dir.as_deref(), &method_id).await.map(|id| Answer::CommandStarted { attempt, id }),
@@ -278,6 +280,8 @@ pub async fn execute_request(srv: &Server, request: ConnectRequest) -> ConnectRe
                     if console && desktop_return && !cfg!(target_arch = "wasm32") {
                         append_console_desktop_params(&mut auth.url, &window_id);
                     }
+                    // CloseCode (see FORK.md): opening its page here too would show the user two.
+                    auth.opened = local && crate::steps::opens_browser(&method_id);
                     Answer::OauthStarted { attempt, auth }
                 }),
             };
@@ -431,11 +435,12 @@ pub(crate) fn run_effect(host: &mut dyn ConnectHost, server: &ServerKey, dir: Op
         Effect::AccountRemove { session, attempt, provider, account, last } => {
             run_account_op(host, server, dir, session, attempt, &provider, account, Some(last));
         }
-        Effect::ClaudeReplace(ids) => {
-            if !host.can_write() { return; }
-            for account in ids {
-                spawn_server_on(host, server, ConnectRequest::CredentialRemove { account });
-            }
+        Effect::ClaudeReplace(ids) => remove_accounts(host, server, ids),
+        Effect::ClaudeForgetSession => {
+            let ids = catalog::dialog_integration_of(host, CLAUDE)
+                .map(|i| i.accounts().iter().filter(|a| a.method == "external").map(|a| a.id.clone()).collect())
+                .unwrap_or_default();
+            remove_accounts(host, server, ids);
         }
         Effect::ClaudeTimer { session, check } => {
             host.spawn_job_on(server, ConnectJob::Timer {
@@ -465,6 +470,13 @@ pub(crate) fn run_effect(host: &mut dyn ConnectHost, server: &ServerKey, dir: Op
         }
         Effect::Apply { key, variant } => host.apply_connected_model_on(server, &key, variant.as_deref(), scope, tx),
         Effect::Close => crate::close(host, tx),
+    }
+}
+
+fn remove_accounts(host: &mut dyn ConnectHost, server: &ServerKey, ids: Vec<String>) {
+    if !host.can_write() { return; }
+    for account in ids {
+        spawn_server_on(host, server, ConnectRequest::CredentialRemove { account });
     }
 }
 
@@ -522,7 +534,8 @@ fn run_sign_in(host: &mut dyn ConnectHost, server: &ServerKey, dir: Option<&str>
                 return;
             }
             let (window_id, desktop_return) = (host.window_id().to_owned(), host.console_desktop_return());
-            spawn_server_on(host, server, ConnectRequest::StartSignIn(Box::new(StartSignInRequest { session, provider, dir, attempt, method_id, kind, answer, window_id, desktop_return })));
+            let local = host.auth_host() == AuthHost::Local;
+            spawn_server_on(host, server, ConnectRequest::StartSignIn(Box::new(StartSignInRequest { session, provider, dir, attempt, method_id, kind, answer, window_id, desktop_return, local })));
         }
         SignIn::OpenBrowser { attempt_id, url } => {
             let opened = !host.is_headless() && host.open_external(&url, tx);

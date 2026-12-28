@@ -7,7 +7,7 @@ use rune_kit::{ButtonVariant, Checkbox, RadioItem, TextInput};
 use opencode_ui::palette::{Pal, kit};
 use opencode_i18n::t;
 
-use super::{auth, current, input};
+use super::{auth, claude, current, input};
 use crate::form::{self, FieldError, Issue};
 use crate::machine::{Event as Input, State as Conn};
 use crate::ui::{self, BODY, BODY_MED};
@@ -56,6 +56,9 @@ fn sync_field(host: &mut dyn ConnectHost, input: fn(String) -> form::Input, tx: 
 
 pub(super) fn view<H: ConnectHost + 'static>(s: &H, p: &Pal) -> El {
     let Conn::Form(_, f) = current(s) else { return col() };
+    if claude::asks_install(f) {
+        return claude::install::<H>(p);
+    }
     let controls = match &f.step.kind {
         form::Kind::External { url, browser } => external::<H>(p, f, url, browser),
         form::Kind::Multiselect { picked, custom } => multiselect(s, p, f, picked, custom),

@@ -2,6 +2,7 @@ import { Money } from "@opencode/schema/money"
 import { Agent } from "@opencode/schema/agent"
 import { Session } from "@opencode/core/session"
 import { ai, AIError, HttpContext, Message } from "@opencode/ai/effect"
+import type { IntegrationMethodRegistration } from "@opencode/plugin/effect/integration"
 import { compileRequest } from "@opencode/ai/testing"
 import { describe, expect } from "bun:test"
 // import { DateTime, Deferred, Effect, Schedule } from "effect"
@@ -507,6 +508,61 @@ describe("ChatGPTPlugin", () => {
       expect(url.searchParams.get("login_hint")).toBe("a@example.com")
       expect(url.searchParams.get("ext_agent_host_id")).toBe(hostID)
       expect(new URL(url.searchParams.get("redirect_uri") ?? "").hostname).toBe("127.0.0.1")
+    }),
+  )
+
+  it.effect("says which accounts expired, and renews one instead of adding it twice", () =>
+    Effect.gen(function* () {
+      const integrationID = Integration.ID.make("openai")
+      const credentials = yield* Credential.Service
+      const integrations = yield* Integration.Service
+      const host = yield* PluginHost.make(yield* Plugin.Service, ChatGPTPlugin.id)
+      const token = (clientID: string, email: string) =>
+        Credential.OAuth.make({
+          type: "oauth",
+          methodID: Integration.MethodID.make("chatgpt-token-sharing"),
+          access: "access",
+          refresh: "refresh",
+          expires: Date.now() + 60 * 60_000,
+          metadata: { clientID, email },
+        })
+      const save = (clientID: string, email: string) =>
+        credentials.create({ integrationID, label: clientID, value: token(clientID, email) })
+      const expired = yield* save("oaiapp_expired", "a@example.com")
+      const works = yield* save("oaiapp_works", "b@example.com")
+      yield* PluginHost.storage(yield* KV.Service, ChatGPTPlugin.id).set("chatgpt-expired-clients", ["oaiapp_expired"])
+
+      const registered: IntegrationMethodRegistration[] = []
+      yield* ChatGPTPlugin.effect({
+        ...host,
+        integration: {
+          ...host.integration,
+          transform: (callback) =>
+            host.integration.transform((editor) =>
+              callback({
+                ...editor,
+                method: {
+                  ...editor.method,
+                  update: (method) => {
+                    registered.push(method)
+                    editor.method.update(method)
+                  },
+                },
+              }),
+            ),
+        },
+      }).pipe(Effect.provideService(HttpClient.HttpClient, unavailableModels))
+      const problems = (yield* integrations.get(integrationID))?.connections.flatMap((item) =>
+        item.type === "credential" && item.status ? [item.id] : [],
+      )
+      expect(problems).toEqual([expired.id])
+
+      const method = registered[0]
+      if (!method || !("renews" in method) || !method.renews) throw new Error("Expected the ChatGPT sign-in")
+      expect(yield* method.renews(token("oaiapp_works", "b@example.com"))).toBe(works.id)
+      expect(yield* method.renews(token("oaiapp_new", "a@example.com"))).toBe(expired.id)
+      // The same address on an account that works is another workspace.
+      expect(yield* method.renews(token("oaiapp_new", "b@example.com"))).toBeUndefined()
     }),
   )
 

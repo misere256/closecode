@@ -20,7 +20,7 @@ const PARA = Object.freeze(Object.assign({}, MUTED, { w: "full", wrap: true }));
 const WARN_FROM = 80;
 
 module.exports = function install(env) {
-    const { ctx, I18n, Server, Dialog, Commands, machine, state, dispatch, changed, currentServer, methodText, untilText } = env;
+    const { ctx, I18n, Server, Dialog, Commands, machine, state, dispatch, changed, currentServer, methodText, problemText, reconnect, untilText } = env;
     const rename = ctx.CreateEditor("");
 
     function roundInt(n) {
@@ -123,8 +123,10 @@ module.exports = function install(env) {
 
     function accountRow(server, directory, row, usage, now) {
         const until = machine.limitedUntil(state, server, row.account.id, now);
+        const waiting = row.account.problem != null;
+        const warned = waiting || until != null;
         const meters = machine.meters(usage);
-        const detail = [row.provider];
+        const detail = waiting ? [I18n.T("rotationNeedsAuth"), row.provider] : [row.provider];
         if (usage && usage.plan) {
             detail.push(usage.plan);
         }
@@ -136,7 +138,7 @@ module.exports = function install(env) {
         }
         return ui.col({ key: `accounts-side-${row.account.id}`, w: "full", gap: 6, px: 8, py: 6, radius: 6 }, [
             ui.row({ w: "full", gap: 6, align: "center" }, [
-                ui.icon(until != null ? "warning" : "user", { size: 14, color: until != null ? "status-warning" : "icon-weak" }),
+                ui.icon(warned ? "warning" : "user", { size: 14, color: warned ? "status-warning" : "icon-weak" }),
                 ui.col({ grow: 1, shrink: true, minW: 0, gap: 1 }, [
                     ui.text(row.account.label, NAME),
                     ui.text(detail.join(" · "), SMALL),
@@ -217,6 +219,19 @@ module.exports = function install(env) {
         const now = Date.now();
         const usage = (machine.usage(state, d.server, d.directory) || {})[account.id];
         const until = machine.limitedUntil(state, d.server, account.id, now);
+        const problem = problemText(d.integration, account.problem);
+        const connect = (key, variant) =>
+            ui.button({
+                key,
+                text: I18n.T("reconnect"),
+                size: "small",
+                variant,
+                disabled: busy,
+                onPress: () => {
+                    Dialog.Close();
+                    reconnect(d.integration);
+                },
+            });
 
         const rows = [
             ui.settingsRow(
@@ -244,17 +259,8 @@ module.exports = function install(env) {
                     title: I18n.T("connectionTitle"),
                     description: [entry.name, methodText(account.method), usage && usage.plan ? usage.plan : null].filter((p) => p).join(" · "),
                 },
-                ui.button({
-                    key: "account-reconnect",
-                    text: I18n.T("reconnect"),
-                    size: "small",
-                    variant: "neutral",
-                    disabled: busy,
-                    onPress: () => {
-                        Dialog.Close();
-                        Commands.Run("closecode.accounts.connect");
-                    },
-                })
+                // The notice above the list has the same button.
+                problem != null ? ui.icon("warning", { size: 16, color: "status-warning" }) : connect("account-reconnect", "neutral")
             ),
             ui.settingsRow(
                 {
@@ -321,6 +327,16 @@ module.exports = function install(env) {
         return ui.col({ key: "account-settings", w: "full" }, [
             ui.dialogHeader({ title: account.label, description: I18n.T("settingsSubtitle", { provider: entry.name }), closeLabel: I18n.T("close") }),
             ui.col({ key: "account-settings-body", w: "full", px: 12, pb: 16, gap: 20 }, [
+                problem != null
+                    ? ui.col({ key: "account-problem", w: "full", gap: 10, px: 12, py: 12, radius: 8, fill: "surface-1", border: "border-weak" }, [
+                        ui.row({ w: "full", gap: 8, align: "center" }, [
+                            ui.icon("warning", { size: 16, color: "status-warning" }),
+                            ui.text(I18n.T("problemTitle"), Object.assign({}, BODY, { weight: "medium", shrink: true, minW: 0 })),
+                        ]),
+                        ui.text(problem, PARA),
+                        ui.row({ w: "full", justify: "end" }, [connect("account-problem-reconnect", "primary")]),
+                    ])
+                    : null,
                 ui.settingsList({ key: "account-settings-list" }, rows),
                 usageSection,
                 ui.text(I18n.T("sharedNote"), PARA),

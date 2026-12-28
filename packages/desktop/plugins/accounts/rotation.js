@@ -19,7 +19,7 @@ const DEFAULT_MODEL = "";
 const STALE_MS = 30 * 1000;
 
 module.exports = function install(env) {
-    const { ctx, I18n, Server, methodText, untilText } = env;
+    const { ctx, I18n, Server, machine, state, currentServer, methodText, problemText, reconnect, untilText } = env;
     const Toast = ctx.GetService("Toast");
     const Layout = ctx.GetService("Layout");
     const changed = ctx.CreateSignal();
@@ -165,6 +165,17 @@ module.exports = function install(env) {
         });
     }
 
+    // The account's problem in full: the rotation only says there is one.
+    function problemOf(entry) {
+        if (!entry.needsAuth) {
+            return null;
+        }
+        const list = machine.integrations(state, currentServer(), "");
+        const known = list && list[entry.integrationID];
+        const account = known && known.accounts.find((a) => a.id === entry.credentialID);
+        return problemText(entry.integrationID, (account && account.problem) || "");
+    }
+
     function status(entry, now) {
         if (entry.needsAuth) {
             return ui.badge({ key: `rotation-auth-${entry.credentialID}`, text: I18n.T("rotationNeedsAuth"), variant: "warning" });
@@ -182,6 +193,7 @@ module.exports = function install(env) {
         const busy = store.saving;
         const dragged = store.dragging === entry.credentialID;
         const detail = [entry.provider, methodText(entry.method)];
+        const problem = problemOf(entry);
         const content = ui.row({
             key: `rotation-row-${entry.credentialID}`,
             w: "full",
@@ -196,8 +208,17 @@ module.exports = function install(env) {
             ui.col({ grow: 1, shrink: true, minW: 0, gap: 2 }, [
                 ui.row({ gap: 6, align: "center", minW: 0 }, [ui.text(entry.label, NAME), status(entry, now)]),
                 ui.text(detail.join(" · "), DETAIL),
+                problem != null ? ui.text(problem, Object.assign({}, DETAIL, { truncate: false, wrap: true })) : null,
             ]),
-            modelMenu(entry, index),
+            problem != null
+                ? ui.button({
+                    key: `rotation-reconnect-${entry.credentialID}`,
+                    text: I18n.T("reconnect"),
+                    size: "small",
+                    variant: "neutral",
+                    onPress: () => reconnect(entry.integrationID),
+                })
+                : modelMenu(entry, index),
             ui.iconButton({
                 key: `rotation-up-${entry.credentialID}`,
                 icon: "move-up",
@@ -365,7 +386,9 @@ module.exports = function install(env) {
             if (store.phase === "idle" || Date.now() - store.readAt > STALE_MS) {
                 task.spawn(load);
             }
-            return view.Memo("accounts-rotation-page", `${changed.Version()}:${I18n.Locale().id}`, () =>
+            // Where the reason an account waits for its sign-in comes from.
+            env.dispatch({ type: "integrations.fetch", server: currentServer(), directory: "", force: false });
+            return view.Memo("accounts-rotation-page", `${changed.Version()}:${env.changed.Version()}:${I18n.Locale().id}`, () =>
                 ui.col({ key: "accounts-rotation-page", w: "full" }, [body()]),
             );
         },

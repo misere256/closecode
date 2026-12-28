@@ -316,10 +316,38 @@ module.exports = plugin.defineWindow((ctx) => {
         if (method === "key") {
             return I18n.T("methodKey");
         }
+        // The one sign-in kept outside this app is the computer's own Claude Code session.
+        if (method === "external") {
+            return I18n.T("methodExternal");
+        }
         return method;
     }
 
-    Object.assign(env, { ctx, I18n, Server, Dialog, Commands, System, Toast, machine, state, dispatch, changed, currentServer, methodText, untilText });
+    // Why an account serves nothing yet, or null when it works.
+    function problemText(integration, problem) {
+        if (problem == null) {
+            return null;
+        }
+        const kind = machine.problemKind(problem);
+        if (kind === "expired") {
+            return I18n.T("problemExpired");
+        }
+        // The other known reasons are Claude Code's.
+        if (integration === "claude-agent" && kind === "missing") {
+            return I18n.T("problemMissing");
+        }
+        if (integration === "claude-agent" && kind === "signedOut") {
+            return I18n.T("problemSignedOut");
+        }
+        return problem || I18n.T("rotationNeedsAuth");
+    }
+
+    // The sign-in dialog, on Claude's own sign-ins for a Claude account.
+    function reconnect(integration) {
+        Commands.Run(integration === "claude-agent" ? "closecode.accounts.connect.claude" : "closecode.accounts.connect");
+    }
+
+    Object.assign(env, { ctx, I18n, Server, Dialog, Commands, System, Toast, machine, state, dispatch, changed, currentServer, methodText, problemText, reconnect, untilText });
     require("./sidebar")(env);
     require("./rotation")(env);
     require("./privacy")(env);
@@ -369,11 +397,12 @@ module.exports = plugin.defineWindow((ctx) => {
                     title: I18n.T("pillMovedTitle", { account: v.current.account.label, time: clock(machine.limitedUntil(state, v.server, v.current.account.id, now)) }),
                 };
             }
+            const warned = limited || v.current.account.problem != null;
             const label = v.current.pinned ? v.current.account.label : I18n.T("pillDefault", { account: v.current.account.label });
             return {
                 label,
-                icon: limited ? "warning" : "user",
-                tone: limited ? "warning" : undefined,
+                icon: warned ? "warning" : "user",
+                tone: warned ? "warning" : undefined,
                 title: I18n.T("pillTitle", { provider: v.list[v.integration].name }),
             };
         },
@@ -413,6 +442,7 @@ module.exports = plugin.defineWindow((ctx) => {
                         const selected = account.id === v.current.account.id;
                         const until = machine.limitedUntil(state, server, account.id, now);
                         const detail = [
+                            account.problem != null ? I18n.T("rotationNeedsAuth") : null,
                             index === 0 && query === "" ? I18n.T("defaultAccount") : null,
                             methodText(account.method),
                             until != null ? untilText(until) : null,
@@ -432,9 +462,9 @@ module.exports = plugin.defineWindow((ctx) => {
                             radius: 6,
                             onPress: () => pin(props, v.integration, account.id),
                         }, [
-                            ui.icon(until != null ? "warning" : selected ? "check" : "user", {
+                            ui.icon(until != null || account.problem != null ? "warning" : selected ? "check" : "user", {
                                 size: 14,
-                                color: until != null ? "status-warning" : selected ? "text-interactive" : "icon-weak",
+                                color: until != null || account.problem != null ? "status-warning" : selected ? "text-interactive" : "icon-weak",
                             }),
                             ui.col({ grow: 1, shrink: true, minW: 0, gap: 2 }, [
                                 ui.text(account.label, ROW),

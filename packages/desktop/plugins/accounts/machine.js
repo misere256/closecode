@@ -58,12 +58,26 @@ machine.parseIntegrations = function (raw) {
                     id: c.id,
                     label: typeof c.label === "string" && c.label !== "" ? c.label : c.id,
                     method: typeof c.method === "string" ? c.method : "",
+                    // Set while the account serves nothing until its sign-in is fixed: the server's own words for it.
+                    problem: c.status && c.status.status === "needs_auth" ? String(c.status.message || "") : null,
                 });
             }
         }
         out[item.id] = { id: item.id, name: typeof item.name === "string" ? item.name : item.id, accounts };
     }
     return out;
+};
+
+// Which of the known reasons an account waits for, from the server's words (Claude Code's own are in
+// `packages/core/src/plugin/provider/claude-agent/integration.ts`, ChatGPT's in `provider/chatgpt.ts`), or "other".
+machine.problemKind = function (message) {
+    if (/expired|revoked/i.test(message)) {
+        return "expired";
+    }
+    if (/not installed/i.test(message)) {
+        return "missing";
+    }
+    return /not (logged|signed) in/i.test(message) ? "signedOut" : "other";
 };
 
 // The pinned map of a session's metadata; malformed entries are dropped, as core drops them.

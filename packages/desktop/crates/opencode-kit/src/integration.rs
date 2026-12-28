@@ -123,6 +123,8 @@ pub struct Authorization {
     pub notice: Option<String>,
     pub created: i64,
     pub expires: i64,
+    /// Its page is already open in the user's browser. The server doesn't say it: whoever starts the sign-in sets it.
+    pub opened: bool,
 }
 
 /// How a browser sign-in or a command stands (`IntegrationAttemptStatus`).
@@ -295,6 +297,7 @@ pub fn parse_authorization(v: &Value) -> Authorization {
         notice: s(d, "notice").filter(|n| !n.is_empty()),
         created: d["time"]["created"].as_i64().unwrap_or(0),
         expires: d["time"]["expires"].as_i64().unwrap_or(0),
+        opened: false,
     }
 }
 

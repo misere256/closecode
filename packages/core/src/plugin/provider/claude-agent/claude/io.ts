@@ -1,7 +1,10 @@
 export * as ClaudeIO from "./io.js"
 
 import type { Options } from "@anthropic-ai/claude-agent-sdk"
+import { execFile, spawn } from "node:child_process"
+import { globSync } from "node:fs"
 import { readdir, stat } from "node:fs/promises"
+import os from "node:os"
 import path from "node:path"
 import { which } from "../../../../util/which.js"
 import { ClaudeFork } from "./fork.js"
@@ -12,6 +15,8 @@ export interface Interface {
   // Undefined uses the SDK's own spawn
   readonly spawn?: Options["spawnClaudeCodeProcess"]
   readonly which: () => string | undefined
+  /** Fork (see FORK.md): installs Claude Code with Anthropic's installer, where `which` finds it. */
+  readonly install: () => Promise<void>
   // Before our isolation settings
   readonly env: () => Record<string, string | undefined>
   readonly sessionExists: (sessionID: string, configDir?: string) => Promise<boolean>
@@ -19,8 +24,107 @@ export interface Interface {
   readonly remove: (sessionID: string, configDir?: string) => Promise<void>
 }
 
+// Fork: where Claude Code's installers put it. The native one leaves PATH alone on Windows, and a server that was
+// already running does not see a changed PATH.
+const PLACES = [
+  path.join(os.homedir(), ".local", "bin"),
+  ...(process.platform === "win32" && process.env.LOCALAPPDATA
+    ? [path.join(process.env.LOCALAPPDATA, "Microsoft", "WinGet", "Links")]
+    : []),
+].join(path.delimiter)
+
+// Fork: Claude's desktop app and the editor extensions bring a Claude Code of their own, so next to them there is
+// nothing to install. Only the program is shared: the desktop app hands its login to the sessions it starts and to
+// nothing else, so an account still signs in here.
+const COPIES =
+  process.platform === "win32"
+    ? [
+        [process.env.LOCALAPPDATA, "Claude-Data/claude_*/claude-code/*/*/claude.exe"],
+        [process.env.APPDATA, "Claude/claude-code/*/claude.exe"],
+        ...[".vscode", ".cursor", ".windsurf"].map((editor) => [
+          os.homedir(),
+          `${editor}/extensions/anthropic.claude-code-*/resources/native-binary/claude.exe`,
+        ]),
+      ]
+    : []
+
+// The newest version of the first one found. Read each time: an update replaces the folder.
+function copy() {
+  for (const [root, pattern] of COPIES) {
+    if (!root || !pattern) continue
+    const newest = globSync(pattern, { cwd: root })
+      .toSorted((a, b) => a.localeCompare(b, "en", { numeric: true }))
+      .at(-1)
+    if (newest) return path.join(root, newest)
+  }
+}
+
+// The commands of https://code.claude.com/docs/en/setup. Its script checks the download against a published checksum.
+const INSTALLER =
+  process.platform === "win32"
+    ? {
+        command: "powershell.exe",
+        args: [
+          ...["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass"],
+          "-Command",
+          // Only the error's own words, in an encoding this process reads.
+          "[Console]::OutputEncoding = [Text.Encoding]::UTF8; try { irm https://claude.ai/install.ps1 | iex } catch { $_.Exception.Message; exit 1 }",
+        ],
+      }
+    : { command: "bash", args: ["-c", "curl -fsSL https://claude.ai/install.sh | bash"] }
+// Together under the ten minutes an app waits for a sign-in to start.
+const INSTALL_TIMEOUT_MS = 8 * 60 * 1000
+const FIRST_START_TIMEOUT_MS = 90 * 1000
+// Two windows asking at once share one install.
+const installing: { current?: Promise<void> } = {}
+
+function install() {
+  return new Promise<void>((resolve, reject) => {
+    const child = spawn(INSTALLER.command, INSTALLER.args, {
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
+      timeout: INSTALL_TIMEOUT_MS,
+    })
+    const output: string[] = []
+    child.stdout.on("data", (chunk) => output.push(String(chunk)))
+    child.stderr.on("data", (chunk) => output.push(String(chunk)))
+    child.once("error", reject)
+    child.once("close", (code) => {
+      if (code === 0) return resolve()
+      const said = output.join("").trim().slice(-300)
+      reject(
+        new Error(said || (code === null ? "its installer took too long" : `its installer ended with code ${code}`)),
+      )
+    })
+  })
+}
+
+// Windows scans a new program of this size the first time it starts, and holds the process that starts it until then:
+// half a minute with this whole server stopped, and longer than a login check waits. So another process starts it first.
+// A failure here shows up again, explained, in the sign-in that follows.
+function firstStart() {
+  const executable = real.which()
+  if (!executable || process.platform !== "win32") return Promise.resolve()
+  return new Promise<void>((resolve) => {
+    execFile(
+      INSTALLER.command,
+      ["-NoProfile", "-NonInteractive", "-Command", "& $env:FIRST_START --version"],
+      { windowsHide: true, timeout: FIRST_START_TIMEOUT_MS, env: { ...process.env, FIRST_START: executable } },
+      () => resolve(),
+    )
+  })
+}
+
 export const real: Interface = {
-  which: () => process.env.OPENCODE_CLAUDE_PATH || which("claude") || undefined,
+  which: () => process.env.OPENCODE_CLAUDE_PATH || which("claude", undefined, PLACES) || copy(),
+  install: () => {
+    installing.current ??= install()
+      .then(firstStart)
+      .finally(() => {
+        installing.current = undefined
+      })
+    return installing.current
+  },
   env: () => process.env,
   sessionExists: async (sessionID, configDir) => {
     if (configDir) {

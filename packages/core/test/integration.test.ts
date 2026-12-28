@@ -313,6 +313,39 @@ describe("Integration", () => {
     }),
   )
 
+  it.effect("a sign-in that renews a saved account keeps its ID and label, and selects it", () =>
+    Effect.gen(function* () {
+      const integrations = yield* Integration.Service
+      const credentials = yield* Credential.Service
+      const integrationID = Integration.ID.make("openai")
+      const methodID = Integration.MethodID.make("chatgpt")
+      const token = (access: string) =>
+        Credential.OAuth.make({ type: "oauth", methodID, access, refresh: "refresh", expires: 1 })
+      const work = yield* credentials.create({ integrationID, label: "Work", value: token("old") })
+      yield* credentials.create({ integrationID, label: "Personal", value: token("other") })
+      yield* integrations.transform((editor) =>
+        editor.method.update({
+          integrationID,
+          method: { id: methodID, type: "oauth", label: "ChatGPT" },
+          authorize: () =>
+            Effect.succeed({
+              mode: "code" as const,
+              url: "https://example.com/authorize",
+              instructions: "Paste the code",
+              callback: (code: string) => Effect.succeed(token(code)),
+            }),
+          renews: () => Effect.succeed(work.id),
+        }),
+      )
+      const attempt = yield* integrations.oauth.connect({ integrationID, methodID })
+      yield* integrations.oauth.complete({ integrationID, attemptID: attempt.attemptID, code: "new" })
+
+      const saved = yield* credentials.list(integrationID)
+      expect(saved).toHaveLength(2)
+      expect(saved.at(-1)).toEqual(expect.objectContaining({ id: work.id, label: "Work", value: token("new") }))
+    }),
+  )
+
   it.effect("revokes an OAuth credential before removing it, even when revocation fails", () =>
     Effect.gen(function* () {
       const integrations = yield* Integration.Service

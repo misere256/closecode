@@ -358,8 +358,7 @@ pub(super) fn code<H: ConnectHost + 'static>(s: &H, p: &Pal) -> El {
 }
 
 #[inline(never)]
-fn paste_toggle_face(p: &Pal, shown: bool) -> El {
-    let toggle = opencode_i18n::t!("provider.connect.oauth.paste.toggle");
+fn paste_toggle_face(p: &Pal, toggle: &'static str, shown: bool) -> El {
     row().key("connect-paste-toggle").role("button").label_static(toggle).expanded(shown)
         .h(48.0).gap(6.0).center_y().radius(6.0).focus_inset(p)
         .child(icon(if shown { &ic::CHEVRON_DOWN } else { &ic::CHEVRON_RIGHT }, 14.0).mirror_in_rtl().color(p.icon_muted))
@@ -367,14 +366,13 @@ fn paste_toggle_face(p: &Pal, shown: bool) -> El {
 }
 
 #[inline(never)]
-fn paste_block_frame(p: &Pal, toggle: El, expanded: Option<(El, Option<&str>)>) -> El {
+fn paste_block_frame(p: &Pal, words: &PasteWords, toggle: El, expanded: Option<(El, Option<&str>)>) -> El {
     // `border-y border-v2-border-border-muted` (`dialog.tsx:1068`, `#63829`).
     let mut block = col().w_full().child(el().w_full().h(0.5).fill(p.border_muted)).child(toggle);
     if let Some((field, message)) = expanded {
-        let label = opencode_i18n::t!("ui.redirectPaste.label");
         let mut expanded_body = col().w_full().gap(16.0).pb(20.0)
-            .child(step_text(p, opencode_i18n::t!("provider.connect.oauth.paste.description").into()).mt(-8.0))
-            .child(col().w_full().gap(8.0).child(text(label).font(LABEL).color(p.text)).child(field.key("connect-redirect")));
+            .child(step_text(p, words.description.into()).mt(-8.0))
+            .child(col().w_full().gap(8.0).child(text(words.label).font(LABEL).color(p.text)).child(field.key("connect-redirect")));
         if let Some(msg) = message {
             expanded_body = expanded_body.child(
                 text(msg.to_owned())
@@ -388,6 +386,34 @@ fn paste_block_frame(p: &Pal, toggle: El, expanded: Option<(El, Option<&str>)>) 
         block = block.child(expanded_body);
     }
     block.child(el().w_full().h(0.5).fill(p.border_muted))
+}
+
+/// What the paste field asks for: the address a browser elsewhere was sent to, or the code Claude's page shows.
+struct PasteWords {
+    toggle: &'static str,
+    description: &'static str,
+    label: &'static str,
+    placeholder: &'static str,
+    required: &'static str,
+}
+
+fn paste_words(code: bool) -> PasteWords {
+    if code {
+        return PasteWords {
+            toggle: opencode_i18n::t!("closecode.connect.claude.code.toggle"),
+            description: opencode_i18n::t!("closecode.connect.claude.code.description"),
+            label: opencode_i18n::t!("closecode.connect.claude.code.label"),
+            placeholder: opencode_i18n::t!("closecode.connect.claude.code.placeholder"),
+            required: opencode_i18n::t!("closecode.connect.claude.code.required"),
+        };
+    }
+    PasteWords {
+        toggle: opencode_i18n::t!("provider.connect.oauth.paste.toggle"),
+        description: opencode_i18n::t!("provider.connect.oauth.paste.description"),
+        label: opencode_i18n::t!("ui.redirectPaste.label"),
+        placeholder: opencode_i18n::t!("ui.redirectPaste.placeholder"),
+        required: opencode_i18n::t!("ui.redirectPaste.required"),
+    }
 }
 
 struct BrowserStepSlots {
@@ -429,15 +455,15 @@ pub(super) fn browser<H: ConnectHost + 'static>(s: &H, p: &Pal) -> El {
                 conn::Paste::Editing { open: expanded, error } => (expanded.unwrap_or(matches!(open.auth_host, AuthHost::Remote(_))), false, error.as_ref()),
                 _ => (true, true, None),
             };
-            let toggle = paste_toggle_face(p, shown).on_press(move |s: &mut H, tx: &mut Tx| toggle_paste(s, locked, shown, tx));
+            let words = paste_words(conn::method(c).and_then(|m| m.id.as_deref()).is_some_and(super::opens_browser));
+            let toggle = paste_toggle_face(p, words.toggle, shown).on_press(move |s: &mut H, tx: &mut Tx| toggle_paste(s, locked, shown, tx));
             let expanded = shown.then(|| {
-                let label = opencode_i18n::t!("ui.redirectPaste.label");
                 let message = err.map(|e| match e {
-                    conn::EntryError::Required => opencode_i18n::t!("ui.redirectPaste.required"),
+                    conn::EntryError::Required => words.required,
                     conn::EntryError::Rejected(m) => m,
                 });
                 let field = TextInput::new(&open.entry)
-                    .large().width(None).label(label).placeholder(opencode_i18n::t!("ui.redirectPaste.placeholder"))
+                    .large().width(None).label(words.label).placeholder(words.placeholder)
                     .spellcheck(false).disabled(locked).selection_style(p.field_selection).invalid(err.is_some())
                     .on_edit_opt(|s: &mut H| s.connect_mut().entry_mut())
                     .on_change(|s: &mut H, tx: &mut Tx| input(s, Input::PasteEdited, tx))
@@ -449,7 +475,7 @@ pub(super) fn browser<H: ConnectHost + 'static>(s: &H, p: &Pal) -> El {
                 }
                 (built, message)
             });
-            paste_block = Some(paste_block_frame(p, toggle, expanded));
+            paste_block = Some(paste_block_frame(p, &words, toggle, expanded));
             if shown && !open.entry.text.trim().is_empty() && *paste != conn::Paste::Accepted {
                 submit_btn = Some(
                     ui::button(opencode_i18n::t!("common.continue"), ButtonVariant::Submit)

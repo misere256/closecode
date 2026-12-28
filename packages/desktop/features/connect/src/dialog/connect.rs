@@ -2,7 +2,7 @@
 
 use opencode_kit::integration::MethodKind;
 
-use super::{CONSOLE, ClaudePhase, Dialog, Effect, Event, Provider, ReturnTo, Snapshot, Step, Transition, with_step, wrap};
+use super::{CLAUDE, CONSOLE, ClaudePhase, Dialog, Effect, Event, Provider, ReturnTo, Snapshot, Step, Transition, with_step, wrap};
 use crate::machine::{self as conn, Effect as ConnEffect, State as Conn};
 
 pub(super) fn models(d: &Dialog, p: &Provider, e: Event) -> Transition {
@@ -32,7 +32,8 @@ pub(super) fn connect_transition(d: &Dialog, p: &Provider, step: &Step, (next, e
     if complete.is_none() {
         return (moved, out);
     }
-    let notify = [out, vec![Effect::Connected(p.id.clone())]].concat();
+    let forget = p.id == CLAUDE && conn::sel(&next).is_some_and(|s| s.switched);
+    let notify = [out, if forget { vec![Effect::ClaudeForgetSession] } else { vec![] }, vec![Effect::Connected(p.id.clone())]].concat();
     let back = if matches!(step, Step::Accounts { .. }) { ReturnTo::Picker } else { step.back() };
     if let Step::Claude { phase, .. } = step {
         // Each connect saves a new account, so the ones this check replaces go.

@@ -797,6 +797,7 @@ export function storage(kv: KV.Interface, pluginID: string): Plugin.Context["sto
 function methodImplementation(input: IntegrationMethodRegistration): Integration.Implementation {
   if ("authorize" in input) {
     const refresh = input.refresh
+    const renews = input.renews
     return {
       integrationID: Integration.ID.make(input.integrationID),
       method: { ...input.method, id: Integration.MethodID.make(input.method.id) },
@@ -818,6 +819,12 @@ function methodImplementation(input: IntegrationMethodRegistration): Integration
       ...(refresh ? { refresh: (value: Credential.OAuth) => refresh(value).pipe(Effect.map(credential)) } : {}),
       ...(input.revoke ? { revoke: input.revoke } : {}),
       ...(input.label ? { label: input.label } : {}),
+      ...(renews
+        ? {
+            renews: (value: Credential.OAuth) =>
+              renews(value).pipe(Effect.map((id) => (id === undefined ? undefined : Credential.ID.make(id)))),
+          }
+        : {}),
     }
   }
   if (input.method.type === "env") {
@@ -836,6 +843,7 @@ function methodImplementation(input: IntegrationMethodRegistration): Integration
     return {
       integrationID: Integration.ID.make(input.integrationID),
       method: { ...input.method, id: Integration.MethodID.make(input.method.id) },
+      ...("verify" in input && input.verify ? { verify: input.verify } : {}),
     }
   }
   return {

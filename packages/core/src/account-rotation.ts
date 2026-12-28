@@ -139,10 +139,10 @@ export const layer = Layer.effect(
       return byIntegration
     })
 
-    const accounts = Effect.fnUntraced(function* (byIntegration: ReadonlyMap<string, Model.Info[]>) {
+    const accounts = Effect.fnUntraced(function* (listed: { readonly has: (integrationID: string) => boolean }) {
       const settings = yield* limits.settings()
       const stored = (yield* integrations.list())
-        .filter((integration) => byIntegration.has(integration.id))
+        .filter((integration) => listed.has(integration.id))
         .flatMap((integration) =>
           integration.connections.flatMap((connection) =>
             connection.type === "credential"
@@ -166,7 +166,13 @@ export const layer = Layer.effect(
     const info = Effect.fn("AccountRotation.info")(function* () {
       const byIntegration = yield* modelsByIntegration()
       const settings = yield* limits.settings()
-      const entries = yield* Effect.forEach(yield* accounts(byIntegration), (account) =>
+      // An account whose provider lists no model yet, such as one waiting for its sign-in, is shown all the same: the
+      // page is where the user finds out why.
+      const known = new Set([
+        ...byIntegration.keys(),
+        ...(yield* providers.all()).map((provider) => provider.integrationID ?? provider.id),
+      ])
+      const entries = yield* Effect.forEach(yield* accounts(known), (account) =>
         limits.until(account.credentialID).pipe(
           Effect.map((until) => ({
             credentialID: account.credentialID,

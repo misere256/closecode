@@ -1,5 +1,6 @@
 export * as ClaudeStatus from "./status.js"
 
+import type { AccountInfo } from "@anthropic-ai/claude-agent-sdk"
 import { Effect, Queue, Semaphore, Stream, SubscriptionRef } from "effect"
 import type { ClaudeIO } from "./io.js"
 import { ClaudeProbe } from "./probe.js"
@@ -27,6 +28,14 @@ export interface Interface {
   readonly refresh: () => Effect.Effect<void>
   // What a chat's own process found on startup or a model switch
   readonly report: (next: State | Switch) => Effect.Effect<void>
+  /**
+   * Fork (see FORK.md): the account signed in behind `connection`, or undefined while nobody is. It is about to be
+   * saved as the account in use, so its models are listed at once.
+   */
+  readonly signIn: (
+    executable: string,
+    connection: Record<string, string>,
+  ) => Effect.Effect<AccountInfo | undefined, Error>
 }
 
 export const make = Effect.fn("ClaudeStatus.make")(function* (
@@ -74,5 +83,14 @@ export const make = Effect.fn("ClaudeStatus.make")(function* (
     yield* publish(next)
   })
 
-  return { state, updates: Stream.fromQueue(updates), refresh, report } satisfies Interface
+  const signIn = Effect.fn("ClaudeStatus.signIn")(function* (executable: string, connection: Record<string, string>) {
+    const probe = yield* ClaudeProbe.run(ClaudeQueryOptions.base({ executable, io, connection })).pipe(
+      Effect.mapError((error) => (error.cause instanceof Error ? error.cause : new Error(String(error.cause)))),
+    )
+    if (!ClaudeProbe.isLoggedIn(probe.account)) return undefined
+    yield* publish({ type: "ready", probe, configDir: connection.CLAUDE_CONFIG_DIR })
+    return probe.account
+  }, lock.withPermit)
+
+  return { state, updates: Stream.fromQueue(updates), refresh, report, signIn } satisfies Interface
 })

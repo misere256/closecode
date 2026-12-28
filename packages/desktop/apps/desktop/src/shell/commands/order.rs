@@ -101,6 +101,7 @@ pub const PROMPT_STOP: u16 = 505;
 pub const PROVIDER_CONNECT: u16 = 510;
 // CloseCode (see FORK.md): the accounts plugin's hidden "Add an account" command.
 pub const CLOSECODE_ACCOUNTS_CONNECT: u16 = 511;
+pub const CLOSECODE_ACCOUNTS_CONNECT_CLAUDE: u16 = 512;
 pub const SECRET_SET: u16 = 515;
 #[cfg(not(target_arch = "wasm32"))]
 pub const EGG_PLAY: u16 = 520;

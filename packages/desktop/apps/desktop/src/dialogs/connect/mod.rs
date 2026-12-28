@@ -554,6 +554,19 @@ impl Feature<App> for ConnectFeature {
             )
             .hidden(),
         );
+        // Its "Reconnect" on a Claude account goes straight to Claude's sign-ins.
+        builder.add_command(
+            CommandEntry::<App>::from_key(
+                "closecode.accounts.connect.claude",
+                opencode_i18n::key!("command.provider.connect"),
+                crate::commands::order::CLOSECODE_ACCOUNTS_CONNECT_CLAUDE,
+                |s, tx| {
+                    let from_settings = !s.has_composer();
+                    s.open_connect(Some(dialog::CLAUDE), from_settings, tx);
+                },
+            )
+            .hidden(),
+        );
         builder.register_overlay(
             dialog_overlay!(OVERLAY_ID, crate::message_nav::JUMP_OVERLAY_ID, SplitOverlay::Connect)
                 .with_key(|s, ev, tx| split::key_connect(s, ev, tx)),

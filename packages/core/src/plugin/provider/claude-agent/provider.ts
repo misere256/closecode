@@ -3,6 +3,7 @@ export * as ClaudeProvider from "./provider.js"
 import type { AccountInfo } from "@anthropic-ai/claude-agent-sdk"
 import type { Context } from "@opencode/plugin/effect/plugin"
 import { Effect, Option, Schema, Stream } from "effect"
+import { IntegrationConnection } from "../../../integration/connection.js"
 import { Model } from "../../../model.js"
 import { Provider } from "../../../provider.js"
 import type { ClaudeIO } from "./claude/io.js"
@@ -29,6 +30,8 @@ const Catalog = Schema.Struct({
 })
 type Catalog = typeof Catalog.Type
 const CATALOG_KEY = "models"
+// Fork (see FORK.md): the connection that last needed a sign-in, whichever project found out.
+export const PROBLEM_KEY = "needs-auth"
 
 // Mantle is Bedrock serving Anthropic's API, and opencode drops most of its `anthropic.…` IDs from Bedrock's list,
 // so it uses Anthropic's prices.
@@ -106,22 +109,33 @@ export const register = Effect.fn("ClaudeProvider.register")(function* (
   )
 
   // Without a saved list there is no model to pick, so the first message that would fill it can never be sent.
-  if (current.catalog.models.length === 0 && (yield* ctx.integration.connection.active(ID))) {
-    yield* status.refresh().pipe(Effect.forkScoped)
-  }
+  // Fork: an account known to need a sign-in is checked again too, or this project would show it as working.
+  const active = yield* ctx.integration.connection.active(ID)
+  if (!active) return
+  const broken = (yield* ctx.storage.get(PROBLEM_KEY)) === IntegrationConnection.key(active)
+  if (current.catalog.models.length === 0 || broken) yield* status.refresh().pipe(Effect.forkScoped)
 })
 
-export const connection = Effect.fn("ClaudeProvider.connection")(function* (ctx: Context) {
+/** What the provider's settings pass to Claude Code, whichever account is active. */
+export const settings = Effect.fn("ClaudeProvider.settings")(function* (ctx: Context) {
   const provider = yield* ctx.provider.get({ providerID: ID }).pipe(Effect.option)
   if (Option.isNone(provider)) return {}
   const info = provider.value.data
-  const env = ClaudeQueryOptions.connectionEnv({ settings: info.settings, headers: info.headers, body: info.body })
+  return ClaudeQueryOptions.connectionEnv({ settings: info.settings, headers: info.headers, body: info.body })
+})
+
+export const connection = Effect.fn("ClaudeProvider.connection")(function* (ctx: Context) {
+  const env = yield* settings(ctx)
   // Fork (see FORK.md): the active account is a Claude subscription signed in to a folder of its own, so the login
   // check and the model list read that folder.
   const active = yield* ctx.integration.connection.active(ID)
-  const credential = active ? yield* ctx.integration.connection.resolve(active).pipe(Effect.orElseSucceed(() => undefined)) : undefined
+  const credential = active
+    ? yield* ctx.integration.connection.resolve(active).pipe(Effect.orElseSucceed(() => undefined))
+    : undefined
   const folder =
-    credential?.type === "oauth" && credential.methodID === "claude-subscription" ? credential.metadata?.configDir : undefined
+    credential?.type === "oauth" && credential.methodID === "claude-subscription"
+      ? credential.metadata?.configDir
+      : undefined
   return typeof folder === "string" ? { ...env, CLAUDE_CONFIG_DIR: folder } : env
 })
 
