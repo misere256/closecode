@@ -204,9 +204,10 @@ pub(super) fn close_scrubber_app(s: &mut App) {
     split::on_cancelled(s);
 }
 
-/// Attaches the recorder while the setting is on, and lets it go when it's turned off.
+/// Attaches the recorder while the setting is on, and lets it go when it's turned off. CloseCode (see FORK.md): only
+/// debug builds show the setting, so only they record.
 pub fn poll(s: &mut App, tx: &mut Tx) -> bool {
-    let want = s.settings.record_glitches;
+    let want = cfg!(debug_assertions) && s.settings.record_glitches;
     if want == s.diag.glitch.is_attached() {
         return false;
     }

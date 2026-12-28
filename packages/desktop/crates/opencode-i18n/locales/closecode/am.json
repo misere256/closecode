@@ -27,6 +27,7 @@
   "plugin.browser.prompt.system.microphone.other": "ስርዓቱ CloseCode ማይክሮፎኑን እንዲጠቀም አልፈቀደም።",
   "plugin.browser.replaced": "ይህ አሳሽ አሁን በሌላ የCloseCode መስኮት ውስጥ ተከፍቷል።",
   "plugin.browser.settings.clear.confirm.description": "ይህ በCloseCode ውስጥ ከሁሉም ጣቢያዎች ያስወጣዎታል እንዲሁም ታሪክን ይሰርዛል፤ ሌሎች አሳሾችዎ ግን አይነኩም።",
+  "plugin.browser.settings.links.opencode": "CloseCode",
   "plugin.browser.signins.failed.access": "መዳረሻ ተከልክሏል። በmacOS ላይ ከSafari ለማስመጣት ለCloseCode ሙሉ የዲስክ መዳረሻ ይስጡ።",
   "plugin.browser.signins.failed.storage": "CloseCode በዚህ ኮምፒውተር ላይ መግቢያዎችን ማስቀመጥ አይችልም።",
   "plugin.browser.signins.unsaved.mac": "ከወጡ በኋላ መግቢያዎች አይቀመጡም፣ እንዲሁም ማስመጣት ጠፍቷል። CloseCodeን እንደገና ያስጀምሩና macOS ሲጠይቅ \"ፍቀድ\" የሚለውን ይምረጡ።",

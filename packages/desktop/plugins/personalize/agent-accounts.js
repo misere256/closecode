@@ -11,6 +11,7 @@ const modelKey = (ref) => `${ref.providerID}/${ref.id}`;
 
 module.exports = function install(env, kit) {
     const { I18n, Server, Toast, store, redraw, query, failure } = env;
+    const { label, levels } = kit.models;
 
     // An agent of a project is told apart from one of the same name in another project.
     function keyOf(scope, id) {
@@ -33,14 +34,17 @@ module.exports = function install(env, kit) {
         return store.rotation ? store.rotation.entries.filter((entry) => modelsOf(entry.credentialID).length > 0) : [];
     }
 
-    // The next account to offer: one the list doesn't have, with the model asked for when it serves it.
-    function next(list, wanted) {
+    // The next account to offer: one the list doesn't have, with the model asked for (`<provider>/<model>#<level>`) when
+    // it serves it.
+    function next(list, asked) {
+        const [wanted, variant] = (asked || "").split("#");
         const accounts = usable();
         const serves = (entry) => modelsOf(entry.credentialID).find((choice) => modelKey(choice.ref) === wanted);
         const entry = accounts.find(serves) || accounts.find((item) => !list.some((choice) => choice.credentialID === item.credentialID)) || accounts[0];
         const models = modelsOf(entry.credentialID);
         const free = models.find((choice) => !list.some((item) => item.credentialID === entry.credentialID && modelKey(item.model) === modelKey(choice.ref)));
-        return { credentialID: entry.credentialID, model: (serves(entry) || free || models[0]).ref };
+        const same = serves(entry);
+        return { credentialID: entry.credentialID, model: same ? Object.assign({}, same.ref, variant ? { variant } : {}) : (free || models[0]).ref };
     }
 
     function row(f, choice, index) {
@@ -57,7 +61,9 @@ module.exports = function install(env, kit) {
             redraw();
         };
         const accountOptions = accounts.map((entry) => ({ value: entry.credentialID, label: `${entry.label} · ${entry.provider}` }));
-        const modelOptions = modelsOf(choice.credentialID).map((item) => ({ value: modelKey(item.ref), label: item.name }));
+        const served = modelsOf(choice.credentialID);
+        const modelOptions = served.map((item) => ({ value: modelKey(item.ref), label: label(item.name) }));
+        const used = served.find((item) => modelKey(item.ref) === modelKey(choice.model));
         // An account signed out since, or a model its provider no longer lists: shown until the user picks another.
         if (!accountOptions.some((option) => option.value === choice.credentialID)) {
             accountOptions.unshift({ value: choice.credentialID, label: I18n.T("agentAccountGone") });
@@ -76,9 +82,9 @@ module.exports = function install(env, kit) {
                 disabled: store.busy,
                 onChange: (ev) => {
                     const models = modelsOf(ev.value);
-                    const same = models.find((item) => modelKey(item.ref) === modelKey(choice.model));
+                    const same = models.some((item) => modelKey(item.ref) === modelKey(choice.model));
                     if (models.length > 0) {
-                        set({ credentialID: ev.value, model: (same || models[0]).ref });
+                        set({ credentialID: ev.value, model: same ? choice.model : models[0].ref });
                     }
                 },
             })]),
@@ -92,12 +98,13 @@ module.exports = function install(env, kit) {
                 minW: 110,
                 disabled: store.busy,
                 onChange: (ev) => {
-                    const chosen = modelsOf(choice.credentialID).find((item) => modelKey(item.ref) === ev.value);
+                    const chosen = served.find((item) => modelKey(item.ref) === ev.value);
                     if (chosen) {
                         set({ model: chosen.ref });
                     }
                 },
             }),
+            levels(`${id}-reasoning`, used && used.variants, choice.model.variant, store.busy, (variant) => set({ model: Object.assign({}, used.ref, variant ? { variant } : {}) })),
             ui.iconButton({ key: `${id}-up`, icon: "move-up", label: I18n.T("agentAccountUp"), size: "small", variant: "ghost", disabled: store.busy || index === 0, onPress: () => move(index - 1) }),
             ui.iconButton({ key: `${id}-down`, icon: "move-down", label: I18n.T("agentAccountDown"), size: "small", variant: "ghost", disabled: store.busy || index === f.accounts.length - 1, onPress: () => move(index + 1) }),
             ui.iconButton({ key: `${id}-remove`, icon: "trash", label: I18n.T("agentAccountRemove"), size: "small", variant: "ghost", disabled: store.busy || f.accounts.length === 1, onPress: () => { f.accounts = f.accounts.filter((_, at) => at !== index); redraw(); } }),
@@ -158,5 +165,7 @@ module.exports = function install(env, kit) {
         redraw();
     }
 
-    return { of, rows, save, first: (list) => modelKey(list[0].model) };
+    const first = (list) => modelKey(list[0].model) + (list[0].model.variant ? `#${list[0].model.variant}` : "");
+
+    return { of, rows, save, first };
 };

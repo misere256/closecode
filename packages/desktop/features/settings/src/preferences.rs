@@ -24,16 +24,19 @@ pub enum PreferencePage {
     Appearance,
     Notifications,
     Experimental,
+    /// CloseCode (see FORK.md): the sandbox plugin's page.
+    Permissions,
 }
 
 impl PreferencePage {
     /// Converts to the full routed [`Page`].
-    pub const fn to_page(self) -> Page {
+    pub fn to_page(self) -> Page {
         match self {
             Self::General => Page::General,
             Self::Appearance => Page::Appearance,
             Self::Notifications => Page::Notifications,
             Self::Experimental => Page::Experimental,
+            Self::Permissions => Page::Plugin("sandbox".to_owned()),
         }
     }
 }
@@ -392,8 +395,11 @@ impl PreferenceRow {
 /// Every static preference descriptor slice across Settings, in canonical page order.
 pub const GROUPS: &[&[PreferenceRow]] = &[
     pages::sidebar_nav::PREFERENCES,
-    pages::general::MAIN_PREFERENCES,
-    pages::general::TAIL_PREFERENCES,
+    pages::general::APPLICATION_PREFERENCES,
+    pages::general::SESSION_PREFERENCES,
+    pages::general::TYPING_PREFERENCES,
+    pages::general::PERMISSION_PREFERENCES,
+    pages::general::TERMINAL_PREFERENCES,
     pages::timeline::PREFERENCES,
     pages::experimental::PREFERENCES,
     pages::appearance::PREFERENCES,

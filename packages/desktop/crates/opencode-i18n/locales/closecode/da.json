@@ -27,6 +27,7 @@
   "plugin.browser.prompt.system.microphone.other": "Systemet gav ikke CloseCode tilladelse til at bruge mikrofonen.",
   "plugin.browser.replaced": "Denne browser er nu åben i et andet CloseCode-vindue.",
   "plugin.browser.settings.clear.confirm.description": "Dette logger dig ud af alle websites og sletter historikken i CloseCode uden at påvirke dine andre browsere.",
+  "plugin.browser.settings.links.opencode": "CloseCode",
   "plugin.browser.signins.failed.access": "Adgang blev nægtet. Giv CloseCode fuld diskadgang i macOS for at importere fra Safari.",
   "plugin.browser.signins.failed.storage": "CloseCode kan ikke gemme indlogninger på denne computer.",
   "plugin.browser.signins.unsaved.mac": "Loginoplysninger bliver ikke gemt, når du afslutter, og import er slået fra. Genstart CloseCode, og vælg Tillad, når macOS spørger.",

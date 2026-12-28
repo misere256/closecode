@@ -112,7 +112,8 @@ fn select(a: &mut NodeArgs) -> Result<El, String> {
         let menu = crate::popup::Menu::picker(label.clone(), options.clone(), &current)
             .align(rune::Align::Start)
             .min_width(160.0)
-            .gap(6.0);
+            .gap(6.0)
+            .hug();
         let on_change = on_change.clone();
         crate::popup::open(s, menu, anchor.clone(), tx, move |s: &mut App, picked, tx| {
             if let Some(id) = picked {

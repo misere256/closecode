@@ -84,8 +84,7 @@ fn titled_groups(s: &dyn SettingsHost, plugin_pages: &[PluginPageMeta]) -> Vec<(
             let (first, last): (&[Page], &[Page]) = match group {
                 RailGroup::Application => (&[Page::General, Page::Appearance, Page::Notifications, Page::Shortcuts], &[]),
                 RailGroup::Accounts => (&[Page::Providers, Page::Models, Page::Roles], &[]),
-                RailGroup::Agent => (&[], &[Page::Secrets]),
-                RailGroup::Projects => (&[Page::Projects, Page::Worktrees], &[]),
+                RailGroup::Agent => (&[], &[Page::Projects, Page::Secrets]),
                 RailGroup::Connections => (&[], &[Page::Servers]),
                 RailGroup::Plugins => (&[], &[]),
                 RailGroup::Advanced => (&[], &[Page::Experimental, Page::About]),
@@ -120,6 +119,16 @@ fn is_builtin_page_visible(s: &dyn SettingsHost, page: &Page) -> bool {
     }
 }
 
+/// Whether `page` stands under Projects: Back and Escape return to it.
+pub(crate) fn under_projects(page: &Page) -> bool {
+    matches!(page, Page::Project(..) | Page::Worktrees)
+}
+
+/// The rail's entry lit while `page` shows. CloseCode (see FORK.md): Workspaces opens from Projects.
+fn rail_entry(page: &Page) -> &Page {
+    if *page == Page::Worktrees { &Page::Projects } else { page }
+}
+
 fn page_in_groups(s: &dyn SettingsHost, page: &Page, plugin_pages: &[PluginPageMeta]) -> bool {
     match page {
         Page::Plugin(id) => plugin_pages.iter().any(|p| p.id == *id),
@@ -147,11 +156,12 @@ fn label_with(s: &dyn SettingsHost, page: &Page, frame: &FrameData) -> String {
 fn glyph_with(s: &dyn SettingsHost, page: &Page, frame: &FrameData) -> rune::IconSource {
     match page {
         Page::Plugin(id) => frame.plugin_pages(s).iter().find(|p| p.id == *id).map_or_else(|| (&ic::EXTENSIONS).into(), |p| p.icon.clone()),
-        // A built-in page a plugin's page is a part of takes that page's icon: Accounts, a person.
-        other => {
-            let inside = PluginPagePlace::Inside(other.clone());
-            frame.plugin_pages(s).iter().find(|p| p.place == inside).map_or_else(|| other.icon().into(), |p| p.icon.clone())
+        // Accounts takes the icon of the plugin page that is its first part: a person.
+        Page::Providers => {
+            let inside = PluginPagePlace::Inside(Page::Providers);
+            frame.plugin_pages(s).iter().find(|p| p.place == inside).map_or_else(|| page.icon().into(), |p| p.icon.clone())
         }
+        other => other.icon().into(),
     }
 }
 
@@ -241,7 +251,7 @@ pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, (width, heigh
         if has_tab {
             page = page
                 .role("tabpanel")
-                .labelled_by(format!("settings-nav-{}", resolved.id()));
+                .labelled_by(format!("settings-nav-{}", rail_entry(&resolved).id()));
         }
     }
     let page = page.child(content);
@@ -403,7 +413,7 @@ fn nav_region_inputs(s: &dyn SettingsHost, p: &Pal, width: f32, height: f32, fra
 /// `.settings-nav`: Back button, search, then page groups (`navigation.tsx`, `opencode#67970`).
 /// A project's pages have Back to projects and their tabs, without the search.
 fn nav<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, width: f32, height: f32, frame: &FrameData) -> El {
-    let is_project = matches!(s.settings_pages().page, Page::Project(..));
+    let is_project = under_projects(&s.settings_pages().page);
     let show_back = is_project || !s.is_settings_window();
     let header = show_back.then(|| back_button::<H>(p, is_project).mb(NAV_HEADER_GAP));
     if let Page::Project(dir, _) = &s.settings_pages().page {
@@ -470,7 +480,7 @@ fn tabpanel_visible(s: &dyn SettingsHost) -> bool {
 }
 
 fn nav_item<H: SettingsHost + 'static>(s: &H, p: &Pal, page: &Page, frame: &FrameData) -> El {
-    let on = &pages::resolved_page(s) == page;
+    let on = rail_entry(&pages::resolved_page(s)) == page;
     let controls_panel = on && tabpanel_visible(s);
     let ink = if on { p.text } else { p.muted };
     let label = label_with(s, page, frame);
@@ -542,7 +552,7 @@ fn back_button<H: SettingsHost + 'static>(p: &Pal, project: bool) -> El {
 fn build_narrow_menu(s: &dyn SettingsHost) -> Menu {
     let frame = FrameData::default();
     let groups = titled_groups(s, frame.plugin_pages(s));
-    let selected = s.settings_pages().page.id().to_owned();
+    let selected = rail_entry(&s.settings_pages().page).id().to_owned();
     let rows = groups.iter().map(|(_, g)| g.len() + 2).sum::<usize>() as f32;
     let mut menu = Menu::new(t!("command.category.settings")).align(rune::Align::End).gap(8.0).rows_before_scroll(rows);
     for (g, (group, pages)) in groups.iter().enumerate() {
@@ -562,7 +572,7 @@ fn pick_narrow_page(host: &mut dyn SettingsHost, picked: Option<&str>, tx: &mut 
 
 /// `.settings-mobile-nav`: Back on the bar's start, the open page's menu at its end.
 fn narrow_bar<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, inset: f32, frame: &FrameData) -> El {
-    let is_project = matches!(s.settings_pages().page, Page::Project(..));
+    let is_project = under_projects(&s.settings_pages().page);
     let show_back = is_project || !s.is_settings_window();
     let current = label_with(s, &s.settings_pages().page, frame);
     let trigger = row()

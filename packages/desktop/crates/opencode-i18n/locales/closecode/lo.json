@@ -27,6 +27,7 @@
   "plugin.browser.prompt.system.microphone.other": "ລະບົບບໍ່ອະນຸຍາດໃຫ້ CloseCode ໃຊ້ໄມໂຄຣໂຟນ.",
   "plugin.browser.replaced": "ບຣາວເຊີນີ້ກຳລັງເປີດຢູ່ໃນໜ້າຕ່າງ CloseCode ອື່ນແລ້ວ.",
   "plugin.browser.settings.clear.confirm.description": "ການດຳເນີນການນີ້ຈະອອກຈາກລະບົບທຸກເວັບໄຊ ແລະ ລຶບປະຫວັດໃນ CloseCode ໂດຍບໍ່ກະທົບຕໍ່ບຣາວເຊີອື່ນຂອງທ່ານ.",
+  "plugin.browser.settings.links.opencode": "CloseCode",
   "plugin.browser.signins.failed.access": "ຖືກປະຕິເສດການເຂົ້າເຖິງ. ໃນ macOS, ໃຫ້ສິດ Full Disk Access ແກ່ CloseCode ເພື່ອນຳເຂົ້າຈາກ Safari.",
   "plugin.browser.signins.failed.storage": "CloseCode ບໍ່ສາມາດບັນທຶກການເຂົ້າສູ່ລະບົບໃນຄອມພິວເຕີນີ້ໄດ້.",
   "plugin.browser.signins.unsaved.mac": "ການເຂົ້າສູ່ລະບົບຈະບໍ່ຖືກບັນທຶກຫຼັງຈາກທ່ານອອກ, ແລະ ການນຳເຂົ້າຖືກປິດໄວ້. ເປີດ CloseCode ໃໝ່ ແລະ ເລືອກ Allow ເມື່ອ macOS ຖາມ.",

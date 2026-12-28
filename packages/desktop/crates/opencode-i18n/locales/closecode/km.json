@@ -27,6 +27,7 @@
   "plugin.browser.prompt.system.microphone.other": "ប្រព័ន្ធមិនអនុញ្ញាតឱ្យ CloseCode ប្រើមីក្រូហ្វូនទេ។",
   "plugin.browser.replaced": "កម្មវិធីរុករកនេះឥឡូវត្រូវបានបើកនៅក្នុងបង្អួច CloseCode ផ្សេងទៀត។",
   "plugin.browser.settings.clear.confirm.description": "វានឹងចេញពីគណនីរបស់អ្នកនៅលើគេហទំព័រទាំងអស់ និងលុបប្រវត្តិនៅក្នុង CloseCode ដោយមិនប៉ះពាល់ដល់កម្មវិធីរុករកផ្សេងទៀតរបស់អ្នកឡើយ។",
+  "plugin.browser.settings.links.opencode": "CloseCode",
   "plugin.browser.signins.failed.access": "ការចូលប្រើត្រូវបានបដិសេធ។ នៅលើ macOS សូមផ្តល់សិទ្ធិ Full Disk Access ដល់ CloseCode ដើម្បីនាំចូលពី Safari។",
   "plugin.browser.signins.failed.storage": "CloseCode មិនអាចរក្សាទុកការចូលគណនីនៅលើកុំព្យូទ័រនេះបានទេ។",
   "plugin.browser.signins.unsaved.mac": "ការចូលគណនីនឹងមិនត្រូវបានរក្សាទុកបន្ទាប់ពីអ្នកបិទកម្មវិធីទេ ហើយការនាំចូលត្រូវបានបិទ។ សូមចាប់ផ្ដើម CloseCode ឡើងវិញ ហើយជ្រើសរើស Allow នៅពេល macOS សួរ។",

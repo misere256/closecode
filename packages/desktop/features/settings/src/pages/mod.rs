@@ -11,7 +11,7 @@ pub mod general;
 pub mod go_usage;
 pub mod models;
 pub mod notifications;
-mod parts;
+pub(crate) mod parts;
 pub mod plugin_update;
 pub mod project;
 pub mod project_extensions;
@@ -79,6 +79,10 @@ pub struct State {
     pub about_notices: about::NoticesState,
     pub shortcuts: shortcuts::State,
     pub projects: projects::State,
+    /// Preferences › Terminal: the shells' prompt marks unfolded.
+    pub terminal_marks_open: bool,
+    /// A page's part a link has just opened, and until when it is held in place (`parts::land`).
+    pub(crate) landing: Option<(String, f64)>,
     pub worktrees: worktrees::State,
     pub servers: servers::State,
     /// The server the per-server pages show, and their Retry while it can't be reached.
@@ -212,6 +216,7 @@ pub fn show_page(host: &mut dyn SettingsHost, page: Page) {
         about::close_notices(host);
     }
     host.settings_pages_mut().page = page;
+    host.settings_pages_mut().landing = None;
     // Wake plugins contributing to the newly selected page synchronously so Frame N renders the
     // page (and any search reveal target) immediately without dropping `Tx::scroll_center`.
     if host.settings_open() {
@@ -225,7 +230,11 @@ pub fn open_page(host: &mut dyn SettingsHost, page: Page, tx: &mut Tx) {
     tx.scroll_to_instant("settings", 0.0, 0.0);
     crate::search::leave(host);
     let about = page == Page::About;
+    let part = parts::own_link(host, &page);
     show_page(host, page);
+    if let Some(part) = part {
+        parts::land(host, part, tx);
+    }
     if about {
         let now = host.clock();
         host.settings_pages_mut().wordmark.activate(true, now);
@@ -707,10 +716,10 @@ pub(crate) fn resolved_page(s: &dyn SettingsHost) -> Page {
 }
 
 /// Whether `page` embeds plugin-contributed surfaces whose internal revisions live outside
-/// `SettingsHost`'s tracked cells (`General`, `Servers`, `Extensions`, `Plugin`, `Providers`, which holds the accounts' order, and
-/// a project's Personalization).
+/// `SettingsHost`'s tracked cells (`General`, `Servers`, `Extensions`, `Plugin`, `Providers` and `Projects`, which hold
+/// plugin pages as parts, and a project's Personalization).
 pub(crate) fn page_uses_plugin_surfaces(page: &Page) -> bool {
-    matches!(page, Page::General | Page::Servers | Page::Extensions | Page::Providers | Page::Plugin(_) | Page::Project(_, project::Tab::Extensions))
+    matches!(page, Page::General | Page::Servers | Page::Extensions | Page::Providers | Page::Projects | Page::Plugin(_) | Page::Project(_, project::Tab::Extensions))
 }
 
 #[inline(never)]
@@ -751,21 +760,9 @@ pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
         Page::Servers => servers::view(s, p),
         Page::Experimental => experimental::view(s, p),
         Page::About => about::view(s, p),
-        Page::Plugin(id) => plugin_page(s, p, id),
+        Page::Plugin(id) => parts::plugin_page(s, p, id),
         Page::Project(dir, tab) => project::view(s, p, dir, *tab),
     }
-}
-
-/// A plugin's own page: its title, description, optional header actions, and body.
-fn plugin_page(s: &dyn SettingsHost, p: &Pal, id: &str) -> El {
-    let (title, description, body, actions) = s.plugin_page_view(p, id).unwrap_or_else(|| (id.to_owned(), String::new(), el(), None));
-    let parts = parts::parts_of(s, p, &Page::Plugin(id.to_owned()));
-    let body = if parts.is_empty() {
-        body
-    } else {
-        parts.into_iter().fold(col().w_full().gap(32.0).child(body), |c, (key, title, part)| c.child(section(p, &key, Some(&title), part)))
-    };
-    page_with(p, &format!("settings-{}-page", id.rsplit('.').next().unwrap_or(id)), header_with(p, &title, &description, actions), body, true)
 }
 
 /// `row` with the settings search's highlight behind it once a result revealed `target`.

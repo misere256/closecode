@@ -262,13 +262,14 @@ fn view_all_face(p: &Pal) -> El {
 }
 
 #[inline(never)]
-fn providers_page_frame(p: &Pal, switcher: Option<El>, accounts: Vec<El>, connected_rows: Vec<El>, popular_rows: Vec<El>, more: El) -> El {
+fn providers_page_frame(p: &Pal, switcher: Option<El>, accounts: Vec<El>, connected_rows: Vec<El>, popular_rows: Vec<El>, more: El, last: Vec<El>) -> El {
     let connected = (!connected_rows.is_empty())
         .then(|| section(p, "connected-providers-section", Some(t!("settings.providers.section.connected")), catalog(p, "connected-providers", connected_rows)));
     let body = col().key("settings-providers").w_full().gap(32.0).mt(8.0)
         .children(accounts)
         .children(connected)
-        .child(col().w_full().child(section(p, "popular-providers-section", Some(t!("settings.providers.section.popular")), catalog(p, "popular-providers", popular_rows))).child(more));
+        .child(col().w_full().child(section(p, "popular-providers-section", Some(t!("settings.providers.section.popular")), catalog(p, "popular-providers", popular_rows))).child(more))
+        .children(last);
     page(p, "settings-providers-page", header_with(p, t!("settings.providers.title"), t!("settings.providers.description"), switcher), body)
 }
 
@@ -279,8 +280,10 @@ pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
     let managed = super::models::console_group(s);
     let (displayed, popular) = collect_provider_lists(s, &provider_rows, integrations, managed.as_ref());
     // CloseCode (see FORK.md): the accounts plugin's list comes first, with every stored account and its settings, so the
-    // providers it covers are not listed again below it.
-    let accounts: Vec<El> = super::parts::parts_of(s, p, &super::Page::Providers).into_iter().map(|(_, _, body)| body).collect();
+    // providers it covers are not listed again below it. Its Privacy ends the page.
+    let (privacy, accounts): (Vec<_>, Vec<_>) = super::parts::parts_of(s, p, &super::Page::Providers).into_iter().partition(|(id, ..)| super::parts::own_id(id) == "privacy");
+    let accounts: Vec<El> = accounts.into_iter().map(|(_, _, body)| body).collect();
+    let privacy = privacy.into_iter().map(|(id, title, body)| section(p, &id, Some(&title), body)).collect();
     let listed = |pi: &ProviderRow| {
         !accounts.is_empty() && POPULAR.contains(&pi.integration.as_deref().unwrap_or(&pi.id)) && integration(pi).is_some_and(|i| !i.accounts().is_empty())
     };
@@ -290,7 +293,7 @@ pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
     }).collect();
     let popular_rows: Vec<El> = popular.iter().map(|(id, name)| popular_row::<H>(p, id, name)).collect();
     let more = view_all_face(p).on_link(|s: &mut H, _: &str, tx: &mut Tx| open_connect_from_settings(s, None, tx));
-    providers_page_frame(p, super::servers::switcher(s, p), accounts, rows, popular_rows, more)
+    providers_page_frame(p, super::servers::switcher(s, p), accounts, rows, popular_rows, more, privacy)
 }
 
 fn toggle_console_providers(s: &mut dyn SettingsHost, tx: &mut Tx) {

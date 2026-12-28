@@ -1,9 +1,8 @@
 // The Pairing plugin's app half (Desktop's `main.ts`): once per process. Remote access is a
 // setting of the background service, so it changes through `opencode service` as `opencode
-// pair --remote` changes it, one command at a time (`service.js`). Keep screen active holds the
-// display awake (`Power.KeepAwake`) while the app runs, from launch when the remembered setting
-// is on. Windows reach it through the `pairing` contract: a request returns a call id, and its
-// outcome lands in `results` under it.
+// pair --remote` changes it, one command at a time (`service.js`). Windows reach it through the
+// `pairing` contract: a request returns a call id, and its outcome lands in `results` under it.
+// CloseCode (see FORK.md): keeping the screen on is the app's own choice, in Preferences.
 
 const plugin = require("@opencode/plugin");
 const service = require("./service");
@@ -12,15 +11,9 @@ const RESULTS_KEPT = 64;
 
 module.exports = plugin.defineApp((ctx) => {
     const Process = ctx.GetService("Process");
-    const Store = ctx.GetService("Store");
     const Contracts = ctx.GetService("Contracts");
     const Console = ctx.GetService("Console");
-    const Power = ctx.GetService("Power");
 
-    // Whether the display is kept awake, remembered across launches. Earlier versions saved it
-    // as JSON text.
-    const stored = Store.Value("keepScreenActive", false);
-    let lock = null;
     const state = service.create();
     const results = {};
     const order = [];
@@ -31,7 +24,6 @@ module.exports = plugin.defineApp((ctx) => {
         const active = state.active;
         const restarting = active != null && (active.step === "setting" || active.step === "starting");
         provided = Contracts.Provide("pairing", {
-            screenActive: lock != null,
             remote: typeof state.remote === "boolean" ? state.remote : null,
             restarting,
             enabling: restarting && active.request.enabled === true,
@@ -50,27 +42,6 @@ module.exports = plugin.defineApp((ctx) => {
             if (oldest != null) {
                 delete results[oldest];
             }
-        }
-    }
-
-    // Holds or releases the display; false when the system refused.
-    function hold(enabled) {
-        if (!enabled) {
-            if (lock) {
-                lock.Release();
-                lock = null;
-            }
-            return true;
-        }
-        if (lock) {
-            return true;
-        }
-        try {
-            lock = Power.KeepAwake("Keep screen active");
-            return true;
-        } catch (err) {
-            Console.Error(`[pairing] keep screen active failed: ${err}`);
-            return false;
         }
     }
 
@@ -120,8 +91,7 @@ module.exports = plugin.defineApp((ctx) => {
         publish();
     }
 
-    // `remote` reads the setting; `setRemote` turns it on or off (`{enabled, restart}`);
-    // `setScreen` holds or releases the display (`{enabled}`) and remembers the choice.
+    // `remote` reads the setting; `setRemote` turns it on or off (`{enabled, restart}`).
     function request(kind, payload) {
         calls += 1;
         const call = calls;
@@ -137,15 +107,6 @@ module.exports = plugin.defineApp((ctx) => {
                     restart: payload.restart === true,
                 },
             });
-        } else if (kind === "setScreen") {
-            const enabled = payload.enabled === true;
-            if (hold(enabled)) {
-                stored.Set(enabled);
-                finish(call, enabled, null);
-            } else {
-                finish(call, null, "Keep screen active failed");
-            }
-            publish();
         } else {
             finish(call, null, `unknown request ${kind}`);
             publish();
@@ -153,15 +114,10 @@ module.exports = plugin.defineApp((ctx) => {
         return call;
     }
 
-    const saved = stored.Get();
-    if (saved === true || saved === "true") {
-        hold(true);
-    }
     publish();
 
     ctx.Disposing.Connect(() => {
         dispatch({ type: "disposed" });
-        hold(false);
         if (provided) {
             provided.Withdraw();
         }

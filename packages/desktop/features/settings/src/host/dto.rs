@@ -66,7 +66,6 @@ pub enum RailGroup {
     Application,
     Accounts,
     Agent,
-    Projects,
     Connections,
     /// Pages of plugins the app doesn't know.
     Plugins,
@@ -74,11 +73,10 @@ pub enum RailGroup {
 }
 
 impl RailGroup {
-    pub const ALL: [RailGroup; 7] = [
+    pub const ALL: [RailGroup; 6] = [
         RailGroup::Application,
         RailGroup::Accounts,
         RailGroup::Agent,
-        RailGroup::Projects,
         RailGroup::Connections,
         RailGroup::Plugins,
         RailGroup::Advanced,
@@ -90,7 +88,6 @@ impl RailGroup {
             RailGroup::Application => t!("closecode.settings.group.application"),
             RailGroup::Accounts => t!("closecode.settings.group.accounts"),
             RailGroup::Agent => t!("closecode.settings.group.agent"),
-            RailGroup::Projects => t!("closecode.settings.group.projects"),
             RailGroup::Connections => t!("closecode.settings.group.connections"),
             RailGroup::Plugins => t!("closecode.settings.group.plugins"),
             RailGroup::Advanced => t!("closecode.settings.group.advanced"),

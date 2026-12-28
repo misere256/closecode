@@ -123,7 +123,14 @@ pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
         }
         list
     };
-    page(p, "settings-projects-page", head, body)
+    // CloseCode (see FORK.md): what concerns every project stands under them: their workspaces, then Import.
+    let workspaces = widgets::button(t!("common.open"), ButtonVariant::Neutral)
+        .on_press(|s: &mut H, tx: &mut Tx| super::open_page(s, super::Page::Worktrees, tx))
+        .build(&kit(p))
+        .key("settings-open-workspaces");
+    let workspaces = crate::settings_card(p, "settings-projects-workspaces", [("settings-workspaces", t!("settings.tab.workspaces"), t!("settings.workspaces.description"), workspaces)]);
+    let parts = super::parts::parts_of(s, p, &super::Page::Projects).into_iter().map(|(id, title, part)| super::section(p, &id, Some(&title), part));
+    page(p, "settings-projects-page", head, col().w_full().gap(32.0).child(body).child(workspaces).children(parts))
 }
 
 /// `settings-project-empty-card`: the folder, No projects yet, and Add project.

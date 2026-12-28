@@ -27,6 +27,7 @@
   "plugin.browser.prompt.system.microphone.other": "システムによって CloseCode のマイク使用が許可されませんでした。",
   "plugin.browser.replaced": "このブラウザーは現在、別の CloseCode ウィンドウで開かれています。",
   "plugin.browser.settings.clear.confirm.description": "CloseCode 内のすべてのサイトからサインアウトし、履歴を削除します。他のブラウザーには影響しません。",
+  "plugin.browser.settings.links.opencode": "CloseCode",
   "plugin.browser.signins.failed.access": "アクセスが拒否されました。macOSでSafariからインポートするには、CloseCodeにフルディスクアクセスを許可してください。",
   "plugin.browser.signins.failed.storage": "CloseCodeはこのコンピューターにサインイン情報を保存できません。",
   "plugin.browser.signins.unsaved.mac": "終了後、サインイン情報は保存されず、インポートもオフになっています。CloseCode を再起動し、macOS の確認が表示されたら「許可」を選択してください。",

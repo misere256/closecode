@@ -27,6 +27,7 @@
   "plugin.browser.prompt.system.microphone.other": "সিস্টেম CloseCode-কে মাইক্রোফোন ব্যবহার করতে দেয়নি।",
   "plugin.browser.replaced": "এই ব্রাউজারটি এখন অন্য একটি CloseCode উইন্ডোতে খোলা রয়েছে।",
   "plugin.browser.settings.clear.confirm.description": "এটি আপনাকে সমস্ত সাইট থেকে সাইন আউট করবে এবং CloseCode-এর ইতিহাস মুছে দেবে, তবে আপনার অন্যান্য ব্রাউজার অপরিবর্তিত থাকবে।",
+  "plugin.browser.settings.links.opencode": "CloseCode",
   "plugin.browser.signins.failed.access": "অ্যাক্সেস প্রত্যাখ্যান করা হয়েছে। macOS-এ Safari থেকে ইমপোর্ট করতে CloseCode-কে Full Disk Access দিন।",
   "plugin.browser.signins.failed.storage": "CloseCode এই কম্পিউটারে সাইন-ইন সংরক্ষণ করতে পারবে না।",
   "plugin.browser.signins.unsaved.mac": "অ্যাপ বন্ধ করার পর সাইন-ইন সংরক্ষণ করা হবে না এবং ইমপোর্ট করা বন্ধ রয়েছে। CloseCode পুনরায় চালু করুন এবং macOS জিজ্ঞাসা করলে Allow বেছে নিন।",

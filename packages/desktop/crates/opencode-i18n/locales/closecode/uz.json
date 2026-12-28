@@ -27,6 +27,7 @@
   "plugin.browser.prompt.system.microphone.other": "Tizim CloseCode dasturiga mikrofondan foydalanishga ruxsat bermadi.",
   "plugin.browser.replaced": "Ushbu brauzer hozir boshqa CloseCode oynasida ochiq.",
   "plugin.browser.settings.clear.confirm.description": "Bu sizni barcha saytlardan chiqaradi va CloseCode ichidagi tarixni oʻchiradi, boshqa brauzerlaringizga tegilmaydi.",
+  "plugin.browser.settings.links.opencode": "CloseCode",
   "plugin.browser.signins.failed.access": "Ruxsat berilmadi. macOS tizimida Safari brauzeridan import qilish uchun CloseCode ilovasiga diskka toʻliq kirish ruxsatini bering.",
   "plugin.browser.signins.failed.storage": "CloseCode ushbu kompyuterda kirish maʼlumotlarini saqlay olmaydi.",
   "plugin.browser.signins.unsaved.mac": "Chiqqaningizdan soʻng kirish maʼlumotlari saqlanmaydi va import qilish oʻchirilgan. CloseCode ilovasini qayta ishga tushiring va macOS soʻraganda \"Ruxsat berish\" tugmasini tanlang.",

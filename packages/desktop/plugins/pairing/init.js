@@ -1,8 +1,8 @@
 // Desktop's built-in Pairing plugin (`packages/gui-plugins/src/pairing`), the window half
-// (`renderer.tsx`, `page.tsx`): Settings > Pairing (Pair a device, Remote access, Keep screen
-// active) and the Pair device command. Pair a device turns remote access on, waits for this
+// (`renderer.tsx`, `page.tsx`): Settings > Pairing (Pair a device, Remote access)
+// and the Pair device command. Pair a device turns remote access on, waits for this
 // machine's server to advertise its tunnel, then shows a code from it (`POST /api/pair`) as a QR
-// code and a link, replaced as it expires. Remote access and the display setting go through the
+// code and a link, replaced as it expires. Remote access goes through the
 // app half (`app.js`) and its `pairing` contract; codes come from the local server itself.
 
 const plugin = require("@opencode/plugin");
@@ -481,20 +481,6 @@ module.exports = plugin.defineWindow((ctx) => {
                     ok: r.error == null,
                 })
             );
-        } else if (t === "read-screen") {
-            const a = api();
-            dispatch({
-                type: "screen.read.done",
-                attempt,
-                enabled: a ? a.screenActive === true : null,
-            });
-        } else if (t === "set-screen") {
-            timer(attempt, effect.timeout, { type: "screen.change.done", attempt, ok: false });
-            ask(attempt, "setScreen", { enabled: effect.enabled }, (r) => ({
-                type: "screen.change.done",
-                attempt,
-                ok: r.error == null,
-            }));
         } else if (t === "poll-tunnel") {
             timer(attempt, effect.timeout, { type: "tunnel.missing", attempt });
             task.spawn(async () => {
@@ -766,16 +752,14 @@ module.exports = plugin.defineWindow((ctx) => {
     }
 
     function page(v) {
-        // The page's state starts on its first draw, which already shows it as the app half's
-        // first answers leave it: remote access reading, the display setting known.
+        // The page's state starts on its first draw, which already shows remote access
+        // reading.
         let s = state;
         if (!s) {
             task.delay(0, ensure);
             const starting = machine.create(true);
             if (live.State() === "active") {
                 starting.remote = { status: "loading", attempt: 0, waiting: false, failures: 0 };
-                // The app half answers the display setting at once.
-                starting.screen = { status: "ready", enabled: api().screenActive === true };
             }
             s = starting;
         }
@@ -800,44 +784,24 @@ module.exports = plugin.defineWindow((ctx) => {
                     })
                 )
             );
-            rows.push(
-                ui.settingsRow(
-                    {
-                        id: "settings-keep-screen-active",
-                        title: I18n.T("screenActive.title"),
-                        description: I18n.T("screenActive.description"),
-                    },
-                    ui.switch({
-                        key: "keep-screen-active-switch",
-                        label: I18n.T("screenActive.title"),
-                        checked: view.screenChecked,
-                        disabled: view.screenDisabled,
-                        onChange: (event) => {
-                            dispatch({ type: "screen.toggled", enabled: event.checked === true });
-                        },
-                    })
-                )
-            );
         }
         const section = [ui.settingsList({ key: "pairing-list" }, rows)];
         if (view.remoteError) {
             section.push(ui.text(I18n.T("remote.error"), ALERT));
         }
-        if (view.screenError) {
-            section.push(
-                ui.row({ gap: 8, align: "center", wrap: true }, [
-                    ui.text(I18n.T("screenActive.error"), ALERT),
-                    ui.button({
-                        key: "pairing-screen-retry",
-                        text: I18n.T("retry"),
-                        variant: "ghost",
-                        size: "small",
-                        onPress: () => {
-                            dispatch({ type: "screen.retry" });
-                        },
-                    }),
-                ])
-            );
+        if (view.remoteUnread) {
+            section.push(ui.row({ gap: 8, align: "center", wrap: true }, [
+                ui.text(I18n.T("remote.unread"), ALERT),
+                ui.button({
+                    key: "pairing-remote-retry",
+                    text: I18n.T("retry"),
+                    variant: "ghost",
+                    size: "small",
+                    onPress: () => {
+                        dispatch({ type: "remote.retry" });
+                    },
+                }),
+            ]));
         }
         if (view.unavailable) {
             section.push(ui.text(I18n.T("pair.unavailable"), ALERT));
@@ -1151,12 +1115,6 @@ module.exports = plugin.defineWindow((ctx) => {
                 title: I18n.T("remote.title"),
                 description: I18n.T("remote.description"),
                 keywords: "internet tunnel opentunnel",
-            },
-            {
-                id: "settings-keep-screen-active",
-                title: I18n.T("screenActive.title"),
-                description: I18n.T("screenActive.description"),
-                keywords: "display sleep awake local",
             },
         ],
         render: (v) => v.Memo("page", version(), () => page(v)),

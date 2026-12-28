@@ -54,6 +54,10 @@ module.exports = plugin.defineWindow((ctx) => {
     const bar = Store.Value("bar", { visible: false, motion: false });
     // Whether the bar's MEMLOG turned memory diagnostics on, kept across launches.
     const memory = Store.Value("memory", false);
+    // CloseCode (see FORK.md): the installed app is a "local" build as well, and has none of this.
+    if (Diagnostics.Get("devTools") !== true) {
+        return;
+    }
     // Local and Beta builds run memory diagnostics and have the motion tools; local builds (the
     // dev server's) also the layout tools, DIR and FOCUS.
     const debugBuild = App.Channel === "local" || App.Channel === "beta";

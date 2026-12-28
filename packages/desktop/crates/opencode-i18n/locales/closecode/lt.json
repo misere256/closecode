@@ -21,6 +21,7 @@
   "plugin.browser.prompt.system.microphone.other": "Sistema neleido CloseCode naudoti mikrofono.",
   "plugin.browser.replaced": "Ši naršyklė dabar atidaryta kitame CloseCode lange.",
   "plugin.browser.settings.clear.confirm.description": "Būsite atjungti nuo visų svetainių ir bus ištrinta istorija programoje CloseCode, o kitos jūsų naršyklės liks nepaliestos.",
+  "plugin.browser.settings.links.opencode": "CloseCode",
   "plugin.browser.signins.failed.access": "Prieiga uždrausta. Sistemoje macOS suteikite CloseCode visą prieigą prie disko, kad galėtumėte importuoti iš Safari.",
   "plugin.browser.signins.failed.storage": "CloseCode negali išsaugoti prisijungimų šiame kompiuteryje.",
   "plugin.browser.signins.unsaved.mac": "Uždarius programą prisijungimai nebus išsaugoti, o importavimas išjungtas. Paleiskite CloseCode iš naujo ir, kai macOS paprašys, pasirinkite „Leisti“.",

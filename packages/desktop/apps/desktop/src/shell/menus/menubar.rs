@@ -309,19 +309,23 @@ fn edit() -> Vec<MenuItem<App>> {
 /// Rune's knobs (`Bind::Knobs`).
 fn view() -> Vec<MenuItem<App>> {
     let m = Some("View");
-    vec![
+    let mut items = vec![
         keyed(act_item(m, "View/ToggleSidebar", t!("desktop.menu.toggleSidebar"), Act::ToggleSidebar), Bind::Sidebar).keys_first(),
         keyed_plugin(act_item(m, "View/ToggleTerminal", t!("desktop.menu.toggleTerminal"), Act::ToggleTerminal), crate::keymap::TERMINAL_TOGGLE).keys_first(),
         MenuItem::separator().menu("View"),
         fixed(act_item(m, "View/Reload", t!("desktop.menu.reload"), Act::Reload), "mod+r").keys_first(),
-        keyed(act_item(m, "View/ToggleDeveloperTools", t!("desktop.menu.toggleDeveloperTools"), Act::DevTools), Bind::Knobs).keys_first(),
         MenuItem::separator().menu("View"),
         keyed(act_item(m, "View/ActualSize", t!("desktop.menu.actualSize"), Act::ActualSize), Bind::ZoomReset).keys_first(),
         keyed(act_item(m, "View/ZoomIn", t!("desktop.menu.zoomIn"), Act::ZoomIn), Bind::ZoomIn).keys_first(),
         keyed(act_item(m, "View/ZoomOut", t!("desktop.menu.zoomOut"), Act::ZoomOut), Bind::ZoomOut).keys_first(),
         MenuItem::separator().menu("View"),
         fixed(act_item(m, "View/ToggleFullScreen", t!("desktop.menu.toggleFullScreen"), Act::FullScreen), "ctrl+mod+f").keys_first(),
-    ]
+    ];
+    // CloseCode (see FORK.md): developer tools show in debug builds only.
+    if cfg!(debug_assertions) {
+        items.insert(4, keyed(act_item(m, "View/ToggleDeveloperTools", t!("desktop.menu.toggleDeveloperTools"), Act::DevTools), Bind::Knobs).keys_first());
+    }
+    items
 }
 
 /// After Back and Forward (`history::menu_items`).
@@ -338,7 +342,6 @@ fn help() -> Vec<MenuItem<App>> {
     let m = Some("Help");
     vec![
         act_item(m, "Help/Documentation", t!("desktop.menu.documentation"), Act::Open(DOCS_URL)),
-        act_item(m, "Help/SupportForum", t!("desktop.menu.supportForum"), Act::Open("https://discord.com/invite/opencode")),
         act_item(m, "Help/ExportLogs", t!("desktop.menu.exportLogs"), Act::ExportLogs),
     ]
 }

@@ -27,6 +27,7 @@
   "plugin.browser.prompt.system.microphone.other": "Систем није дозволио да CloseCode користи микрофон.",
   "plugin.browser.replaced": "Овај прегледач је сада отворен у другом CloseCode прозору.",
   "plugin.browser.settings.clear.confirm.description": "Овим се одјављујете са свих сајтова и бришете историју у апликацији CloseCode, док ваши други прегледачи остају непромењени.",
+  "plugin.browser.settings.links.opencode": "CloseCode",
   "plugin.browser.signins.failed.access": "Приступ је одбијен. На систему macOS дајте апликацији CloseCode „Пун приступ диску“ за увоз из прегледача Safari.",
   "plugin.browser.signins.failed.storage": "CloseCode не може да сачува пријаве на овом рачунару.",
   "plugin.browser.signins.unsaved.mac": "Пријаве неће бити сачуване након што изађете, а увоз је искључен. Поново покрените CloseCode и изаберите „Дозволи“ када macOS то затражи.",

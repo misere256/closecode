@@ -27,6 +27,7 @@
   "plugin.browser.prompt.system.microphone.other": "Sistem CloseCode-a mikrofondan istifadə etməyə icazə vermədi.",
   "plugin.browser.replaced": "Bu brauzer indi başqa CloseCode pəncərəsində açıqdır.",
   "plugin.browser.settings.clear.confirm.description": "Bu, sizi bütün saytlardan çıxarır və CloseCode-dakı tarixçəni silir, digər brauzerlərinizə isə toxunmur.",
+  "plugin.browser.settings.links.opencode": "CloseCode",
   "plugin.browser.signins.failed.access": "Giriş rədd edildi. Safari-dən idxal etmək üçün macOS-da CloseCode-a Tam Disk Girişi verin.",
   "plugin.browser.signins.failed.storage": "CloseCode bu kompüterdə girişləri saxlaya bilmir.",
   "plugin.browser.signins.unsaved.mac": "Çıxdıqdan sonra girişlər saxlanılmayacaq və idxal deaktivdir. CloseCode-u yenidən başladın və macOS soruşduqda \"Allow\" seçin.",

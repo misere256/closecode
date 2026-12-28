@@ -102,7 +102,8 @@ module.exports = plugin.defineWindow((ctx) => {
         store.sharedCommands = directory ? named(shared) : [];
         store.agents = named(agents);
         store.rotation = rotation && rotation.ok && rotation.json ? rotation.json.data : null;
-        store.models = named(models).sort((a, b) => a.providerID.localeCompare(b.providerID) || a.name.localeCompare(b.name));
+        // The server lists the newest first; a model its provider has retired is only kept for the conversations that use it.
+        store.models = named(models).filter((model) => model.status !== "deprecated").sort((a, b) => a.providerID.localeCompare(b.providerID));
         redraw();
         if (store.outdated) {
             await load(directory);
@@ -128,7 +129,7 @@ module.exports = plugin.defineWindow((ctx) => {
 
     // A folder the server just opened loads its skills and commands little by little: read them as they arrive.
     // One that arrives during a read asks for another once it ends.
-    for (const event of ["skill.updated", "command.updated", "agent.updated", "credential.updated"]) {
+    for (const event of ["skill.updated", "command.updated", "agent.updated", "credential.updated", "mcp.status.changed"]) {
         Server.OnEvent(event).Connect(() => {
             if (store.loading) {
                 store.outdated = true;
@@ -213,9 +214,7 @@ module.exports = plugin.defineWindow((ctx) => {
         run: () => openProject("instructions"),
     });
 
-    // The composer's + menu, as Claude Code's: reach agents, skills and MCP servers from the conversation.
-    ctx.AddMenuItem({ menu: "composer.add", id: "add-agent", title: I18n.T("addAgents"), icon: "brain", order: 49, run: () => openAt("agents") });
-    ctx.AddMenuItem({ menu: "composer.add", id: "add-skill", title: I18n.T("addSkills"), icon: "sliders", order: 50, run: () => openAt("skills") });
-    ctx.AddMenuItem({ menu: "composer.add", id: "add-mcp", title: I18n.T("addMcp"), icon: "mcp", order: 51, run: () => openAt("mcp") });
+    // The composer's + menu: Personalization as it was left, and the open project's instructions.
+    ctx.AddMenuItem({ menu: "composer.add", id: "personalize", title: I18n.T("addPersonalize"), icon: "book", order: 51, run: () => openAt(store.tab) });
     ctx.AddMenuItem({ menu: "composer.add", id: "project-instructions", title: I18n.T("addProject"), icon: "edit", order: 52, run: () => openProject("instructions") });
 });

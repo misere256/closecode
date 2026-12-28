@@ -27,6 +27,7 @@
   "plugin.browser.prompt.system.microphone.other": "سیستم به CloseCode اجازه استفاده از میکروفون را نداد.",
   "plugin.browser.replaced": "این مرورگر اکنون در پنجره دیگری از CloseCode باز است.",
   "plugin.browser.settings.clear.confirm.description": "این کار شما را از همه سایت‌ها خارج می‌کند و تاریخچه را در CloseCode حذف می‌کند، اما سایر مرورگرهای شما دست‌نخورده باقی می‌مانند.",
+  "plugin.browser.settings.links.opencode": "CloseCode",
   "plugin.browser.signins.failed.access": "دسترسی رد شد. در macOS، برای وارد کردن از Safari دسترسی Full Disk Access را به CloseCode بدهید.",
   "plugin.browser.signins.failed.storage": "CloseCode نمی‌تواند اطلاعات ورود را در این رایانه ذخیره کند.",
   "plugin.browser.signins.unsaved.mac": "نشست‌های ورود پس از خروج از برنامه ذخیره نمی‌شوند و درون‌ریزی غیرفعال است. CloseCode را دوباره راه‌اندازی کنید و هنگام درخواست macOS، گزینه Allow را انتخاب کنید.",

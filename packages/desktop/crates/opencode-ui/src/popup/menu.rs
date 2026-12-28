@@ -706,7 +706,7 @@ pub(super) fn hug_width(menu: &Menu) -> f32 {
     let w = |s: &str, st| rune::text::measure(s, &[], st, None).0;
     let rows = menu.entries.iter().map(|e| match e {
         Entry::Item(i) => {
-            let font = if i.medium { ui_med } else { ui };
+            let font = if i.medium || menu.select { ui_med } else { ui };
             let lead = if i.glyph.is_some() || i.project.is_some() { 16.0 + item_look.gap } else { 0.0 };
             let check = if i.checked || matches!(i.glyph, Some(Glyph::Status(_))) { item_look.gap + 16.0 } else { 0.0 };
             let keycaps = if i.keycaps.is_empty() { 0.0 } else { item_look.gap + crate::keycap::chord_width(&i.keycaps, crate::keycap::Size::Md) };

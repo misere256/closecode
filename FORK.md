@@ -174,6 +174,16 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
   et sort de la rotation. S'y reconnecter le renouvelle sur place (`renews` des méthodes `oauth`) : il garde son nom, sa
   place, ses épingles et ses agents, au lieu d'apparaître en double. ChatGPT n'a besoin d'aucun programme installé, et la
   session de l'application Codex n'est pas reprise. Tests : `provider-chatgpt.test.ts`, `integration.test.ts`.
+- Versions exactes de Claude (`versions`, dans `claude-agent/provider.ts`) : Claude Code ne liste qu'un alias par famille
+  (`opus`), qui passe à chaque nouvelle version. L'alias porte le nom de sa version suivi de « (latest) », et chaque version
+  du catalogue `anthropic` est proposée à côté sous son identifiant complet, que Claude Code accepte. Sa fenêtre de
+  contexte vaut 200 000 jusqu'à ce qu'une conversation la mesure (`windows`). Une version qui demande des crédits (les
+  anciennes Fable avec un abonnement Pro) est refusée par Claude au premier message. Bedrock, Vertex et Foundry gardent
+  leur propre liste. Les listes de modèles montrent toutes les versions des six derniers mois des fournisseurs de comptes,
+  la recherche trouve les autres (`ALL_VERSIONS`, `opencode-pickers/src/parse_stream.rs`).
+- Partout où un modèle se choisit, son niveau de raisonnement aussi : ordre des comptes, comptes et modèle d'un agent
+  (`models.js` des plugins `accounts` et `personalize`), rôles des modèles. Dans votre conversation, le niveau choisi sous le
+  champ de saisie l'emporte sur celui de l'agent ; un niveau que le modèle n'a plus est ignoré.
 - La liste des comptes (`AccountRotation.info`) montre aussi un compte dont le fournisseur n'a encore aucun modèle, avec
   ce qui lui manque ; ce compte ne prend jamais le relais d'un autre. Test : `account-rotation.test.ts`.
 
@@ -224,7 +234,7 @@ neuve ; il porte surtout sur les relectures de la conversation principale, donc 
 
 - Une pastille au-dessus du champ de saisie affiche le compte qui servira le prochain prompt, pour le fournisseur
   du modèle de la session. Son menu liste tous les comptes de ce fournisseur (liste défilante, recherche au-delà
-  de 6 comptes), permet d'en épingler un, de revenir au compte par défaut, de renommer le compte en cours et
+  de 6 comptes), permet d'en épingler un, de revenir au compte par défaut (le nom se change dans les paramètres du compte) et
   d'ouvrir l'ajout de compte (`closecode.accounts.connect`, une commande cachée qui ouvre le dialogue de connexion depuis toute page, y compris l'Accueil et les Paramètres, où `provider.connect` est désactivée faute de zone de saisie).
 - Limites et rotation automatique (voir « Rotation automatique des comptes » plus bas) : quand le serveur bascule
   une session, une notification « La session continue sur B » le dit, et la pastille affiche « B (bascule auto) »
@@ -234,7 +244,7 @@ neuve ; il porte surtout sur les relectures de la conversation principale, donc 
 - Commande « Changer de compte » dans la palette.
 - Paramètres › Comptes (`rotation.js`, première partie de la page) : tous les comptes, tous fournisseurs confondus, dans l'ordre où
   ils prennent le relais. On les réordonne par glisser-déposer ou avec les flèches ; un interrupteur par compte le
-  retire de la bascule automatique (il reste choisissable dans la pastille), un menu choisit le modèle qu'il sert
+  retire de la bascule automatique (il reste choisissable dans la pastille), deux menus choisissent le modèle qu'il sert, et son niveau de raisonnement,
   quand il relaie un autre fournisseur, et un interrupteur général coupe la rotation : CloseCode demande alors quel compte prend la suite. Chaque changement est
   enregistré aussitôt. « Répartir les agents sur plusieurs comptes » règle `spread`. Le bouton ⚙ d'une ligne ouvre les paramètres du compte. Commande « Comptes : ordre de rotation » dans la palette.
 - Barre latérale (`sidebar.js`) : une section « Comptes » liste chaque compte connecté, tous fournisseurs
@@ -322,16 +332,31 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
 
 - Le menu suit ce que chaque page règle, avec un titre par groupe, au lieu des moitiés « client » et « serveur »
   d'OpenCode : Application (Préférences, Apparence, Notifications, Raccourcis), Comptes (Comptes, Modèles,
-  Confidentialité), Agent (Personnalisation, Bac à sable, Navigateur), Projets (Projets, Espaces de travail,
-  Importer), Connexions (Appareils, Serveur), Plugins (pages de plugins que l'app ne connaît pas) et Avancé.
+  Rôles), Agent (Personnalisation, Autorisations, Navigateur, Projets), Connexions (Appareils, Serveur), Plugins (pages de plugins que l'app ne connaît pas) et Avancé.
   `RailGroup` dans `features/settings/src/host/dto.rs`, `titled_groups` dans `shell.rs`, place des pages des plugins
   dans `plugin_pages` (`apps/desktop/src/dialogs/settings/mod.rs`).
-- Deux pages de plugins sont des parties d'une autre page (`PluginPagePlace::Inside`, `pages/parts.rs`) : l'ordre des
-  comptes ouvre la page Comptes, l'ancienne page Fournisseurs, suivi de l'ajout de comptes ; la liste des appareils
-  finit la page Appareils (plugin `pairing`). `Layout.OpenSettings("accounts")` et `("devices")` ouvrent la page qui
-  les contient. Leur plugin reste éveillé tant qu'elle est affichée (`PARTS` dans
+- Des pages de plugins sont des parties d'une autre page (`PluginPagePlace::Inside`, `pages/parts.rs`) : l'ordre des
+  comptes ouvre la page Comptes, l'ancienne page Fournisseurs, et Confidentialité la finit ; Contrôle de l'ordinateur
+  finit Autorisations ; Importer finit Projets ; la liste des appareils finit Appareils (plugin `pairing`). Un lien, une
+  commande ou un résultat de recherche vers une partie ouvre la page qui la contient, à sa hauteur (`parts::land`). Leur plugin reste éveillé tant qu'elle est affichée (`PARTS` dans
   `features/plugin-dormancy/src/dormant_sweep/settings.rs`). Un fournisseur déjà dans la liste des comptes n'est pas
   répété plus bas ; les autres (variables d'environnement, configuration) gardent leur section.
+- « Accepter automatiquement les permissions » est en haut d'Autorisations, plus dans Préférences. Espaces de travail
+  n'est plus dans le menu : une ligne de Projets l'ouvre, avec un retour.
+- Préférences est découpée en Application, Sessions, Saisie et Terminal (`pages/general.rs`) ; les marques de commandes
+  des cinq shells sont repliées sous Terminal.
+- « Garder l'écran allumé » (Préférences › Application, `keepScreenOn`) : pendant les tâches (par défaut), toujours ou
+  non. Windows se verrouille quand l'écran s'éteint, et un portable en « veille moderne » peut alors suspendre les
+  programmes : `keep_awake.rs` retient donc l'écran et pas seulement le système. Il remplace l'interrupteur du plugin
+  `pairing`, dont l'ancien choix est repris une fois.
+- Expérimental : Rôles et Sources sont activés par défaut (`prefs.rs`) ; les onglets en veille et la nouvelle chronologie
+  du mode code ne sont plus proposés.
+- Les outils de développement (plugin `debug`, section Développeur, Rewind et son enregistreur, panneau de réglage de
+  Rune) n'existent que dans les builds avec `debug_assertions` (`devTools` du service Diagnostics pour les plugins).
+- Personnalisation a sa ligne dans la barre latérale (`shell/view/sidebar.rs`). Le menu « + » n'a que
+  « Personnaliser… » et « Instructions du projet… ». « Changer de compte » ouvre la liste des comptes. « Se connecter »
+  d'un serveur MCP dans Personnalisation ouvre sa vraie connexion (commande cachée `details.mcp-sign-in`). Le menu
+  Aide n'a plus le forum d'OpenCode.
 - Thème par défaut « CloseCode » (id `oc-2` conservé pour les réglages déjà enregistrés) : gris légèrement chauds à la
   Claude et Codex, sans noir pur (`apps/desktop/assets/theme.json`, `themes.json`, copie web dans
   `crates/opencode-ui/src/themes/web.rs`, aperçu dans `theme_swatch.rs`).
@@ -349,7 +374,7 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
 
 ### Transfert de conversations (Claude Code, Codex)
 
-- Paramètres › Importer (plugin `packages/desktop/plugins/transfer`, commande « Importer des
+- Paramètres › Projets › Importer (plugin `packages/desktop/plugins/transfer`, commande « Importer des
   conversations… » dans la palette) liste les conversations que Claude Code (`~/.claude/projects/*/*.jsonl`, ou
   `CLAUDE_CONFIG_DIR`) et Codex (`~/.codex/sessions` et `archived_sessions`, ou `CODEX_HOME`) gardent sur l'ordinateur
   du serveur, et les importe une à une ou toutes. Une conversation importée apparaît dans la barre latérale, dans
@@ -428,7 +453,7 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   à `/api/experimental/webpush` ; son service worker affiche les notifications et ouvre la session touchée. Le
   serveur envoie ce qu'il envoie à l'app téléphone d'OpenCode (session terminée, question ou permission en
   attente), selon la cloche de chaque session. Le téléphone doit joindre le serveur par HTTPS, comme pour la PWA.
-- Approbations automatiques, comme l'« auto mode » de Claude Code et l'« auto-review » de Codex : Réglages › Sécurité
+- Approbations automatiques, comme l'« auto mode » de Claude Code et l'« auto-review » de Codex : Réglages › Autorisations
   écrit `experimental.approvals` (`rules`, par défaut, ou `auto` ; un projet peut activer le contrôle, jamais le couper).
   En `auto`, `Permission.assert` (`packages/core/src/permission.ts`) soumet à une IA chaque action que seule une règle
   générale autorise. `packages/core/src/permission/review.ts` dit lesquelles : ni les lectures, ni les fichiers du projet, ni
@@ -440,7 +465,7 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   (automatisation), l'action est refusée. C'est un filet de sécurité, pas une garantie : l'IA peut se tromper.
   Quitter le bac à sable (`unsandboxed`) n'est plus couvert par la règle générale : l'app demande, ou l'IA juge en `auto`.
 - Contrôle de l'ordinateur (« computer use »), comme dans Claude Code et Codex, sous Windows : l'agent voit l'écran et
-  utilise la souris et le clavier. Désactivé par défaut ; Réglages › Contrôle de l'ordinateur
+  utilise la souris et le clavier. Désactivé par défaut ; Réglages › Autorisations › Contrôle de l'ordinateur
   (`packages/desktop/plugins/computer`) écrit `experimental.computer`, lu dans la configuration de l'utilisateur seulement :
   un projet ne peut pas l'activer. Deux outils (`packages/core/src/plugin/computer.ts`) : `computer_access` demande votre
   accord application par application (permission `computer`, jamais couverte par la règle générale ni par « accepter
@@ -466,7 +491,7 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   d'état de l'app) et une ACE qui l'autorise ; `.git`, `.opencode` et `.agents` reçoivent une ACE qui le refuse.
   Les lectures ne sont pas limitées. Sans réseau, proxys, pip, npm, cargo et git sont mis hors ligne et ssh/scp
   remplacés par des scripts qui échouent : comme chez Codex, c'est consultatif, un programme peut passer outre.
-  Réglages › Sécurité (`packages/desktop/plugins/sandbox`) écrit `experimental.sandbox` (`mode` :
+  Réglages › Autorisations (`packages/desktop/plugins/sandbox`) écrit `experimental.sandbox` (`mode` :
   `off` par défaut, `workspace-write` ou `read-only` ; `network` ; `writable_roots`). `Shell.create`
   (`packages/core/src/shell.ts`, `packages/core/src/sandbox.ts`) n'enveloppe que les commandes locales de
   l'agent, pas les terminaux de l'utilisateur. Quand le bac à sable bloque une commande légitime, l'agent peut la
@@ -507,12 +532,14 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   fournisseurs reçoivent celui qu'OpenCode envoie hors de tout projet.
 - Non retenu : se faire passer pour l'app officielle Codex ou Claude Code. L'app se présente comme OpenCode, dont
   elle est un fork, y compris auprès de Claude Code (`CLAUDE_CODE_ENTRYPOINT`).
-- Paramètres › Confidentialité (`plugins/accounts/privacy.js`), et une ligne dans les paramètres de chaque compte :
+- Paramètres › Comptes › Confidentialité (`plugins/accounts/privacy.js`), et une ligne dans les paramètres de chaque compte :
   l'état par défaut de l'entraînement chez le fournisseur et un bouton vers sa page de réglages. Aucun fournisseur
   ne documente d'API pour lire ou changer ce réglage : l'app ne peut pas le faire elle-même.
 
 ### Distribution Windows
 
+- Tant que les mises à jour sont coupées, rien n'en parle dans l'app : ni section de Paramètres, ni recherche, ni
+  commande, ni menu Aide (`UPDATES` dans `plugins/updater/{init,app}.js`).
 - Mises à jour automatiques désactivées (`packages/desktop/features/updater/src/config.rs`) : le service de mise
   à jour d'OpenCode installerait l'application officielle à la place du fork.
 - `script/fork/build-windows.ps1` : compile le serveur du fork (`packages/cli`) et l'embarque comme
@@ -550,9 +577,11 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   `pins/mod.rs`, pivots de `lodger/mod.rs`) : en cas de conflit avec OpenCode, garder notre version. Les textes
   de l'interface disent CloseCode dans toutes les langues : `script/fork/brand-locales.mjs` écrit la couche
   de traductions `locales/closecode` (dernière de `locales.json`, elle l'emporte sur celles d'OpenCode) et renomme
-  les catalogues des plugins. Gardent le nom OpenCode : Console, Go, Zen, modèles gratuits, appairage, versions
+  les catalogues des plugins. Gardent le nom OpenCode : Console, Go, Zen, modèles gratuits, versions
   du serveur et de la CLI (WSL, SSH), import depuis OpenCode Desktop, marque déposée et commandes `opencode`.
-  Après une fusion d'OpenCode : prendre leur version des catalogues de plugins, puis relancer le script. La clé de métadonnées `opencode_fork.accounts` garde son nom pour les sessions existantes.
+  Le script garde ce que `closecode/{en,fr}.json` contient déjà (traductions écrites à la main, un seul nom par chose) et
+  remet les textes de plugins du fork (`PLUGIN_OWN`) ; les traductions françaises qui manquent aux plugins d'OpenCode sont dans leur
+  `locales/fill/fr.json`. Après une fusion d'OpenCode : prendre leur version des catalogues de plugins, puis relancer le script. La clé de métadonnées `opencode_fork.accounts` garde son nom pour les sessions existantes.
 - Page de retour de connexion (navigateur, `packages/core/src/oauth/page.ts`) : textes et logotype CloseCode. Quand
   ChatGPT refuse l'échange du code, le message donne la raison renvoyée par OpenAI (`refusalReason` dans
   `packages/core/src/plugin/provider/chatgpt.ts`) au lieu du seul code HTTP.

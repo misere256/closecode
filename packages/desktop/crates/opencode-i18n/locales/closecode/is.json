@@ -21,6 +21,7 @@
   "plugin.browser.prompt.system.microphone.other": "Kerfið leyfði CloseCode ekki að nota hljóðnemann.",
   "plugin.browser.replaced": "Þessi vafri er nú opinn í öðrum CloseCode-glugga.",
   "plugin.browser.settings.clear.confirm.description": "Þú verður skráð(ur) út af öllum vefsvæðum og vafraferlinum í CloseCode verður eytt. Aðrir vafrar verða óbreyttir.",
+  "plugin.browser.settings.links.opencode": "CloseCode",
   "plugin.browser.signins.failed.access": "Aðgangi var hafnað. Veittu CloseCode fullan aðgang að diski í macOS til að flytja inn úr Safari.",
   "plugin.browser.signins.failed.storage": "CloseCode getur ekki vistað innskráningar á þessari tölvu.",
   "plugin.browser.signins.unsaved.mac": "Innskráningar varðveitast ekki þegar þú lokar CloseCode og slökkt er á innflutningi. Endurræstu CloseCode og veldu Leyfa þegar macOS biður um heimild.",

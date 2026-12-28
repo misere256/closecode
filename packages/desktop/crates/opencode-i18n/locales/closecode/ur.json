@@ -27,6 +27,7 @@
   "plugin.browser.prompt.system.microphone.other": "سسٹم نے CloseCode کو مائیکروفون استعمال نہیں کرنے دیا۔",
   "plugin.browser.replaced": "یہ براؤزر اب CloseCode کی ایک اور ونڈو میں کھلا ہے۔",
   "plugin.browser.settings.clear.confirm.description": "اس سے آپ CloseCode میں تمام سائٹس سے سائن آؤٹ ہو جائیں گے اور ہسٹری حذف ہو جائے گی، جبکہ آپ کے دیگر براؤزرز متاثر نہیں ہوں گے۔",
+  "plugin.browser.settings.links.opencode": "CloseCode",
   "plugin.browser.signins.failed.access": "رسائی مسترد کر دی گئی۔ macOS پر، Safari سے درآمد کرنے کے لیے CloseCode کو Full Disk Access دیں۔",
   "plugin.browser.signins.failed.storage": "CloseCode اس کمپیوٹر پر سائن اِنز محفوظ نہیں کر سکتا۔",
   "plugin.browser.signins.unsaved.mac": "باہر نکلنے کے بعد سائن اِنز محفوظ نہیں ہوں گے، اور درآمد کرنا بند ہے۔ CloseCode کو دوبارہ شروع کریں اور جب macOS پوچھے تو Allow منتخب کریں۔",

@@ -27,6 +27,7 @@
   "plugin.browser.prompt.system.microphone.other": "རིམ་ལུགས་ཀྱིས་ CloseCode ལུ་མའི་ཀོརོ་ཕོན་ལག་ལེན་འཐབ་མ་བཅུག",
   "plugin.browser.replaced": "བརའུ་ཟར་འདི་ད་ལྟོ་ CloseCode སྒོ་སྒྲིག་གཞན་ཅིག་ནང་ཁ་ཕྱེ་སྟེ་ཡོད།",
   "plugin.browser.settings.clear.confirm.description": "འདི་གིས་ཁྱོད་ CloseCode ནང་གི་ས་ཁོངས་ག་ར་ལས་ཕྱིར་འཐོན་འབད་དེ་ལོ་རྒྱུས་བཏོན་གཏང་འོང་། ཁྱོད་ཀྱི་བཱ་རའུ་ཟར་གཞན་ཚུ་ལུ་གནོད་པ་མེད།",
+  "plugin.browser.settings.links.opencode": "CloseCode",
   "plugin.browser.signins.failed.access": "འཛུལ་སྤྱོད་ངོས་ལེན་མ་འབད། macOS གུར་ Safari ལས་ནང་འདྲེན་འབད་ནིའི་དོན་ལུ་ CloseCode ལུ་ Full Disk Access བྱིན།",
   "plugin.browser.signins.failed.storage": "CloseCode གིས་གློག་རིག་འདི་གུར་ནང་འཛུལ་ཚུ་སྲུངས་བཞག་འབད་མི་ཚུགས།",
   "plugin.browser.signins.unsaved.mac": "ཁྱོད་ཕྱིར་ཐོན་འབད་བའི་ཤུལ་ལས་ནང་འཛུལ་ཚུ་སྲུངས་བཞག་མི་འབད་ དེ་ལས་ནང་འདྲེན་འབད་ནི་འདི་བསད་དེ་ཡོད། CloseCode ལོག་འགོ་བཙུགས་ཏེ་ macOS གིས་འདྲི་བའི་སྐབས་ Allow གདམ་ཁ་རྐྱབས།",

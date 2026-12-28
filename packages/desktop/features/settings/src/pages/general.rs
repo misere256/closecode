@@ -1,7 +1,6 @@
-//! Settings › Preferences (`settings/general/general.tsx`): Interface layout, Language, Default
-//! environment, Auto-accept permissions, Show agent, Follow-up behavior, Pinch to zoom and
-//! Spellcheck, this app's own rows (Terminal placement, macOS Option-as-Meta, Windows shell
-//! prompt marks), and the sections plugins put on the page (`PluginSettingsSections page="general"`).
+//! Settings › Preferences (`settings/general/general.tsx`), in titled sections: Application, Sessions,
+//! Typing and Terminal (placement, macOS Option-as-Meta, Windows shell prompt marks), then Timeline
+//! and the sections plugins put on the page (`PluginSettingsSections page="general"`).
 
 use std::borrow::Cow;
 
@@ -17,7 +16,7 @@ use super::{header, page_with};
 use crate::host::SettingsHost;
 use crate::preferences::{self, ChoiceCurrent, ChoiceWrite, PreferenceKey, PreferencePage, PreferenceRow, RowDescription};
 use crate::types::{DockPlacement, TerminalMarkShell};
-use crate::{Choice as _, FollowUp, Settings, StartIn, TitlebarPosition, Worktree, change_settings, list, set_terminal_placement, setting, switch};
+use crate::{Choice as _, FollowUp, KeepScreen, Settings, StartIn, TitlebarPosition, Worktree, change_settings, list, set_terminal_placement, setting, switch};
 
 fn is_macos(_: &Settings, _: &dyn SettingsHost) -> bool {
     cfg!(target_os = "macos")
@@ -108,8 +107,14 @@ const fn gen_select(
     PreferenceRow::select(PreferencePage::General, PreferenceKey::new(target, control), title, description, options, current, write)
 }
 
-/// Primary General section switch and choice rows in rendered order.
-pub(crate) const MAIN_PREFERENCES: &[PreferenceRow] = &[
+// CloseCode (see FORK.md): the rows stand in titled sections by what they set, instead of one long General block.
+const APPLICATION: opencode_i18n::Key = key!("closecode.settings.group.application");
+const SESSIONS: opencode_i18n::Key = key!("navigation.view.sessions");
+const TYPING: opencode_i18n::Key = key!("closecode.settings.section.typing");
+pub(crate) const TERMINAL: opencode_i18n::Key = key!("settings.shortcuts.group.terminal");
+
+/// The app and its window, in rendered order.
+pub(crate) const APPLICATION_PREFERENCES: &[PreferenceRow] = &[
     gen_select(
         "settings-language",
         "settings-language-select",
@@ -119,41 +124,13 @@ pub(crate) const MAIN_PREFERENCES: &[PreferenceRow] = &[
         ChoiceCurrent::Borrowed(current_locale),
         ChoiceWrite::Host(|s, id, _| s.set_language(id)),
     )
-    .omit_search_description(),
-    gen_choice::<StartIn>("settings-new-session-start", "settings-new-session-start-select", key!("rune.settings.newSession.startIn.title"), RowDescription::Dynamic(start_in_description), |s| s.start_in.name(), |x, id| x.start_in = StartIn::parse(Some(id)))
-        .search_description(key!("rune.settings.newSession.startIn.description"))
-        .keywords("new session start project default directory folder"),
-    gen_choice::<Worktree>("settings-new-session-worktree", "settings-new-session-worktree-select", key!("rune.settings.newSession.worktree.title"), RowDescription::Dynamic(worktree_description), |s| s.worktree.name(), |x, id| x.worktree = Worktree::parse(Some(id)))
-        .search_description(key!("rune.settings.newSession.worktree.defaultDescription"))
-        .keywords("worktree workspace checkout new last used")
-        .visible(|st, _| st.start_in == StartIn::Project),
-    gen_switch_host("settings-auto-accept-permissions", "auto-accept-switch", key!("command.permissions.autoaccept.enable"), key!("settings.permissions.autoAccept.default.description"), |s| s.auto_accept, |s, on| s.set_auto_accept(on))
-        .keywords("permissions approve allow auto accept default"),
-    gen_switch("settings-show-custom-agents", "show-agent", key!("settings.general.row.showCustomAgents.title"), key!("settings.general.row.showCustomAgents.description"), |s| s.show_agent, |x, on| x.show_agent = on)
-        .omit_search_description(),
-    gen_choice::<FollowUp>("settings-follow-up-behavior", "settings-follow-up-behavior-select", key!("settings.general.row.followUpBehavior.title"), RowDescription::Dynamic(follow_up_description), |s| s.follow_up.name(), |x, id| x.follow_up = FollowUp::parse(Some(id)))
-        .keywords("queue steer follow up")
-        .omit_search_description(),
-    // Moved below Follow-up behavior (`packages/app/src/settings/general/general.tsx:327-337`, `opencode#67951`).
-    gen_switch("settings-shared-side-panel", "shared-side-panel-switch", key!("settings.general.row.sharedSidePanel.title"), key!("settings.general.row.sharedSidePanel.description"), |s| s.shared_side_panel, |x, on| x.shared_side_panel = on)
-        .keywords("right side panel review sidebar persist keep open sessions switch"),
-    PreferenceRow::switch_host_tx(
-        PreferencePage::General,
-        PreferenceKey::new("settings-pinch-zoom", "pinch-zoom-switch"),
-        key!("settings.general.row.pinchZoom.title"),
-        key!("settings.general.row.pinchZoom.description"),
-        |s| s.pinch_zoom,
-        |s, on, tx| s.set_pinch_zoom(on, tx),
-    )
-    .omit_search_description(),
-    gen_switch("settings-spellcheck", "spellcheck-switch", key!("settings.general.row.spellcheck.title"), key!("settings.general.row.spellcheck.description"), |s| s.spellcheck, |x, on| x.spellcheck = on)
-        .keywords("spelling spell check dictionary")
-        .omit_search_description(),
-    // Official Settings > General (`settings/general/general.tsx:354-361`, opencode#66499).
+    .omit_search_description()
+    .section(APPLICATION),
+    // CloseCode (see FORK.md): one choice for what keeps the screen on, with or without work (`keep_awake.rs`).
     #[cfg(not(target_arch = "wasm32"))]
-    gen_switch_host("settings-keep-service-running", "keep-service-running-switch", key!("settings.general.row.keepServiceRunning.title"), key!("settings.general.row.keepServiceRunning.description"), |s| s.keep_service_running, |s, on| s.set_keep_service_running(on))
-        .keywords("background service server quit exit close stop")
-        .omit_search_description(),
+    gen_choice::<KeepScreen>("settings-keep-screen", "settings-keep-screen-select", key!("closecode.settings.keepScreen.title"), RowDescription::Static(key!("closecode.settings.keepScreen.description")), |s| s.keep_screen.name(), |x, id| x.keep_screen = KeepScreen::parse(Some(id)))
+        .keywords("screen awake sleep lock display standby tasks écran veille verrouillage verrouiller allumé mise en veille ordinateur pc tâches")
+        .section(APPLICATION),
     #[cfg(windows)]
     gen_switch(
         "settings-close-to-tray",
@@ -164,21 +141,79 @@ pub(crate) const MAIN_PREFERENCES: &[PreferenceRow] = &[
         |x, on| x.close_to_tray = on,
     )
     .keywords("close minimize hide tray background taskbar notification area windows")
-    .omit_search_description(),
-    gen_switch("settings-mobile-diff-wrap", "mobile-diff-wrap-switch", key!("plugin.review.settings.wrapLines.title"), key!("plugin.review.settings.wrapLines.description"), |s| s.mobile_diff_wrap, |x, on| x.mobile_diff_wrap = on)
-        .keywords("diff wrap lines")
-        .omit_search_description(),
+    .omit_search_description()
+    .section(APPLICATION),
+    // Official Settings > General (`settings/general/general.tsx:354-361`, opencode#66499).
+    #[cfg(not(target_arch = "wasm32"))]
+    gen_switch_host("settings-keep-service-running", "keep-service-running-switch", key!("settings.general.row.keepServiceRunning.title"), key!("settings.general.row.keepServiceRunning.description"), |s| s.keep_service_running, |s, on| s.set_keep_service_running(on))
+        .keywords("background service server quit exit close stop")
+        .omit_search_description()
+        .section(APPLICATION),
+    PreferenceRow::switch_host_tx(
+        PreferencePage::General,
+        PreferenceKey::new("settings-pinch-zoom", "pinch-zoom-switch"),
+        key!("settings.general.row.pinchZoom.title"),
+        key!("settings.general.row.pinchZoom.description"),
+        |s| s.pinch_zoom,
+        |s, on, tx| s.set_pinch_zoom(on, tx),
+    )
+    .omit_search_description()
+    .section(APPLICATION),
     gen_switch("settings-mobile-titlebar-bottom", "mobile-titlebar-bottom-switch", key!("settings.general.row.mobileTitlebarBottom.title"), key!("settings.general.row.mobileTitlebarBottom.description"), |s| s.mobile_titlebar == TitlebarPosition::Bottom, |x, on| x.mobile_titlebar = if on { TitlebarPosition::Bottom } else { TitlebarPosition::Top })
         .visible(|_, s| s.narrow())
-        .unindexed(),
+        .unindexed()
+        .section(APPLICATION),
+];
+
+/// New sessions, and what stays from one session to the next.
+pub(crate) const SESSION_PREFERENCES: &[PreferenceRow] = &[
+    gen_choice::<StartIn>("settings-new-session-start", "settings-new-session-start-select", key!("rune.settings.newSession.startIn.title"), RowDescription::Dynamic(start_in_description), |s| s.start_in.name(), |x, id| x.start_in = StartIn::parse(Some(id)))
+        .search_description(key!("rune.settings.newSession.startIn.description"))
+        .keywords("new session start project default directory folder")
+        .section(SESSIONS),
+    gen_choice::<Worktree>("settings-new-session-worktree", "settings-new-session-worktree-select", key!("rune.settings.newSession.worktree.title"), RowDescription::Dynamic(worktree_description), |s| s.worktree.name(), |x, id| x.worktree = Worktree::parse(Some(id)))
+        .search_description(key!("rune.settings.newSession.worktree.defaultDescription"))
+        .keywords("worktree workspace checkout new last used")
+        .visible(|st, _| st.start_in == StartIn::Project)
+        .section(SESSIONS),
+    gen_switch("settings-shared-side-panel", "shared-side-panel-switch", key!("settings.general.row.sharedSidePanel.title"), key!("settings.general.row.sharedSidePanel.description"), |s| s.shared_side_panel, |x, on| x.shared_side_panel = on)
+        .keywords("right side panel review sidebar persist keep open sessions switch")
+        .section(SESSIONS),
+    gen_switch("settings-mobile-diff-wrap", "mobile-diff-wrap-switch", key!("plugin.review.settings.wrapLines.title"), key!("plugin.review.settings.wrapLines.description"), |s| s.mobile_diff_wrap, |x, on| x.mobile_diff_wrap = on)
+        .keywords("diff wrap lines")
+        .visible(|_, s| s.narrow())
+        .omit_search_description()
+        .section(SESSIONS),
+];
+
+/// The message field.
+pub(crate) const TYPING_PREFERENCES: &[PreferenceRow] = &[
+    gen_choice::<FollowUp>("settings-follow-up-behavior", "settings-follow-up-behavior-select", key!("settings.general.row.followUpBehavior.title"), RowDescription::Dynamic(follow_up_description), |s| s.follow_up.name(), |x, id| x.follow_up = FollowUp::parse(Some(id)))
+        .keywords("queue steer follow up")
+        .omit_search_description()
+        .section(TYPING),
+    gen_switch("settings-show-custom-agents", "show-agent", key!("settings.general.row.showCustomAgents.title"), key!("settings.general.row.showCustomAgents.description"), |s| s.show_agent, |x, on| x.show_agent = on)
+        .omit_search_description()
+        .section(TYPING),
+    gen_switch("settings-spellcheck", "spellcheck-switch", key!("settings.general.row.spellcheck.title"), key!("settings.general.row.spellcheck.description"), |s| s.spellcheck, |x, on| x.spellcheck = on)
+        .keywords("spelling spell check dictionary")
+        .omit_search_description()
+        .section(TYPING),
+];
+
+/// Drawn at the top of the Permissions page (`parts::plugin_page`), not on Preferences.
+pub(crate) const PERMISSION_PREFERENCES: &[PreferenceRow] = &[
+    PreferenceRow::switch_host(PreferencePage::Permissions, PreferenceKey::new("settings-auto-accept-permissions", "auto-accept-switch"), key!("command.permissions.autoaccept.enable"), key!("settings.permissions.autoAccept.default.description"), |s| s.auto_accept, |s, on| s.set_auto_accept(on))
+        .keywords("permissions approve allow auto accept default"),
 ];
 
 /// Platform-specific terminal switch rendered below the segmented `terminal-placement` row.
-pub(crate) const TAIL_PREFERENCES: &[PreferenceRow] = &[
+pub(crate) const TERMINAL_PREFERENCES: &[PreferenceRow] = &[
     gen_switch("terminal-option-meta", "terminal-option-meta-switch", key!("rune.settings.general.row.terminalOptionMeta.title"), key!("rune.settings.general.row.terminalOptionMeta.description"), |s| s.terminal_option_meta, |x, on| x.terminal_option_meta = on)
         .keywords("terminal option alt meta esc keyboard")
         .visible(is_macos)
-        .omit_search_description(),
+        .omit_search_description()
+        .section(TERMINAL),
 ];
 
 #[inline(never)]
@@ -208,29 +243,46 @@ fn terminal_mark_row(p: &Pal, shell: TerminalMarkShell, control: El) -> (&'stati
     (shell.setting_key(), setting(p, shell.setting_key(), &title, &description, control))
 }
 
+/// The shells whose prompts the terminal marks, folded: each is set once, if ever.
 #[inline(never)]
-fn general_section_frame(s: &dyn SettingsHost, p: &Pal, rows: Vec<(&str, El)>) -> El {
-    let rows = super::rows(s, p, 20.0, rows);
-    super::section(p, "settings-general-section", Some(t!("settings.general.section.general")), list(p, "settings-list", rows))
+fn terminal_marks<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
+    // A search result on one of them opens the fold.
+    let open = s.settings_pages().terminal_marks_open || crate::search::revealed_target(s).is_some_and(|t| t.starts_with("terminal-marks-"));
+    let trigger = crate::count_fold_trigger::<H>(p, "terminal-marks", t!("rune.settings.general.row.terminalMarks.search"), TerminalMarkShell::ALL.len(), open, |s, tx| {
+        tx.instant();
+        s.settings_pages_mut().terminal_marks_open = !s.settings_pages().terminal_marks_open;
+    });
+    let rows = open.then(|| {
+        let rows = TerminalMarkShell::ALL
+            .into_iter()
+            .map(|shell| {
+                let id = shell.id();
+                let on = s.settings().terminal_marks.iter().any(|m| m == id);
+                terminal_mark_row(p, shell, terminal_mark_switch_face(p, shell, on).on_press(move |s: &mut H| toggle_terminal_mark(s, id)))
+            })
+            .collect();
+        list(p, "terminal-marks-list", super::rows(s, p, 20.0, rows))
+    });
+    col().w_full().gap(12.0).child(trigger).children(rows)
 }
 
 #[inline(never)]
 fn build_general_section<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
     // Fork (see FORK.md): no Tabs / Sidebar choice; CloseCode always shows the Sidebar.
-    let mut rows = Vec::new();
-    preferences::push_rows(s, p, MAIN_PREFERENCES, &mut rows);
-    rows.push(terminal_placement_row(p, placement(s, p)));
-    preferences::push_rows(s, p, TAIL_PREFERENCES, &mut rows);
-    if cfg!(windows) {
-        let st = s.settings();
-        for shell in TerminalMarkShell::ALL {
-            let id = shell.id();
-            let on = st.terminal_marks.iter().any(|m| m == id);
-            let control = terminal_mark_switch_face(p, shell, on).on_press(move |s: &mut H| toggle_terminal_mark(s, id));
-            rows.push(terminal_mark_row(p, shell, control));
-        }
-    }
-    general_section_frame(s, p, rows)
+    let titled = |key: &str, title: opencode_i18n::Key, content: El| super::section(p, key, Some(opencode_i18n::I18N.text(title)), content);
+    let card = |key: &str, title: opencode_i18n::Key, rows: &[PreferenceRow]| {
+        titled(key, title, list(p, "settings-list", super::rows(s, p, 20.0, preferences::render_rows(s, p, rows))))
+    };
+    let mut terminal = vec![terminal_placement_row(p, placement(s, p))];
+    preferences::push_rows(s, p, TERMINAL_PREFERENCES, &mut terminal);
+    let terminal = col().w_full().gap(12.0).child(list(p, "settings-list", super::rows(s, p, 20.0, terminal))).children(cfg!(windows).then(|| terminal_marks(s, p)));
+    col()
+        .w_full()
+        .gap(32.0)
+        .child(card("settings-application-section", APPLICATION, APPLICATION_PREFERENCES))
+        .child(card("settings-sessions-section", SESSIONS, SESSION_PREFERENCES))
+        .child(card("settings-typing-section", TYPING, TYPING_PREFERENCES))
+        .child(titled("settings-terminal-section", TERMINAL, terminal))
 }
 
 #[inline(never)]

@@ -797,7 +797,8 @@ function footer(env, view, service, empty, directory, placement) {
                 minH,
                 () => {
                     env.Popover.Close();
-                    env.Commands.Run("mcp.toggle");
+                    // CloseCode (see FORK.md): Personalization is where servers are added, changed and removed.
+                    env.Commands.Run("personalize.personalize.mcp");
                 }
             )
         );

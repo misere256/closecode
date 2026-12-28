@@ -27,6 +27,7 @@
   "plugin.browser.prompt.system.microphone.other": "सिस्टम ने CloseCode को माइक्रोफ़ोन उपयोग करने की अनुमति नहीं दी।",
   "plugin.browser.replaced": "यह ब्राउज़र अब दूसरी CloseCode विंडो में खुला है।",
   "plugin.browser.settings.clear.confirm.description": "यह आपको सभी साइटों से साइन आउट कर देगा और CloseCode में इतिहास हटा देगा, जबकि आपके अन्य ब्राउज़र अप्रभावित रहेंगे।",
+  "plugin.browser.settings.links.opencode": "CloseCode",
   "plugin.browser.signins.failed.access": "पहुँच अस्वीकृत की गई। macOS पर, Safari से आयात करने के लिए CloseCode को Full Disk Access दें।",
   "plugin.browser.signins.failed.storage": "CloseCode इस कंप्यूटर पर साइन-इन सहेज नहीं सकता।",
   "plugin.browser.signins.unsaved.mac": "बंद करने के बाद साइन-इन सहेजे नहीं जाएँगे, और आयात करना बंद है। CloseCode को पुनः आरंभ करें और macOS के पूछने पर Allow चुनें।",

@@ -553,6 +553,10 @@ impl<'de> de::DeserializeSeed<'de> for WireModelSeed {
 
 struct ListedAux { released: Option<f64>, family: Option<Arc<str>>, speed_base_id: Option<(String, String)> }
 
+/// Fork (see FORK.md): the providers accounts belong to. Their older versions stay in the list, since one can suit
+/// the user better than the newest: it may use less of a plan.
+const ALL_VERSIONS: [&str; 4] = ["openai", "anthropic", "claude-agent", "deepseek"];
+
 /// Desktop's default model list (`models.tsx:128-140` `visible`): each provider's newest model
 /// per `(family, free, speed_tier)` released in the last six months, OpenCode's free models, and
 /// models with no release date (`time.released == 0`, `global-sync/utils.ts:122`). Speed variants
@@ -574,6 +578,7 @@ fn compute_hidden(models: &[Model], aux: &[ListedAux], now_ms: i64) -> Vec<bool>
         let free = m.free();
         if free { shown.insert(key); }
         if (now_ms as f64 - released).abs() >= SIX_MONTHS { continue; }
+        if ALL_VERSIONS.contains(&provider) { shown.insert(key); }
         let tier = meta.speed_base_id.as_ref().map_or_else(|| order::speed_tier_of_id(id), |(_, sid)| sid.as_str());
         let bucket = (provider, meta.family.as_deref().unwrap_or(""), free, tier);
         // A tie keeps the first listed.

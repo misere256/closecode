@@ -27,6 +27,7 @@
   "plugin.browser.prompt.system.microphone.other": "පද්ධතිය CloseCode හට මයික්‍රොෆෝනය භාවිත කිරීමට ඉඩ නොදුන්නේය.",
   "plugin.browser.replaced": "මෙම බ්‍රව්සරය දැන් වෙනත් CloseCode කවුළුවක විවෘතව ඇත.",
   "plugin.browser.settings.clear.confirm.description": "මෙය ඔබව CloseCode හි සියලුම අඩවිවලින් ඉවත් කර ඉතිහාසය මකා දමයි; ඔබගේ අනෙකුත් බ්‍රව්සර්වලට බලපෑමක් නොවේ.",
+  "plugin.browser.settings.links.opencode": "CloseCode",
   "plugin.browser.signins.failed.access": "ප්‍රවේශය ප්‍රතික්ෂේප විය. macOS හිදී, Safari වෙතින් ආයාත කිරීමට CloseCode වෙත Full Disk Access ලබා දෙන්න.",
   "plugin.browser.signins.failed.storage": "CloseCode හට මෙම පරිගණකයේ පිවිසුම් සුරැකිය නොහැක.",
   "plugin.browser.signins.unsaved.mac": "ඔබ ඉවත් වූ පසු පිවිසුම් සුරැකෙන්නේ නැත, සහ ආයාත කිරීම අක්‍රියයි. CloseCode නැවත අරඹා macOS අසන විට Allow තෝරන්න.",

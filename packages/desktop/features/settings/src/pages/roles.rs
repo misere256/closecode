@@ -12,6 +12,7 @@ use opencode_kit::json::lenient::{
     KeyStr, StrictIgnored, StrictLenientBool, StrictLenientStr, StrictLenientString, lenient_arms,
     strict_drain_map, strict_drain_seq, strict_map,
 };
+use opencode_kit::model::{Model, effort_label};
 use opencode_kit::servers::ServerKey;
 use opencode_ui::focus::FocusExt;
 use opencode_ui::palette::Pal;
@@ -361,12 +362,9 @@ pub fn select(s: &mut dyn SettingsHost, agent_id: String, value: String) {
     s.spawn_job(SettingsJob::ForServer { server: key.clone(), request: SettingsRequest::SetAgentModel { key, agent_id, value, previous } });
 }
 
-fn capitalize(s: &str) -> String {
-    let mut chars = s.chars();
-    match chars.next() {
-        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
-        None => String::new(),
-    }
+/// Fork (see FORK.md): the row that follows a family's newest version says so, next to that very version.
+fn model_name(m: &Model) -> String {
+    if m.latest() { format!("{} ({})", m.name, t!("model.tag.latest")) } else { m.name.to_string() }
 }
 
 fn build_menu(s: &dyn SettingsHost, agent_id: &str, select_label: &str, default_label: &str) -> Menu {
@@ -390,16 +388,16 @@ fn build_menu(s: &dyn SettingsHost, agent_id: &str, select_label: &str, default_
             let base = [m.provider(), "/", m.id()].concat();
             if m.variants.is_empty() {
                 let checked = current == base;
-                sub = sub.item(Item::new(base, m.name.to_string()).checked(checked));
+                sub = sub.item(Item::new(base, model_name(m)).checked(checked));
             } else {
-                let mut vsub = Menu::new(m.name.to_string())
+                let mut vsub = Menu::new(model_name(m))
                     .item(Item::new(base.clone(), t!("settings.models.titleModel.automatic")).checked(current == base));
                 for v in &m.variants {
                     let full = format!("{base}#{v}");
                     let checked = current == full;
-                    vsub = vsub.item(Item::new(full, capitalize(v)).checked(checked));
+                    vsub = vsub.item(Item::new(full, effort_label(v)).checked(checked));
                 }
-                sub = sub.submenu(format!("role-model-sub-{agent_id}-{base}"), m.name.to_string(), vsub);
+                sub = sub.submenu(format!("role-model-sub-{agent_id}-{base}"), model_name(m), vsub);
             }
         }
         menu = menu.submenu(format!("role-model-prov-{agent_id}-{provider}"), group_label, sub);
@@ -430,7 +428,7 @@ fn role_model_row<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, spec: R
     let label_text = if current.is_empty() {
         spec.default_label.clone()
     } else if let Some(m) = selected {
-        m.name.to_string()
+        model_name(m)
     } else {
         current.clone()
     };
@@ -445,7 +443,7 @@ fn role_model_row<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, spec: R
     }
     trigger_label = trigger_label.child(text(label_text.clone()).font(CTRL).color(p.text).truncate());
     if let (Some(_), Some(variant)) = (selected, parsed.as_ref().and_then(|r| r.variant.as_deref())) {
-        trigger_label = trigger_label.child(text(capitalize(variant)).font(CTRL).color(p.faint).ml(4.0));
+        trigger_label = trigger_label.child(text(effort_label(variant)).font(CTRL).color(p.faint).ml(4.0));
     }
 
     let anchor_open = anchor.clone();

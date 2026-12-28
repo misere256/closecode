@@ -27,6 +27,7 @@
   "plugin.browser.prompt.system.microphone.other": "سسٹم نے CloseCode نوں مائیکروفون ورتن نئیں دتا۔",
   "plugin.browser.replaced": "ایہہ براؤزر ہن کسے ہور CloseCode ونڈو وچ کھلیا ہویا اے۔",
   "plugin.browser.settings.clear.confirm.description": "ایہدے نال تسیں ساریاں سائٹاں توں سائن آؤٹ ہو جاؤ گے تے CloseCode وچ ہسٹری مٹ جائے گی، جد کہ تہاڈے دوجے براؤزراں تے کوئی اثر نئیں ہوئے گا۔",
+  "plugin.browser.settings.links.opencode": "CloseCode",
   "plugin.browser.signins.failed.access": "رسائی دی اجازت نئیں ملی۔ macOS تے، Safari توں امپورٹ کرن لئی CloseCode نوں Full Disk Access دیو۔",
   "plugin.browser.signins.failed.storage": "CloseCode ایس کمپیوٹر تے سائن ان محفوظ نئیں کر سکدا۔",
   "plugin.browser.signins.unsaved.mac": "بند کرن توں بعد سائن ان محفوظ نئیں ہون گے، تے امپورٹ بند اے۔ CloseCode نوں ری سٹارٹ کرو تے جدوں macOS پچھے تاں Allow چنو۔",

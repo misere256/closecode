@@ -28,9 +28,13 @@ machine.MOVE_WINDOW_MS = 5000;
 machine.MISSING_RETRY_MS = 3000;
 machine.MISSING_RETRIES = 10;
 
-// The sidebar asks the server what it knows of every account's usage this often while the window is open. The server
-// asks no provider for it.
+// The sidebar asks the server what it knows of every account's usage this often while the window is open.
 machine.USAGE_REFRESH_MS = 60 * 1000;
+// Sooner while nothing is known: a server that just started has not loaded its accounts yet.
+machine.USAGE_FIRST_MS = 10 * 1000;
+
+// The share of a window from which its meter warns.
+machine.WARN_FROM = 80;
 
 machine.new = function () {
     return { integrations: {}, sessions: {}, served: {}, limited: {}, moving: {}, usage: {}, dialog: { kind: "closed" }, attempt: 0 };
@@ -424,9 +428,10 @@ function stepUsage(state, event, effects) {
                     effects.push({ type: "toast-usage-failed" });
                 }
             }
+            const known = Object.keys(state.usage[key].entries).length > 0;
             effects.push({
                 type: "schedule",
-                ms: machine.USAGE_REFRESH_MS,
+                ms: entry.again ? 0 : known ? machine.USAGE_REFRESH_MS : machine.USAGE_FIRST_MS,
                 event: { type: "usage.fetch", server: entry.server, directory: entry.directory, gen },
             });
             effects.push({ type: "redraw" });
@@ -450,10 +455,14 @@ function stepUsage(state, event, effects) {
             break;
         }
         case "usage.stale": {
-            // A call just ended: its headers may have changed what an account has left.
+            // A call just ended, which changes what its account has left. A read already under way may have missed it.
             for (const key of Object.keys(state.usage)) {
                 const entry = state.usage[key];
-                if (entry.server !== event.server || entry.kind === "loading") {
+                if (entry.server !== event.server) {
+                    continue;
+                }
+                if (entry.kind === "loading") {
+                    entry.again = true;
                     continue;
                 }
                 const attempt = ++state.attempt;
@@ -481,6 +490,7 @@ machine.parseUsage = function (raw) {
             if (w && typeof w.kind === "string" && typeof w.usedPercent === "number") {
                 windows.push({
                     kind: w.kind,
+                    model: typeof w.model === "string" ? w.model : null,
                     usedPercent: Math.min(100, Math.max(0, w.usedPercent)),
                     windowMinutes: typeof w.windowMinutes === "number" ? w.windowMinutes : null,
                     resetsAt: typeof w.resetsAt === "number" ? w.resetsAt : null,
@@ -489,7 +499,8 @@ machine.parseUsage = function (raw) {
         }
         out[item.credentialID] = {
             source: item.source === "subscription" || item.source === "balance" ? item.source : "observed",
-            plan: typeof item.plan === "string" ? item.plan : null,
+            // "plus" and "pro" as the providers write them: "Plus", "Pro".
+            plan: typeof item.plan === "string" && item.plan !== "" ? item.plan[0].toUpperCase() + item.plan.slice(1) : null,
             balances: (Array.isArray(item.balances) ? item.balances : []).filter(
                 (b) => b && typeof b.currency === "string" && typeof b.total === "number"
             ),
@@ -511,19 +522,22 @@ machine.reading = function (state, server, directory) {
     return (entry && entry.kind === "loading" && entry.reading) || null;
 };
 
-// The accounts whose provider says what they used when asked: a ChatGPT subscription and a DeepSeek key.
+// The accounts whose provider says what they used when asked: a ChatGPT or Claude subscription and a DeepSeek key.
 machine.canRead = function (integration, method) {
+    if (integration === "claude-agent") {
+        return method === "oauth" || method === "external";
+    }
     return (integration === "openai" && method === "oauth") || (integration === "deepseek" && method === "key");
 };
 
-// The meters a row shows: a subscription's windows as they are; for per-minute limits, the one
-// closest to its limit, since requests and tokens reset together each minute.
+// The meters a row shows: a subscription's windows, those of some models only near their limit; for per-minute limits,
+// the one closest to its limit, since requests and tokens reset together each minute.
 machine.meters = function (usage) {
     if (!usage || usage.windows.length === 0) {
         return [];
     }
     if (usage.source === "subscription") {
-        return usage.windows;
+        return usage.windows.filter((w) => w.model == null || w.usedPercent >= machine.WARN_FROM);
     }
     let top = usage.windows[0];
     for (const w of usage.windows) {

@@ -27,6 +27,7 @@
   "plugin.browser.prompt.system.microphone.other": "ระบบไม่อนุญาตให้ CloseCode ใช้ไมโครโฟน",
   "plugin.browser.replaced": "เบราว์เซอร์นี้ถูกเปิดในหน้าต่าง CloseCode อื่นแล้ว",
   "plugin.browser.settings.clear.confirm.description": "การดำเนินการนี้จะลงชื่อออกจากทุกเว็บไซต์และลบประวัติใน CloseCode โดยไม่กระทบเบราว์เซอร์อื่นของคุณ",
+  "plugin.browser.settings.links.opencode": "CloseCode",
   "plugin.browser.signins.failed.access": "การเข้าถึงถูกปฏิเสธ บน macOS ให้สิทธิ์ Full Disk Access แก่ CloseCode เพื่อนำเข้าจาก Safari",
   "plugin.browser.signins.failed.storage": "CloseCode ไม่สามารถบันทึกข้อมูลการลงชื่อเข้าใช้บนคอมพิวเตอร์เครื่องนี้ได้",
   "plugin.browser.signins.unsaved.mac": "ข้อมูลการลงชื่อเข้าใช้จะไม่ถูกบันทึกหลังจากที่คุณออกจากแอป และการนำเข้าถูกปิดอยู่ รีสตาร์ท CloseCode แล้วเลือก Allow เมื่อ macOS ถาม",

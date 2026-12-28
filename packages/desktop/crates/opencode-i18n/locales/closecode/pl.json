@@ -26,6 +26,7 @@
   "plugin.browser.prompt.system.microphone.other": "System nie zezwolił CloseCode na korzystanie z mikrofonu.",
   "plugin.browser.replaced": "Ta przeglądarka jest teraz otwarta w innym oknie CloseCode.",
   "plugin.browser.settings.clear.confirm.description": "Spowoduje to wylogowanie ze wszystkich witryn i usunięcie historii w CloseCode. Dane w innych przeglądarkach pozostaną bez zmian.",
+  "plugin.browser.settings.links.opencode": "CloseCode",
   "plugin.browser.signins.failed.access": "Odmówiono dostępu. Aby importować dane z Safari, przyznaj aplikacji CloseCode pełny dostęp do dysku w ustawieniach macOS.",
   "plugin.browser.signins.failed.storage": "CloseCode nie może zapisać danych logowania na tym komputerze.",
   "plugin.browser.signins.unsaved.mac": "Po zamknięciu aplikacji dane logowania nie zostaną zapisane. Importowanie jest wyłączone. Uruchom ponownie CloseCode i wybierz „Zezwól”, gdy macOS o to poprosi.",

@@ -27,6 +27,7 @@
   "plugin.browser.prompt.system.microphone.other": "Ulgam CloseCode-a mikrofony ulanmaga rugsat bermedi.",
   "plugin.browser.replaced": "Bu brauzer häzir başga CloseCode penjiresinde açyk.",
   "plugin.browser.settings.clear.confirm.description": "Bu sizi ähli saýtlardan çykarýar we CloseCode-daky taryhy pozýar, beýleki brauzerleriňize degmeýär.",
+  "plugin.browser.settings.links.opencode": "CloseCode",
   "plugin.browser.signins.failed.access": "Giriş ret edildi. macOS ulgamynda Safari-den import etmek üçin CloseCode üçin Doly disk rugsadyny beriň.",
   "plugin.browser.signins.failed.storage": "CloseCode bu kompýuterde girişleri ýatda saklap bilmeýär.",
   "plugin.browser.signins.unsaved.mac": "Çykanyňyzdan soň girişler ýatda saklanmaz we import öçürilen. CloseCode-y gaýtadan işlediň we macOS soranda «Rugsat ber» saýlaň.",

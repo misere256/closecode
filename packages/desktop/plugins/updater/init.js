@@ -21,7 +21,14 @@ function getView() {
     return _view || (_view = require("./view.js"));
 }
 
+// CloseCode (see FORK.md): updates are off in this app, so nothing about them shows: no pill, no Settings section, no
+// What's New. True brings them back, with the `settings_search` rows upstream has in `plugin.toml`.
+const UPDATES = false;
+
 module.exports = plugin.defineWindow((ctx) => {
+    if (!UPDATES) {
+        return;
+    }
     const I18n = ctx.GetService("I18n");
     const Updater = ctx.GetService("Updater");
     const Store = ctx.GetService("Store");

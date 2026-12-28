@@ -27,6 +27,7 @@
   "plugin.browser.prompt.system.microphone.other": "Sistem, CloseCode'un mikrofonu kullanmasına izin vermedi.",
   "plugin.browser.replaced": "Bu tarayıcı şu anda başka bir CloseCode penceresinde açık.",
   "plugin.browser.settings.clear.confirm.description": "Bu işlem tüm sitelerden çıkış yapar ve CloseCode içindeki geçmişi siler; diğer tarayıcılarınıza dokunmaz.",
+  "plugin.browser.settings.links.opencode": "CloseCode",
   "plugin.browser.signins.failed.access": "Erişim reddedildi. macOS'ta Safari'den içe aktarmak için CloseCode uygulamasına Tam Disk Erişimi verin.",
   "plugin.browser.signins.failed.storage": "CloseCode, bu bilgisayarda oturum açma bilgilerini kaydedemiyor.",
   "plugin.browser.signins.unsaved.mac": "Çıktıktan sonra oturum açma bilgileri kaydedilmez ve içe aktarma kapalıdır. CloseCode'u yeniden başlatın ve macOS sorduğunda İzin Ver seçeneğini seçin.",

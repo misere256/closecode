@@ -27,6 +27,7 @@
   "plugin.browser.prompt.system.microphone.other": "Süsteem ei lubanud CloseCode'il mikrofoni kasutada.",
   "plugin.browser.replaced": "See brauser on nüüd avatud teises CloseCode'i aknas.",
   "plugin.browser.settings.clear.confirm.description": "See logib sind CloseCode'is kõigilt saitidelt välja ja kustutab ajaloo, jättes sinu teised brauserid puutumata.",
+  "plugin.browser.settings.links.opencode": "CloseCode",
   "plugin.browser.signins.failed.access": "Juurdepääs keelati. Safarist importimiseks anna macOS-is CloseCode'ile täielik kettajuurdepääs (Full Disk Access).",
   "plugin.browser.signins.failed.storage": "CloseCode ei saa selles arvutis sisselogimisi salvestada.",
   "plugin.browser.signins.unsaved.mac": "Sisselogimisi pärast väljumist ei salvestata ja importimine on välja lülitatud. Taaskäivita CloseCode ja vali \"Allow\" (Luba), kui macOS küsib.",

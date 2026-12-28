@@ -1,12 +1,12 @@
 {
-  "title": "Sécurité",
-  "description": "Comment les actions de l'agent sont approuvées, et où ses commandes peuvent écrire",
+  "title": "Autorisations",
+  "description": "Ce que l'agent peut faire sans vous demander, où ses commandes écrivent, et les applications qu'il utilise",
   "intro": "Comme dans Codex, les commandes que l'agent lance (tests, scripts, installations) peuvent tourner dans un bac à sable Windows : elles lisent tout, mais n'écrivent que là où vous l'autorisez. Quand une commande a besoin de plus, l'agent vous demande de la lancer hors du bac à sable.",
   "offline": "Aucun serveur connecté",
   "loading": "Chargement…",
   "loadFailed": "Impossible de lire les réglages : {{error}}",
   "retry": "Réessayer",
-  "saveFailed": "Impossible d'enregistrer les réglages de sécurité",
+  "saveFailed": "Impossible d'enregistrer les autorisations",
   "approvals": "Approbations",
   "approvals.rules": "Règles seulement",
   "approvals.auto": "Automatique",
@@ -26,5 +26,5 @@
   "addFolder": "Ajouter un dossier",
   "remove": "Retirer",
   "escape": "Seules les commandes de l'agent sont concernées : vos propres terminaux ne le sont pas. Le bac à sable est propre à Windows.",
-  "cmdOpen": "Ouvrir les réglages de sécurité"
+  "cmdOpen": "Ouvrir les autorisations"
 }

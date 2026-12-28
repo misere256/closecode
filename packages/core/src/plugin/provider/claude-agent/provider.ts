@@ -60,6 +60,7 @@ export const register = Effect.fn("ClaudeProvider.register")(function* (
     const source = current.catalog.priceSource
     // Subscriptions still use Anthropic’s family metadata, but never its API prices.
     const catalog = editor.get(source ?? Provider.ID.anthropic)?.models
+    const exact = versions(current.catalog, catalog, !!source)
     editor.add({
       info: {
         id: ID,
@@ -67,10 +68,11 @@ export const register = Effect.fn("ClaudeProvider.register")(function* (
         activation: "auto",
         package: Provider.aisdk(PACKAGE),
       },
-      models: withVersions(
-        current.catalog.models.map((model) => toModel(model, catalog, !!source)),
-        versions(current.catalog, catalog, !!source),
-      ),
+      models: current.catalog.models
+        // A version Claude Code listed once and dropped is offered again.
+        .filter((model) => !exact.some((item) => item.id === model.id))
+        .map((model) => toModel(model, catalog, !!source))
+        .concat(exact),
     })
   })
 
@@ -266,21 +268,6 @@ function efforts(listed: Model.Info | undefined) {
   return EFFORTS.filter((effort) =>
     listed?.variants.some((variant) => variant.id === effort && variant.settings?.effort !== undefined),
   )
-}
-
-/** Each family's versions after its alias; a version Claude Code listed once and dropped is offered again. */
-function withVersions(listed: Model.Info[], exact: Model.Info[]) {
-  const ids = new Set(exact.map((model) => model.id))
-  const rows = listed.filter((model) => !ids.has(model.id))
-  const placed = new Set<string>()
-  return rows
-    .flatMap((model) => {
-      if (model.status === "deprecated" || !isAlias(model.id)) return [model]
-      const own = exact.filter((item) => VERSION.exec(item.id)?.[1] === model.id.toLowerCase())
-      for (const item of own) placed.add(item.id)
-      return [model, ...own]
-    })
-    .concat(exact.filter((item) => !placed.has(item.id)))
 }
 
 function toModel(

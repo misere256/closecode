@@ -27,6 +27,7 @@
   "plugin.browser.prompt.system.microphone.other": "Hệ thống không cho phép CloseCode sử dụng micro.",
   "plugin.browser.replaced": "Trình duyệt này hiện đang mở trong một cửa sổ CloseCode khác.",
   "plugin.browser.settings.clear.confirm.description": "Thao tác này sẽ đăng xuất bạn khỏi tất cả các trang web và xóa lịch sử trong CloseCode, không ảnh hưởng đến các trình duyệt khác của bạn.",
+  "plugin.browser.settings.links.opencode": "CloseCode",
   "plugin.browser.signins.failed.access": "Quyền truy cập bị từ chối. Trên macOS, hãy cấp cho CloseCode quyền Truy cập toàn bộ ổ đĩa để nhập từ Safari.",
   "plugin.browser.signins.failed.storage": "CloseCode không thể lưu thông tin đăng nhập trên máy tính này.",
   "plugin.browser.signins.unsaved.mac": "Thông tin đăng nhập sẽ không được lưu sau khi bạn thoát và tính năng nhập đang tắt. Hãy khởi động lại CloseCode và chọn Cho phép khi macOS hỏi.",

@@ -27,6 +27,7 @@
   "plugin.browser.prompt.system.microphone.other": "စနစ်သည် CloseCode ကို မိုက်ခရိုဖုန်းအသုံးပြုခွင့် မပေးခဲ့ပါ။",
   "plugin.browser.replaced": "ဤဘရောက်ဇာကို အခြား CloseCode ဝင်းဒိုးတစ်ခုတွင် ဖွင့်ထားပါပြီ။",
   "plugin.browser.settings.clear.confirm.description": "၎င်းသည် CloseCode ရှိ ဝဘ်ဆိုက်အားလုံးမှ အကောင့်ထွက်စေပြီး မှတ်တမ်းကို ဖျက်ပစ်မည်ဖြစ်ကာ သင့်အခြားဘရောက်ဇာများကို ထိခိုက်မည်မဟုတ်ပါ။",
+  "plugin.browser.settings.links.opencode": "CloseCode",
   "plugin.browser.signins.failed.access": "ဝင်ရောက်ခွင့်ကို ငြင်းပယ်ခံရပါသည်။ macOS တွင် Safari မှ တင်သွင်းရန် CloseCode အား Full Disk Access ပေးပါ။",
   "plugin.browser.signins.failed.storage": "CloseCode သည် ဤကွန်ပျူတာတွင် အကောင့်ဝင်ရောက်မှုများကို သိမ်းဆည်း၍မရပါ။",
   "plugin.browser.signins.unsaved.mac": "သင်ထွက်လိုက်ပြီးနောက် အကောင့်ဝင်ရောက်မှုများကို သိမ်းဆည်းမည်မဟုတ်ဘဲ တင်သွင်းခြင်းကို ပိတ်ထားပါသည်။ CloseCode ကို ပြန်လည်စတင်ပြီး macOS က မေးမြန်းသည့်အခါ Allow ကို ရွေးချယ်ပါ။",

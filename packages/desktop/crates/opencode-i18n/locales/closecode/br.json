@@ -28,6 +28,7 @@
   "plugin.browser.prompt.system.microphone.other": "O sistema não permitiu que o CloseCode usasse o microfone.",
   "plugin.browser.replaced": "Este navegador agora está aberto em outra janela do CloseCode.",
   "plugin.browser.settings.clear.confirm.description": "Você será desconectado de todos os sites e o histórico no CloseCode será excluído; os outros navegadores não serão afetados.",
+  "plugin.browser.settings.links.opencode": "CloseCode",
   "plugin.browser.signins.failed.access": "Acesso negado. No macOS, conceda Acesso Total ao Disco ao CloseCode para importar dados do Safari.",
   "plugin.browser.signins.failed.storage": "O CloseCode não pode salvar sessões neste computador.",
   "plugin.browser.signins.unsaved.mac": "Os logins não serão salvos quando você sair, e a importação está desativada. Reinicie o CloseCode e selecione Permitir quando o macOS perguntar.",

@@ -27,6 +27,7 @@
   "plugin.browser.prompt.system.microphone.other": "Система ба CloseCode иҷозати истифодаи микрофонро надод.",
   "plugin.browser.replaced": "Ин браузер ҳоло дар равзанаи дигари CloseCode кушода аст.",
   "plugin.browser.settings.clear.confirm.description": "Ин шуморо аз ҳама сомонаҳо мебарорад ва таърихро дар CloseCode нест мекунад, бе дахолат ба браузерҳои дигари шумо.",
+  "plugin.browser.settings.links.opencode": "CloseCode",
   "plugin.browser.signins.failed.access": "Дастрасӣ рад шуд. Дар macOS, барои ворид кардан аз Safari ба CloseCode дастрасии пурра ба дискро диҳед.",
   "plugin.browser.signins.failed.storage": "CloseCode наметавонад вурудҳоро дар ин компютер захира кунад.",
   "plugin.browser.signins.unsaved.mac": "Вурудҳо пас аз баромадан захира намешаванд ва воридсозӣ хомӯш аст. CloseCode-ро аз нав оғоз кунед ва ҳангоми дархости macOS «Иҷозат додан»-ро интихоб кунед.",

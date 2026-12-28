@@ -36,7 +36,6 @@ module.exports = plugin.defineWindow((ctx) => {
     const locationQuery = (directory) => (directory ? `?location%5Bdirectory%5D=${Server.EncodeUri(directory)}` : "");
     const changed = ctx.CreateSignal();
     const search = ctx.CreateEditor("");
-    const rename = ctx.CreateEditor("");
     const timers = new Map();
     let disposed = false;
 
@@ -295,6 +294,8 @@ module.exports = plugin.defineWindow((ctx) => {
     // A call that ended may have changed what its account has left.
     const stale = (event) => dispatch({ type: "usage.stale", server: serverOf(event) });
     Server.OnEvent("session.step.ended").Connect(stale);
+    // A conversation just opened may only now know a provider's accounts.
+    Server.OnEvent("integration.updated").Connect(stale);
     Server.OnEvent("session.step.failed").Connect(stale);
     Server.OnEvent("session.retry.scheduled").Connect(failed);
     Server.OnEvent("session.execution.failed").Connect(failed);
@@ -410,7 +411,7 @@ module.exports = plugin.defineWindow((ctx) => {
             const server = currentServer();
             return viewHandle.Memo(
                 `accounts-menu-${props.sessionId}`,
-                `${changed.Version()}:${search.Version()}:${rename.Version()}:${I18n.Locale().id}:${server}`,
+                `${changed.Version()}:${search.Version()}:${I18n.Locale().id}:${server}`,
                 () => {
                     const v = view(props);
                     if (v == null) {
@@ -473,30 +474,6 @@ module.exports = plugin.defineWindow((ctx) => {
                         ]);
                     });
                     children.push(ui.listbox({ key: "accounts-list", w: "full", maxH: LIST_MAX_H, scrollY: true, gap: 2, label: I18n.T("menuTitle", { provider: entry.name, count: entry.accounts.length }) }, rows.length > 0 ? rows : [ui.text(I18n.T("noMatch"), DETAIL, { key: "accounts-empty", px: 8, py: 6 })]));
-                    // Renaming the account in use: enter a new name, then Enter.
-                    children.push(ui.field({
-                        key: "accounts-rename",
-                        editor: rename,
-                        placeholder: I18n.T("renamePlaceholder", { account: v.current.account.label }),
-                        label: I18n.T("rename"),
-                        size: "small",
-                        w: "full",
-                        disabled: busy,
-                        onSubmit: () => {
-                            const label = rename.Text().trim();
-                            if (label === "") {
-                                return;
-                            }
-                            const credential = v.current.account.id;
-                            rename.SetText("");
-                            task.spawn(async () => {
-                                const res = await Server.RequestAsync("PATCH", `/api/credential/${Server.EncodeUri(credential)}`, { label });
-                                if (!res || !res.ok) {
-                                    Toast.Error(I18n.T("requestFailed"), res ? res.error || "" : "");
-                                }
-                            });
-                        },
-                    }));
                     const actions = [
                         ui.button({
                             key: "accounts-add",
@@ -537,9 +514,28 @@ module.exports = plugin.defineWindow((ctx) => {
             if (session == null) {
                 return false;
             }
-            // The pill's popover is the picker; re-reading the list keeps it current.
-            dispatch({ type: "integrations.fetch", server: currentServer(), directory: session.directory, force: true });
-            Toast.Info(I18n.T("pickHint"));
+            const v = view({ sessionId: session.id, directory: session.directory });
+            if (v == null) {
+                // The model's provider has no account yet.
+                Commands.Run("closecode.accounts.connect");
+                return null;
+            }
+            const entry = v.list[v.integration];
+            const now = Date.now();
+            task.spawn(async () => {
+                const picked = await Dialog.SelectAsync({
+                    title: I18n.T("menuTitle", { provider: entry.name, count: entry.accounts.length }),
+                    options: entry.accounts.map((account) => {
+                        const until = machine.limitedUntil(state, v.server, account.id, now);
+                        const detail = [methodText(account.method), until != null ? untilText(until) : null].filter((part) => part).join(" · ");
+                        return { value: account.id, label: account.label, description: detail };
+                    }),
+                    value: v.current.account.id,
+                });
+                if (picked) {
+                    pin({ sessionId: session.id }, v.integration, picked);
+                }
+            });
             return null;
         },
     });

@@ -27,6 +27,7 @@
   "plugin.browser.prompt.system.microphone.other": "Το σύστημα δεν επέτρεψε στο CloseCode να χρησιμοποιήσει το μικρόφωνο.",
   "plugin.browser.replaced": "Αυτό το πρόγραμμα περιήγησης είναι πλέον ανοιχτό σε άλλο παράθυρο του CloseCode.",
   "plugin.browser.settings.clear.confirm.description": "Αυτή η ενέργεια σας αποσυνδέει από όλους τους ιστοτόπους και διαγράφει το ιστορικό στο CloseCode, αφήνοντας ανέπαφα τα άλλα προγράμματα περιήγησής σας.",
+  "plugin.browser.settings.links.opencode": "CloseCode",
   "plugin.browser.signins.failed.access": "Δεν επιτράπηκε η πρόσβαση. Στο macOS, δώστε στο CloseCode Πλήρη πρόσβαση στον δίσκο για εισαγωγή από το Safari.",
   "plugin.browser.signins.failed.storage": "Το CloseCode δεν μπορεί να αποθηκεύσει συνδέσεις σε αυτόν τον υπολογιστή.",
   "plugin.browser.signins.unsaved.mac": "Οι συνδέσεις δεν θα αποθηκευτούν μετά την έξοδο και η εισαγωγή είναι απενεργοποιημένη. Επανεκκινήστε το CloseCode και επιλέξτε «Να επιτρέπεται» όταν το ζητήσει το macOS.",

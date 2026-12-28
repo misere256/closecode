@@ -353,7 +353,7 @@ module.exports = function install(env) {
                 status && status.status === "needs_auth"
                     ? ui.row({ key: `${id}-auth`, w: "full", align: "center", gap: 8 }, [
                         ui.text(I18n.T("mcpAuthHint"), Object.assign({ grow: 1 }, MUTED)),
-                        ui.button({ key: `${id}-signin`, text: I18n.T("mcpSignIn"), size: "small", onPress: () => env.Commands.Run("closecode.accounts.connect") }),
+                        ui.button({ key: `${id}-signin`, text: I18n.T("mcpSignIn"), size: "small", onPress: () => env.Commands.Run("details.mcp-sign-in", JSON.stringify({ name: server.name, directory: store.directory || "" })) }),
                     ])
                     : null,
                 status && status.status === "failed" && status.error ? ui.text(status.error, Object.assign({}, MUTED, { color: "status-danger" })) : null,

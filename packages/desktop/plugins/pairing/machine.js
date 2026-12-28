@@ -1,5 +1,5 @@
 // The pairing page (Desktop's `machine.ts`): the remote access setting, the Pair a device
-// dialog that turns it on, and the display sleep setting. One transition owns them, so the dialog
+// dialog that turns it on. One transition owns them, so the dialog
 // follows every change of remote access in the same event. `issued` is the last attempt handed
 // out; each request and timer carries its attempt, and a stale one changes nothing. `step`
 // changes the state and returns the effects.
@@ -22,7 +22,6 @@ machine.SERVER_WAIT_DELAY = 1;
 machine.STALE_CODE_RETRIES = 3;
 machine.ALIVE_CHECK_INTERVAL = 2;
 machine.CODE_TIMEOUT = 15;
-machine.SCREEN_TIMEOUT = 15;
 
 // The wait before read retry `failures`: 1, 2, then 4 seconds.
 machine.readDelay = function (failures) {
@@ -39,7 +38,6 @@ machine.create = function (server, address) {
         recheckRemote: false,
         address: typeof address === "string" && address.length > 0 ? address : null,
         remote: { status: "pending" },
-        screen: { status: "pending" },
         dialog: { status: "closed" },
     };
 };
@@ -306,45 +304,41 @@ function addressOf(s) {
     return s.dialog.address || "";
 }
 
-// One setting's read, with its retries: `remote` or `screen`.
-function readDone(s, which, attempt, enabled) {
-    const set = s[which];
+// The setting's read, with its retries.
+function readDone(s, attempt, enabled) {
+    const set = s.remote;
     if (set.status !== "loading" || set.waiting || set.attempt !== attempt) {
         return [];
     }
     const out = [{ type: "abort", attempt }];
     if (enabled != null) {
-        s[which] = { status: "ready", enabled };
+        s.remote = { status: "ready", enabled };
         // A post-restart recheck finding remote access off stops tunnel polling instead of
         // silently re-enabling what another window or CLI command just turned off.
-        if (which === "remote" && set.recheck && !enabled && s.address == null && s.dialog.status !== "closed") {
+        if (set.recheck && !enabled && s.address == null && s.dialog.status !== "closed") {
             return toDialog(s, out, { status: "failed", tunnelFailed: false });
         }
     } else if (set.failures >= machine.REMOTE_READ_RETRIES) {
-        s[which] = { status: "failed" };
+        s.remote = { status: "failed" };
     } else {
         const a = nextAttempt(s);
-        s[which] = {
+        s.remote = {
             status: "loading",
             attempt: a,
             waiting: true,
             failures: set.failures + 1,
             recheck: set.recheck === true,
         };
-        out.push({ type: "wait", kind: which, attempt: a, delay: machine.readDelay(set.failures) });
+        out.push({ type: "wait", kind: "remote", attempt: a, delay: machine.readDelay(set.failures) });
         return out;
     }
-    return which === "remote" ? settle(s, out) : out;
+    return settle(s, out);
 }
 
-function read(s, which, failures, out, recheck) {
+function read(s, failures, out, recheck) {
     const a = nextAttempt(s);
-    s[which] = { status: "loading", attempt: a, waiting: false, failures, recheck: recheck === true };
-    out.push({
-        type: which === "remote" ? "read-remote" : "read-screen",
-        attempt: a,
-        timeout: which === "remote" ? machine.REMOTE_READ_TIMEOUT : machine.SCREEN_TIMEOUT,
-    });
+    s.remote = { status: "loading", attempt: a, waiting: false, failures, recheck: recheck === true };
+    out.push({ type: "read-remote", attempt: a, timeout: machine.REMOTE_READ_TIMEOUT });
     return out;
 }
 
@@ -352,16 +346,13 @@ machine.step = function (s, e) {
     const t = e.type;
     const d = s.dialog;
     if (t === "main.changed") {
-        // Both settings are read afresh from each app half that answers.
+        // The setting is read afresh from each app half that answers.
         const out = [];
         abortSetting(s.remote, out);
-        abortSetting(s.screen, out);
         if (e.active) {
-            read(s, "remote", 0, out);
-            read(s, "screen", 0, out);
+            read(s, 0, out);
         } else {
             s.remote = { status: e.pending ? "pending" : "inactive" };
-            s.screen = { status: e.pending ? "pending" : "inactive" };
             s.restarting = false;
             s.restartingEnabling = false;
             s.recheckRemote = false;
@@ -399,7 +390,7 @@ machine.step = function (s, e) {
             s.recheckRemote = false;
         } else if (needRecheck) {
             s.recheckRemote = false;
-            read(s, "remote", 0, out, true);
+            read(s, 0, out, true);
         } else if (bumped && !restarting && remote != null) {
             s.recheckRemote = false;
         }
@@ -423,7 +414,7 @@ machine.step = function (s, e) {
         if (!isServiceChanging(s)) {
             if (nextPid != null && s.remote.status === "ready") {
                 s.recheckRemote = false;
-                read(s, "remote", 0, out, true);
+                read(s, 0, out, true);
             } else if (nextPid == null && s.address == null) {
                 s.recheckRemote = true;
             }
@@ -436,15 +427,13 @@ machine.step = function (s, e) {
         s.server = e.available;
         return settle(s, []);
     } else if (t === "read.done") {
-        return readDone(s, "remote", e.attempt, e.enabled);
-    } else if (t === "screen.read.done") {
-        return readDone(s, "screen", e.attempt, e.enabled);
-    } else if (t === "wait.ended" && (e.kind === "remote" || e.kind === "screen")) {
-        const set = s[e.kind];
+        return readDone(s, e.attempt, e.enabled);
+    } else if (t === "wait.ended" && e.kind === "remote") {
+        const set = s.remote;
         if (set.status !== "loading" || !set.waiting || set.attempt !== e.attempt) {
             return [];
         }
-        return read(s, e.kind, set.failures, [{ type: "abort", attempt: e.attempt }], set.recheck === true);
+        return read(s, set.failures, [{ type: "abort", attempt: e.attempt }], set.recheck === true);
     } else if (t === "toggled") {
         const r = s.remote;
         // A change reads the setting before it writes, so the switch also works after a read
@@ -460,34 +449,11 @@ machine.step = function (s, e) {
         }
         s.remote = e.ok ? { status: "ready", enabled: r.enabled } : { status: "failed", previous: r.previous };
         return settle(s, [{ type: "abort", attempt: e.attempt }]);
-    } else if (t === "screen.retry") {
-        if (s.screen.status !== "failed") {
+    } else if (t === "remote.retry") {
+        if (s.remote.status !== "failed") {
             return [];
         }
-        return read(s, "screen", 0, []);
-    } else if (t === "screen.toggled") {
-        const c = s.screen;
-        let previous = null;
-        if (c.status === "ready") {
-            if (c.enabled === e.enabled) {
-                return [];
-            }
-            previous = c.enabled;
-        } else if (c.status === "failed") {
-            previous = c.previous ?? null;
-        } else {
-            return [];
-        }
-        const a = nextAttempt(s);
-        s.screen = { status: "changing", attempt: a, enabled: e.enabled, restart: false, previous };
-        return [{ type: "set-screen", attempt: a, enabled: e.enabled, timeout: machine.SCREEN_TIMEOUT }];
-    } else if (t === "screen.change.done") {
-        const c = s.screen;
-        if (c.status !== "changing" || c.attempt !== e.attempt) {
-            return [];
-        }
-        s.screen = e.ok ? { status: "ready", enabled: c.enabled } : { status: "failed", previous: c.previous };
-        return [{ type: "abort", attempt: e.attempt }];
+        return read(s, 0, []);
     } else if (t === "dialog.opened") {
         if (d.status !== "closed") {
             return [];
@@ -543,7 +509,7 @@ machine.step = function (s, e) {
         if (e.alive && s.recheckRemote) {
             s.recheckRemote = false;
             if (s.remote.status === "ready") {
-                read(s, "remote", 0, out, true);
+                read(s, 0, out, true);
             }
         }
         if (d.retries >= machine.TUNNEL_RETRIES) {
@@ -671,7 +637,6 @@ machine.step = function (s, e) {
 // What the page shows (`viewPairingPage`).
 machine.page = function (s) {
     const r = s.remote;
-    const c = s.screen;
     const mainActive = r.status !== "pending" && r.status !== "inactive";
     function checked(set) {
         return (
@@ -685,11 +650,9 @@ machine.page = function (s) {
         // A change shows its target; a failed one shows the setting it left.
         remoteChecked: checked(r),
         remoteDisabled: r.status !== "ready" && r.status !== "failed",
-        remoteError: r.status === "failed",
-        screenChecked: checked(c),
-        // A failed read or change keeps the switch enabled, so flipping it tries again.
-        screenDisabled: c.status !== "ready" && c.status !== "failed",
-        screenError: c.status === "failed",
+        // A failed change keeps the setting it left; a read that never answered has none.
+        remoteError: r.status === "failed" && "previous" in r,
+        remoteUnread: r.status === "failed" && !("previous" in r),
         unavailable: r.status === "inactive" || !s.server,
     };
 };

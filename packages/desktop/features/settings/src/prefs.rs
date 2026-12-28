@@ -119,6 +119,11 @@ choice! {
 }
 
 choice! {
+    /// CloseCode (see FORK.md): when the screen is kept on (`keepScreenOn`), so that the computer doesn't lock by itself.
+    KeepScreen { Tasks => "tasks", "closecode.settings.keepScreen.tasks", Always => "always", "closecode.settings.keepScreen.always", Never => "never", "closecode.settings.keepScreen.never" } default Tasks
+}
+
+choice! {
     /// The timeline's column (`general.timelineWidth`).
     TimelineWidth { Focused => "focused", "settings.timeline.row.width.focused", Comfortable => "comfortable", "settings.timeline.row.width.comfortable", Wide => "wide", "settings.timeline.row.width.wide" } default Comfortable
 }
@@ -213,9 +218,9 @@ impl crate::Settings {
     }
 
     /// Experimental › Model roles (`general.modelRoles`, `opencode#69420`): dedicated Settings ›
-    /// Roles page for subagent and background task models (off by default).
+    /// Roles page for subagent and background task models (CloseCode: on by default).
     pub fn model_roles(&self) -> bool {
-        self.model_roles.unwrap_or(false)
+        self.model_roles.unwrap_or(true)
     }
 
     /// Experimental › Timeline icon tiles (`timelineTiles`): unified 22 pt whisper-outline tiles
@@ -224,9 +229,9 @@ impl crate::Settings {
         self.timeline_tiles.unwrap_or(false)
     }
 
-    /// Experimental › Sources (`sources`): show the pages a reply searched or read (off by default).
+    /// Experimental › Sources (`sources`): show the pages a reply searched or read (CloseCode: on by default).
     pub fn sources(&self) -> bool {
-        self.sources.unwrap_or(false)
+        self.sources.unwrap_or(true)
     }
 
     /// Experimental › Find previews (`findPreviews`): hover the match count in Find to preview

@@ -173,6 +173,11 @@ pub fn leave(s: &mut dyn SettingsHost) {
 
 /// Starts the lit row's fade after its first frame, and drops it once faded.
 pub fn poll(s: &mut dyn SettingsHost, tx: &mut Tx) -> bool {
+    let landed = pages::parts::poll_landing(s, tx);
+    poll_reveal(s, tx) || landed
+}
+
+fn poll_reveal(s: &mut dyn SettingsHost, tx: &mut Tx) -> bool {
     let now = s.clock();
     let open = s.settings_open();
     match &s.settings_pages().find.reveal {
@@ -211,7 +216,8 @@ fn build_index(s: &dyn SettingsHost, inputs: &cache::IndexInputs<'_>) -> Vec<Ent
     let servers = inputs.servers;
     let selected = inputs.selected;
     let multiple = servers.len() > 1;
-    for page in crate::shell::groups_with(s, inputs.plugin_pages).into_iter().flatten() {
+    // CloseCode (see FORK.md): Workspaces is reached from Projects, not from the rail.
+    for page in crate::shell::groups_with(s, inputs.plugin_pages).into_iter().flatten().chain([Page::Worktrees]) {
         let label = match &page {
             Page::Plugin(id) => inputs
                 .plugin_pages
@@ -238,6 +244,7 @@ fn build_index(s: &dyn SettingsHost, inputs: &cache::IndexInputs<'_>) -> Vec<Ent
     let mut add = |page: Page, target: &str, title: opencode_i18n::Key, section: Option<opencode_i18n::Key>, description: Option<opencode_i18n::Key>, keywords: &str| {
         let text = |key: opencode_i18n::Key| opencode_i18n::I18N.text(key);
         let where_ = match (&page, section) {
+            (Page::Plugin(id), _) => crate::shell::label(s, &Page::Plugin(id.clone())),
             (Page::General, s) => format!("{} / {}", Page::General.label(), s.map_or(t!("settings.general.section.general"), text)),
             (_, Some(s)) => text(s).to_owned(),
             _ => page.label().to_owned(),
@@ -254,7 +261,11 @@ fn build_index(s: &dyn SettingsHost, inputs: &cache::IndexInputs<'_>) -> Vec<Ent
         if !row.is_visible(s) {
             continue;
         }
-        add(row.page.to_page(), row.key.target, row.title, row.section, row.search_description_key(), meta.keywords);
+        let page = match row.page.to_page() {
+            Page::Plugin(id) => Page::Plugin(s.resolve_plugin_page(&id).0),
+            page => page,
+        };
+        add(page, row.key.target, row.title, row.section, row.search_description_key(), meta.keywords);
     }
     for (page, target, title, section, description, keywords) in CUSTOM_ROWS {
         if matches!(page, Page::Servers) && !selected.availability.can_index() {
@@ -297,9 +308,9 @@ fn build_index(s: &dyn SettingsHost, inputs: &cache::IndexInputs<'_>) -> Vec<Ent
     }
     // Fork (see FORK.md): the Tabs / Sidebar choice is gone (CloseCode always shows the Sidebar).
     if cfg!(windows) {
-        add(Page::General, "terminal-marks-pwsh", key!("rune.settings.general.row.terminalMarks.search"), None, None, "terminal shell integration prompt marks osc 133 powershell pwsh cmd git bash wsl");
+        add(Page::General, "terminal-marks-pwsh", key!("rune.settings.general.row.terminalMarks.search"), TERMINAL, None, "terminal shell integration prompt marks osc 133 powershell pwsh cmd git bash wsl");
     }
-    add(Page::General, "terminal-placement", key!("rune.settings.general.row.terminalPlacement.title"), None, Some(key!("rune.settings.general.row.terminalPlacement.description")), "terminal dock side bottom");
+    add(Page::General, "terminal-placement", key!("rune.settings.general.row.terminalPlacement.title"), TERMINAL, Some(key!("rune.settings.general.row.terminalPlacement.description")), "terminal dock side bottom");
     if pages::experimental::mcp_apps_visible(s) {
         add(
             Page::Experimental,
@@ -310,16 +321,11 @@ fn build_index(s: &dyn SettingsHost, inputs: &cache::IndexInputs<'_>) -> Vec<Ent
             "mcp apps interactive views ui tools widgets",
         );
     }
-    add(Page::Experimental, "record-glitches", key!("rune.settings.developer.rewind.title"), Some(key!("rune.settings.developer.title")), None, "glitch record frames developer");
-    for (tab, id, title, keywords) in [
-        (ExtensionsTab::Mcps, "mcps", t!("settings.extensions.tab.mcps"), "model context protocol tools"),
-        (ExtensionsTab::Plugins, "plugins", t!("settings.extensions.tab.plugins"), "extension gui built-in"),
-        (ExtensionsTab::Skills, "skills", t!("settings.extensions.tab.skills"), ""),
-    ] {
-        let mut e = entry(format!("extensions:{id}"), &Page::Extensions, title, Page::Extensions.label(), None, keywords, "", false);
-        e.subtab = Some(tab);
-        out.push(e);
+    // CloseCode (see FORK.md): the glitch recorder is for people who build the app.
+    if cfg!(debug_assertions) {
+        add(Page::Experimental, "record-glitches", key!("rune.settings.developer.rewind.title"), Some(key!("rune.settings.developer.title")), None, "glitch record frames developer");
     }
+    // The upstream Extensions page is hidden: Personalization declares its own MCP servers, plugins and skills.
     append_shortcut_entries(s, &mut out);
     plugin_entries(s, inputs.plugin_search, inputs.resolved_pages, &mut out);
     for e in out.iter_mut().filter(|e| e.page.per_server() || e.target.as_deref() == Some("settings-shell")) {
@@ -459,7 +465,8 @@ fn plugin_entries(s: &dyn SettingsHost, items: &[PluginSearchItem], resolved: &[
     for e in items {
         let (page, where_) = match e.page.as_str() {
             "general" => (Page::General, format!("{} / {}", Page::General.label(), e.owner)),
-            "plugins" => (Page::Extensions, Page::Extensions.label().to_owned()),
+            // Rows of the hidden Extensions page.
+            "plugins" => continue,
             "servers" => (Page::Servers, Page::Servers.label().to_owned()),
             id => {
                 let (key, title) = resolved
@@ -480,6 +487,7 @@ fn plugin_entries(s: &dyn SettingsHost, items: &[PluginSearchItem], resolved: &[
 type Row = (Page, &'static str, opencode_i18n::Key, Option<opencode_i18n::Key>, Option<opencode_i18n::Key>, &'static str);
 
 const TIMELINE: Option<opencode_i18n::Key> = Some(key!("settings.timeline.title"));
+const TERMINAL: Option<opencode_i18n::Key> = Some(pages::general::TERMINAL);
 
 const CUSTOM_ROWS: &[Row] = &[
     (Page::General, "settings-timeline-detail", key!("settings.timeline.detail"), TIMELINE, None, "thinking reasoning tools timeline summary detailed"),
@@ -653,7 +661,11 @@ fn reveal_entry(s: &mut dyn SettingsHost, e: &Entry, tx: &mut Tx) {
         Some(target) => {
             let now = s.clock();
             let effect = s.settings_pages_mut().find.reveal.step(RevealEvent::Start { target: target.clone(), now });
-            tx.scroll_center(format!("setting-{target}"));
+            // CloseCode (see FORK.md): a row of a page's part shows with that part, which loads after the page.
+            match pages::parts::own_link(s, &e.page) {
+                Some(part) => pages::parts::land(s, part, tx),
+                None => tx.scroll_center(format!("setting-{target}")),
+            }
             if let RevealEffect::Changed { wake_after: Some(d) } = effect {
                 tx.wake_after(d);
             }

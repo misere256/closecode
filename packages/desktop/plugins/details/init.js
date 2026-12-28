@@ -289,6 +289,26 @@ module.exports = plugin.defineWindow((ctx) => {
         return ui.row(mobile ? HEADING_ROW_MOBILE : HEADING_ROW, [ui.text(heading(), HEADING)]);
     }
 
+    // CloseCode (see FORK.md): Settings › Personalization signs in to an MCP server with the same steps. `input` is JSON:
+    // the server's `name` and its project's `directory` ("" for all projects).
+    ctx.AddCommand({
+        id: "mcp-sign-in",
+        title: I18n.T("mcp.signIn"),
+        hidden: true,
+        // Runs only from that page: kept out of Settings › Shortcuts too.
+        follows: "mcp.toggle",
+        run: (input) => {
+            if (!input) {
+                return false;
+            }
+            const { name, directory } = JSON.parse(input);
+            // No session is on show there, so there's no route to wait for.
+            const settingsEnv = Object.assign({}, mcpEnv, { isRouteSettled: null });
+            getMcp().dispatch(settingsEnv, directory, { type: "toggle.requested", name, enabled: true, status: "needs_auth" });
+            return null;
+        },
+    });
+
     // Present while the routed session belongs to a project, as Desktop's popover owns it.
     ctx.AddCommand({
         id: "toggle",

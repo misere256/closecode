@@ -335,8 +335,10 @@ pub(super) fn region_inputs(s: &App, p: &Pal) -> impl std::hash::Hash {
         (
             matches!(rune::Tracked::untracked(&s.route), Route::Automations),
             matches!(rune::Tracked::untracked(&s.route), Route::Home) && *rune::Tracked::untracked(&s.gestures.home_open),
-            // Fork (see FORK.md): the Settings row at the sidebar's foot shows when Settings is open.
+            // Fork (see FORK.md): the Settings row at the sidebar's foot shows when Settings is open, and the
+            // Personalization row when it is on that page.
             s.settings_open(),
+            personalize_open(s),
         ),
         // Native gutters are measured after layout, outside Tracked state. A list must
         // rebuild once when its scrollbar appears/disappears, even if its rows are unchanged.
@@ -362,19 +364,20 @@ fn contents(s: &App, p: &Pal, top: f32, peek_shown: bool, inputs: impl std::hash
         let route = rune::Tracked::untracked(&s.route);
         let automations_open = *route == Route::Automations && !settings_open;
         let home = *route == Route::Home && *rune::Tracked::untracked(&s.gestures.home_open) && !settings_open;
+        let personalize = personalize_open(s);
         let actions_inputs = (
             (p.theme, p.generation, p.dark, p.forced, p.readable, opencode_ui::readability::stamp()),
             opencode_i18n::locale().id(),
             session_view::scroller::device_scale().to_bits(),
             crate::keymap::overrides::version(),
-            (home, automations_open, settings_open),
+            (home, automations_open, settings_open, personalize),
         );
         rune::region_with("sidebar-actions", actions_inputs, || {
             col()
                 .key("sidebar-actions")
                 .w_full()
                 .gap(3.0)
-                .children(actions(p, home, automations_open))
+                .children(actions(p, home, automations_open, personalize))
         })
     });
     let header_slots = crate::plugin_host::sidebar_header_slots(s, p);
@@ -431,17 +434,51 @@ fn contents(s: &App, p: &Pal, top: f32, peek_shown: bool, inputs: impl std::hash
 }
 
 /// Fork (see FORK.md): Settings one click away at the sidebar's foot, as in Codex and Claude,
-/// instead of Home › Settings. Pressing it again closes Settings.
+/// instead of Home › Settings. Pressing it again closes Settings. On Personalization, whose own row is lit, it
+/// leads to the other pages instead.
 fn settings_row(s: &App, p: &Pal) -> El {
-    let open = s.settings_open();
+    let open = s.settings_open() && !personalize_open(s);
     let label = t!("sidebar.settings");
     col().key("sidebar-settings").w_full().mt(8.0).child(
         action_row(p, "settings", &ic::SETTINGS_GEAR, label, crate::keymap::Bind::Settings.keycaps(), open)
             .on_press(|s: &mut App, tx: &mut Tx| {
                 tx.instant();
+                if personalize_open(s) {
+                    return s.open_settings_page(crate::settings::pages::Page::General, tx);
+                }
                 s.toggle_settings(tx);
             }),
     )
+}
+
+/// Fork (see FORK.md): the `personalize` plugin's Settings page, which has a row among the sidebar's actions.
+const PERSONALIZE_PAGE: &str = "personalize.personalize";
+
+/// That page's icon (`plugins/personalize/icons/book.svg`), drawn natively so the row wakes no plugin.
+pub(crate) static PERSONALIZE_ICON: Icon = Icon {
+    name: "personalize",
+    view: 16.0,
+    body: r#"<path d="M8 4.5C6.7 3.5 4.8 3.1 2.5 3.2V11.8C4.8 11.7 6.7 12.1 8 13.1C9.3 12.1 11.2 11.7 13.5 11.8V3.2C11.2 3.1 9.3 3.5 8 4.5Z" stroke="currentColor" stroke-linejoin="round"/><path d="M8 4.5V13" stroke="currentColor"/>"#,
+};
+
+/// Whether Settings shows Personalization. Untracked: `region_inputs` carries it to the sidebar's regions.
+pub(crate) fn personalize_open(s: &App) -> bool {
+    s.settings_open()
+        && matches!(
+            &s.kernel.slots.untracked(&crate::settings::SETTINGS_PAGES).page,
+            crate::settings::pages::Page::Plugin(id) if id == PERSONALIZE_PAGE
+        )
+}
+
+/// Opens Personalization, or closes it when it shows, as the Automations row does its page.
+pub(crate) fn toggle_personalize(s: &mut App, tx: &mut Tx) {
+    if personalize_open(s) {
+        return s.toggle_settings(tx);
+    }
+    if !s.settings_open() {
+        s.toggle_settings(tx);
+    }
+    s.open_settings_page(crate::settings::pages::Page::Plugin(PERSONALIZE_PAGE.to_owned()), tx);
 }
 
 /// Native sidebar header row (macOS/Linux side tabs), isolated in its own `"sidebar-header"`
@@ -465,7 +502,7 @@ fn native_header(s: &App, p: &Pal, lights_end: f32, header_slots: Vec<El>) -> El
     rune::region_with("sidebar-header", inputs, || build_row(None))
 }
 
-fn actions(p: &Pal, home: bool, automations_open: bool) -> Vec<El> {
+fn actions(p: &Pal, home: bool, automations_open: bool, personalize_open: bool) -> Vec<El> {
     let new = action_row(p, "new", &ic::EDIT, t!("command.session.new"), crate::keymap::Bind::TabNew.keycaps(), false)
         .matched(super::titlebar::NAV_NEW).matched_crop().motion(GLIDE)
         .preserve_focus_on_press(true)
@@ -486,7 +523,9 @@ fn actions(p: &Pal, home: bool, automations_open: bool) -> Vec<El> {
     let automations = action_row(p, "vertical-tabs-automations", &crate::automations::CLOCK, t!("automations.title"), vec![], automations_open)
         .matched(super::titlebar::NAV_AUTOMATIONS).matched_crop().motion(GLIDE)
         .on_press(|s: &mut App, tx: &mut Tx| crate::automations::toggle(s, tx));
-    vec![new, home, search, automations]
+    let personalize = action_row(p, "vertical-tabs-personalize", &PERSONALIZE_ICON, t!("closecode.settings.project.personalize"), vec![], personalize_open)
+        .on_press(toggle_personalize);
+    vec![new, home, search, automations, personalize]
 }
 
 /// The sidebar's list: shares `App::nav_surface` with `App::nav_order` so rendered order and

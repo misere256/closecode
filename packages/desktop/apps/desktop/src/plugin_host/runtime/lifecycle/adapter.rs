@@ -7,7 +7,7 @@ use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use opencode_kit::model::Message;
@@ -138,6 +138,8 @@ pub(super) fn running_vm_count(app: &App) -> u32 {
 /// the boot packet and `stores::load` hydrating `plugin.debug` (which wakes `debug` in
 /// `boot::start_later` if `visible: true` was saved).
 pub(in crate::plugin_host::runtime) fn debug_bar_shown() -> bool {
+    // CloseCode (see FORK.md): the Debug plugin adds nothing to the installed app.
+    if !cfg!(debug_assertions) { return false; }
     if services::diag::memory_log_active() { return true; }
     #[cfg(not(target_arch = "wasm32"))]
     if std::env::var_os("OPENCODE_DESKTOP_MEMORY_LOG").is_some_and(|v| !v.is_empty()) { return true; }
@@ -212,14 +214,12 @@ fn eval_query(app: &App, query: Q<'_>) -> bool {
         Q::IsDisabled(id) => app.plugins.disabled.contains(id),
         Q::StoreAnswersFor(id) => stores::answers_for(id),
         Q::StoreAnswersForAt(i) => stores::answers_for(&app.plugins.list[i].manifest.id),
-        Q::StoreHasKey { plugin, ns, key } => stores::text(plugin, ns, key).is_some(),
         Q::AppHalfRuns(id) => app_half::runs(id),
         #[cfg(not(target_arch = "wasm32"))] Q::AppHalfIsPackage(id) => app_half::find(id).is_some_and(|a| a.half.tier == Tier::Package),
         #[cfg(not(target_arch = "wasm32"))] Q::AppHalfExists(id) => app_half::find(id).is_some(),
         #[cfg(not(target_arch = "wasm32"))] Q::WindowAlive(id) => crate::windows::handle(id).is_some(),
         Q::WindowIsSettings => app.window.is_settings(),
         Q::SettingsOpen => App::settings_open(app),
-        Q::KeepScreenActive => app.settings.keep_screen_active,
         Q::AnyPaneOpen(session) => !App::narrow(app) && { let (s, open) = side_pane_open(app, session, false); open || s.is_some_and(|st| st.bottom_open) },
         Q::ServerSourceRemembers(id) => server_sources::remembers(id),
         Q::DebugBarShown => debug_bar_shown(),
@@ -348,7 +348,6 @@ impl PluginLifecycleHost for App {
             #[cfg(feature = "alloc-sites")] R::PublishMemoryVms => memory::publish_vms(self),
             R::SaveRecord(id) => save_record(self, id, None),
             R::InvalidateLocalOptions => services::app_meta::invalidate_local_options(),
-            R::SetStore { ns, key, json } => { stores::set(ns, key, json.to_owned()); }
         }
     }
     fn run_bool_ro(&self, action: RB<'_>) -> bool {
@@ -430,7 +429,6 @@ impl PluginLifecycleHost for App {
         let narrow_tab = narrow.then(|| crate::panels::tabs::split_panel_key(App::narrow_view(self))).flatten();
         FirstScreenPanes { narrow, side_open, has_side_tab, narrow_tab }
     }
-    fn store_text(&self, plugin: &str, ns: &str, key: &str) -> Option<Arc<str>> { stores::text(plugin, ns, key) }
     fn builtin_ids(&self) -> Vec<&'static str> { sources::builtin_ids().collect() }
     fn source_contributions(&self, id: &str) -> &'static [&'static str] { sources::contributions(id) }
     fn source_code_languages(&self, id: &str) -> Option<&'static [&'static str]> { sources::code_languages(id) }

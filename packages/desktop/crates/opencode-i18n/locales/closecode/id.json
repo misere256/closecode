@@ -27,6 +27,7 @@
   "plugin.browser.prompt.system.microphone.other": "Sistem tidak mengizinkan CloseCode menggunakan mikrofon.",
   "plugin.browser.replaced": "Peramban ini sekarang terbuka di jendela CloseCode lain.",
   "plugin.browser.settings.clear.confirm.description": "Tindakan ini akan mengeluarkan Anda dari semua situs dan menghapus riwayat di CloseCode, tanpa memengaruhi peramban lain Anda.",
+  "plugin.browser.settings.links.opencode": "CloseCode",
   "plugin.browser.signins.failed.access": "Akses ditolak. Di macOS, berikan Akses Disk Penuh kepada CloseCode untuk mengimpor dari Safari.",
   "plugin.browser.signins.failed.storage": "CloseCode tidak dapat menyimpan info masuk di komputer ini.",
   "plugin.browser.signins.unsaved.mac": "Info masuk tidak akan disimpan setelah Anda keluar, dan impor dinonaktifkan. Mulai ulang CloseCode dan pilih Izinkan saat macOS meminta.",

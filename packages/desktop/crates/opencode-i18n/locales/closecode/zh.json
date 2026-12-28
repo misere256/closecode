@@ -27,6 +27,7 @@
   "plugin.browser.prompt.system.microphone.other": "系统不允许 CloseCode 使用麦克风。",
   "plugin.browser.replaced": "此浏览器已在另一个 CloseCode 窗口中打开。",
   "plugin.browser.settings.clear.confirm.description": "这会退出你在 CloseCode 中所有网站的登录并删除历史记录，不会影响你的其他浏览器。",
+  "plugin.browser.settings.links.opencode": "CloseCode",
   "plugin.browser.signins.failed.access": "访问被拒绝。在 macOS 上，请为 CloseCode 授予“完全磁盘访问权限”以从 Safari 导入。",
   "plugin.browser.signins.failed.storage": "CloseCode 无法在此计算机上保存登录状态。",
   "plugin.browser.signins.unsaved.mac": "退出后不会保存登录状态，且导入功能已关闭。请重启 CloseCode，并在 macOS 询问时选择“允许”。",

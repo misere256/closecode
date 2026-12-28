@@ -130,6 +130,12 @@
   "settings.providers.section.connected": "Other connected providers",
   "dialog.provider.openai.note": "ChatGPT subscription or API key",
   "dialog.provider.anthropic.note": "Claude subscription or API key",
+  "closecode.settings.section.typing": "Typing",
+  "closecode.settings.keepScreen.title": "Keep the screen on",
+  "closecode.settings.keepScreen.description": "While it stays on, the computer doesn't lock or go to sleep by itself. With Never, some laptops pause tasks when they sleep.",
+  "closecode.settings.keepScreen.tasks": "While tasks run",
+  "closecode.settings.keepScreen.always": "Always",
+  "closecode.settings.keepScreen.never": "Never",
   "closecode.settings.project.personalize": "Personalization",
   "closecode.settings.project.personalize.description": "The instructions, agents, skills, memory, MCP servers and plugins of {{project}} alone",
   "settings.permissions.autoAccept.default.description": "Approve permission requests without asking, except to control an application, leave the sandbox, or for an action automatic approvals find risky. Projects can override this in their settings.",
@@ -153,5 +159,6 @@
   "closecode.connect.claude.code.description": "Copy the code Claude shows, then paste it here.",
   "closecode.connect.claude.code.label": "Claude's code",
   "closecode.connect.claude.code.placeholder": "Paste the code",
-  "closecode.connect.claude.code.required": "Paste the code Claude shows"
+  "closecode.connect.claude.code.required": "Paste the code Claude shows",
+  "plugin.browser.settings.links.opencode": "CloseCode"
 }

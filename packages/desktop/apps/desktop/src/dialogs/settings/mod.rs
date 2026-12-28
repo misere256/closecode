@@ -344,18 +344,19 @@ impl SettingsHost for App {
     }
 
     fn plugin_pages(&self) -> Vec<PluginPageMeta> {
-        // CloseCode (see FORK.md): each page of the app's own plugins stands with what it sets, and two are parts of
-        // another page: the accounts' order of Accounts, and the paired devices of Devices (the pairing plugin's page).
+        // CloseCode (see FORK.md): each page of the app's own plugins stands with what it sets, and some are parts of
+        // another page: the accounts' order and Privacy of Accounts, Computer use of Permissions (the sandbox plugin's
+        // page), Import of Projects, and the paired devices of Devices (the pairing plugin's page).
         let key = |id: &str| crate::plugin_host::settings_page_key(self, id);
-        let pairing = key("pairing");
+        let (pairing, sandbox) = (key("pairing"), key("sandbox"));
         let places = [
             (key("accounts"), PluginPagePlace::Inside(Page::Providers)),
-            (key("privacy"), PluginPagePlace::Rail(RailGroup::Accounts)),
+            (key("privacy"), PluginPagePlace::Inside(Page::Providers)),
             (key("personalize"), PluginPagePlace::Rail(RailGroup::Agent)),
-            (key("sandbox"), PluginPagePlace::Rail(RailGroup::Agent)),
-            (key("computer"), PluginPagePlace::Rail(RailGroup::Agent)),
+            (key("computer"), PluginPagePlace::Inside(Page::Plugin(sandbox.clone()))),
+            (sandbox, PluginPagePlace::Rail(RailGroup::Agent)),
             (key("browser"), PluginPagePlace::Rail(RailGroup::Agent)),
-            (key("transfer"), PluginPagePlace::Rail(RailGroup::Projects)),
+            (key("transfer"), PluginPagePlace::Inside(Page::Projects)),
             (key("devices"), PluginPagePlace::Inside(Page::Plugin(pairing.clone()))),
             (pairing, PluginPagePlace::Rail(RailGroup::Connections)),
         ];

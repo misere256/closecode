@@ -7,7 +7,13 @@
 
 const plugin = require("@opencode/plugin");
 
+// CloseCode (see FORK.md): updates are off in this app, so it has no Check for Updates… (`init.js` has the other half).
+const UPDATES = false;
+
 module.exports = plugin.defineApp((ctx) => {
+    if (!UPDATES) {
+        return;
+    }
     const I18n = ctx.GetService("I18n");
     const Contracts = ctx.GetService("Contracts");
     const Updater = ctx.GetService("Updater");

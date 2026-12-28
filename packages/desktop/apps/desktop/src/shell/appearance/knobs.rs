@@ -576,8 +576,9 @@ pub(super) fn apply_arg_host(host: &mut dyn AppearanceHost, pair: &str) {
 }
 
 /// Toggles the ⌥⇧⌘K tuning layer when built with the `knobs` feature.
+/// CloseCode (see FORK.md): in debug builds only, as the menu row that opens it.
 pub(super) fn toggle_host(host: &mut dyn AppearanceHost, tx: &mut Tx) -> bool {
-    if !cfg!(feature = "knobs") {
+    if !cfg!(all(feature = "knobs", debug_assertions)) {
         return false;
     }
     sync_host(host, tx);

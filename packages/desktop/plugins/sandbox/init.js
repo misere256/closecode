@@ -1,4 +1,4 @@
-// CloseCode (see FORK.md): Settings › Security. Chooses how the agent's actions are approved (experimental.approvals),
+// CloseCode (see FORK.md): Settings › Permissions. Chooses how the agent's actions are approved (experimental.approvals),
 // and turns on the Windows sandbox for the agent's shell commands
 // (closecode-sandbox.exe, packages/desktop/apps/sandbox), set as Codex's: where commands may write, whether they keep
 // the network, and which other folders they may write in. Read from GET /api/config (the latest
@@ -250,7 +250,7 @@ module.exports = plugin.defineWindow((ctx) => {
     ctx.AddCommand({
         id: "sandbox.open",
         title: I18n.T("cmdOpen"),
-        keywords: "sandbox security approvals auto bac à sable sécurité approbations",
+        keywords: "sandbox security permissions autorisations approvals auto bac à sable sécurité approbations",
         group: I18n.T("title"),
         run: () => {
             store.phase = "idle";

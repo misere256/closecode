@@ -27,6 +27,7 @@
   "plugin.browser.prompt.system.microphone.other": "სისტემამ CloseCode-ს მიკროფონის გამოყენების უფლება არ მისცა.",
   "plugin.browser.replaced": "ეს ბრაუზერი ახლა CloseCode-ის სხვა ფანჯარაშია გახსნილი.",
   "plugin.browser.settings.clear.confirm.description": "ეს გამოგიყვანთ ყველა საიტიდან და წაშლის ისტორიას CloseCode-ში, ხოლო თქვენს სხვა ბრაუზერებს ხელუხლებელს დატოვებს.",
+  "plugin.browser.settings.links.opencode": "CloseCode",
   "plugin.browser.signins.failed.access": "წვდომა უარყოფილია. Safari-დან იმპორტისთვის, macOS-ზე მიანიჭეთ CloseCode-ს Full Disk Access.",
   "plugin.browser.signins.failed.storage": "CloseCode ვერ ინახავს შესვლებს ამ კომპიუტერზე.",
   "plugin.browser.signins.unsaved.mac": "გამოსვლის შემდეგ შესვლები არ შეინახება და იმპორტი გამორთულია. გადატვირთეთ CloseCode და აირჩიეთ Allow, როცა macOS მოგთხოვთ.",

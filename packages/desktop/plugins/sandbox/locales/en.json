@@ -1,12 +1,12 @@
 {
-  "title": "Security",
-  "description": "How the agent's actions are approved, and where its commands may write",
+  "title": "Permissions",
+  "description": "What the agent may do without asking, where its commands write, and the applications it uses",
   "intro": "As in Codex, the commands the agent runs (tests, scripts, installs) can run in a Windows sandbox: they read everything but write only where you allow. When a command needs more, the agent asks you to run it outside the sandbox.",
   "offline": "No server connected",
   "loading": "Loading…",
   "loadFailed": "Couldn't read the settings: {{error}}",
   "retry": "Try again",
-  "saveFailed": "Couldn't save the security settings",
+  "saveFailed": "Couldn't save the permissions",
   "approvals": "Approvals",
   "approvals.rules": "Rules only",
   "approvals.auto": "Automatic",
@@ -26,5 +26,5 @@
   "addFolder": "Add a folder",
   "remove": "Remove",
   "escape": "Only the agent's commands are affected, not your own terminals. The sandbox is Windows only.",
-  "cmdOpen": "Open security settings"
+  "cmdOpen": "Open permissions"
 }

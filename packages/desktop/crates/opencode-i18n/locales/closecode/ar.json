@@ -27,6 +27,7 @@
   "plugin.browser.prompt.system.microphone.other": "لم يسمح النظام لـ CloseCode باستخدام الميكروفون.",
   "plugin.browser.replaced": "هذا المتصفح مفتوح الآن في نافذة CloseCode أخرى.",
   "plugin.browser.settings.clear.confirm.description": "سيؤدي هذا إلى تسجيل خروجك من جميع المواقع وحذف السجل في CloseCode، دون المساس بمتصفحاتك الأخرى.",
+  "plugin.browser.settings.links.opencode": "CloseCode",
   "plugin.browser.signins.failed.access": "تم رفض الوصول. على macOS، امنح CloseCode صلاحية الوصول الكامل إلى القرص للاستيراد من Safari.",
   "plugin.browser.signins.failed.storage": "لا يمكن لـ CloseCode حفظ تسجيلات الدخول على هذا الكمبيوتر.",
   "plugin.browser.signins.unsaved.mac": "لن يتم حفظ تسجيلات الدخول بعد الإنهاء، كما أن الاستيراد متوقف. أعد تشغيل CloseCode واختر \"سماح\" عندما يطلب نظام macOS ذلك.",

@@ -1,7 +1,7 @@
 #:schema ../plugin.schema.json
 id = "sandbox"
-name = "Security"
+name = "Permissions"
 version = "0.1.0"
 contract = "1.15"
-description = "CloseCode (see FORK.md): Settings › Security chooses how the agent's actions are approved, and turns on the Windows sandbox for its shell commands, as Codex's"
+description = "CloseCode (see FORK.md): Settings › Permissions chooses how the agent's actions are approved, and turns on the Windows sandbox for its shell commands, as Codex's"
 entry = "init.js"

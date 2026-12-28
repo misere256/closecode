@@ -85,8 +85,18 @@ const fn it(title: opencode_i18n::Key, act: Act, keys: Keys) -> Row {
     Some((title, act, keys))
 }
 
+/// CloseCode (see FORK.md): what this build has no use for is left out: the developer tools outside debug builds, and
+/// the update check while updates are off.
+fn offered(act: Act) -> bool {
+    match act {
+        Act::DevTools => cfg!(debug_assertions),
+        Act::CheckForUpdates => crate::updater::shared_enabled(),
+        _ => true,
+    }
+}
+
 /// `DESKTOP_MENU`, as Windows shows it: the app menu is macOS's alone. A submenu's English
-/// name is what plugins' menubar items name it by.
+/// name is what plugins' menubar items name it by. CloseCode (see FORK.md): no Support Forum, OpenCode's Discord.
 const MENUS: [(&str, opencode_i18n::Key, &[Row]); 6] = [
     ("File", opencode_i18n::key!("desktop.menu.file"), &[
         it(opencode_i18n::key!("desktop.menu.newSession"), Act::NewSession, Keys::Command(Bind::TabNew)),
@@ -133,7 +143,6 @@ const MENUS: [(&str, opencode_i18n::Key, &[Row]); 6] = [
     ]),
     ("Help", opencode_i18n::key!("desktop.menu.help"), &[
         it(opencode_i18n::key!("desktop.menu.documentation"), Act::Open(DOCS_URL), Keys::None),
-        it(opencode_i18n::key!("desktop.menu.supportForum"), Act::Open("https://discord.com/invite/opencode"), Keys::None),
         it(opencode_i18n::key!("desktop.menu.exportLogs"), Act::ExportLogs, Keys::None),
         it(opencode_i18n::key!("plugin.updater.menu.check"), Act::CheckForUpdates, Keys::None),
     ]),
@@ -229,6 +238,7 @@ fn menu(s: &App) -> Menu {
         for (r, row) in rows.iter().enumerate() {
             match row {
                 None => sub = sub.separator(),
+                Some((_, act, _)) if !offered(*act) => {}
                 Some((row_title, act, keys)) => {
                     sub = sub.item(Item::new(id(m, r), opencode_i18n::I18N.text(*row_title)).keycaps(caps(*keys)).shortcut(label(*keys)).enabled(enabled(s, *act)));
                     let slug = act_slug(*act);

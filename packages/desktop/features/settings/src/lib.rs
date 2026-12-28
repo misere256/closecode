@@ -36,7 +36,7 @@ pub use host::{
 };
 pub use jobs::{SettingsJob, SettingsReply, SettingsRequest, apply_reply, execute_request};
 pub use preferences::{PreferenceKey, PreferenceRow};
-pub use prefs::{BackgroundActivity, Choice, FileLinks, FollowUp, SOUNDS, Sounds, StartIn, TimelineWidth, TitlebarPosition, Worktree};
+pub use prefs::{BackgroundActivity, Choice, FileLinks, FollowUp, KeepScreen, SOUNDS, Sounds, StartIn, TimelineWidth, TitlebarPosition, Worktree};
 pub use types::{
     CODE_FONTS, DockPlacement, FONT_SIZE_DEFAULT, FONT_SIZE_MAX, FONT_SIZE_MIN, Font, NotifyKind, NotifyKinds, ReduceMotion, Renderer, RendererOverride, Scheme, TERMINAL_FONTS, TabLayout,
     TerminalMarkShell, TextRenderer, UI_FONTS, ZOOM_LEVELS, ZOOM_MAX, ZOOM_MIN, clamp_font_size, css_family, custom_name, font_index, step_zoom,
@@ -165,9 +165,8 @@ pub struct Settings {
     pub sounds: Sounds,
     /// Shortcuts the user changed (`keybinds`): command id to keybind, "none" for unbound.
     pub keybinds: BTreeMap<String, String>,
-    /// Keep screen active as the app kept it before the Pairing plugin: read once to move it into
-    /// the plugin's store.
-    pub keep_screen_active: bool,
+    /// CloseCode (see FORK.md): when the screen is kept on (Rune's own `keepScreenOn`).
+    pub keep_screen: KeepScreen,
     /// Preferences › Timeline: what of a turn's work shows (`general.timelineDetail`), the
     /// column (`timelineWidth`), where background work shows (`backgroundActivity`) and
     /// whether a finished turn lists its changed files (`showTurnDiffs`).
@@ -240,7 +239,7 @@ impl Default for Settings {
             chatgpt_welcome_seen: false,
             sounds: Sounds::default(),
             keybinds: BTreeMap::new(),
-            keep_screen_active: false,
+            keep_screen: KeepScreen::default(),
             timeline_detail: opencode_runtime::detail::Detail::default(),
             timeline_width: TimelineWidth::default(),
             background_activity: BackgroundActivity::default(),
@@ -311,7 +310,7 @@ impl Settings {
         m.insert("chatgptPlanWelcomeSeen".into(), json!(self.chatgpt_welcome_seen));
         m.insert("sounds".into(), self.sounds.to_json());
         m.insert("keybinds".into(), json!(self.keybinds));
-        m.insert("keepScreenActive".into(), json!(self.keep_screen_active));
+        m.insert("keepScreenOn".into(), json!(self.keep_screen.name()));
         m.insert("timelineDetail".into(), self.timeline_detail.to_json());
         m.insert("timelineWidth".into(), json!(self.timeline_width.name()));
         m.insert("backgroundActivity".into(), json!(self.background_activity.name()));
@@ -400,7 +399,11 @@ impl Settings {
             chatgpt_welcome_seen: v["chatgptPlanWelcomeSeen"].as_bool().unwrap_or(false),
             sounds: if v["sounds"].is_object() { Sounds::from_json(&v["sounds"]) } else { Sounds::default() },
             keybinds: parse_keybinds(&v["keybinds"]),
-            keep_screen_active: v["keepScreenActive"].as_bool().unwrap_or(false),
+            // Before this choice, a switch kept the screen on all the time.
+            keep_screen: match v["keepScreenOn"].as_str() {
+                None if v["keepScreenActive"] == json!(true) => KeepScreen::Always,
+                name => KeepScreen::parse(name),
+            },
             timeline_detail: opencode_runtime::detail::Detail::from_json(&v["timelineDetail"]),
             timeline_width: TimelineWidth::parse(v["timelineWidth"].as_str()),
             background_activity: BackgroundActivity::parse(v["backgroundActivity"].as_str()),
@@ -696,7 +699,7 @@ pub fn settings_key(host: &mut dyn SettingsHost, ev: &KeyEvent, tx: &mut Tx) -> 
     }
     if ev.key == Key::Escape {
         tx.instant();
-        if matches!(host.settings_pages().page, pages::Page::Project(..)) {
+        if shell::under_projects(&host.settings_pages().page) {
             pages::open_page(host, pages::Page::Projects, tx);
             return true;
         }

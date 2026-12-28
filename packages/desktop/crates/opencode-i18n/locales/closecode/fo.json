@@ -27,6 +27,7 @@
   "plugin.browser.prompt.system.microphone.other": "Kervið loyvdi ikki CloseCode at brúka mikrofonina.",
   "plugin.browser.replaced": "Hesin kagin er nú opin í einum øðrum CloseCode-vindeyga.",
   "plugin.browser.settings.clear.confirm.description": "Tú verður ritað út av øllum heimasíðum, og søgan í CloseCode verður strikað. Hinir kagarnir verða ikki ávirkaðir.",
+  "plugin.browser.settings.links.opencode": "CloseCode",
   "plugin.browser.signins.failed.access": "Atgongd varð noktað. Á macOS mást tú geva CloseCode fulla diskatgongd fyri at flyta inn úr Safari.",
   "plugin.browser.signins.failed.storage": "CloseCode kann ikki goyma innritanir á hesi telduni.",
   "plugin.browser.signins.unsaved.mac": "Innskráingar verða ikki goymdar, tá ið tú letur aftur, og innflyting er sløkt. Byrja CloseCode av nýggjum og vel Loyv, tá ið macOS spyr.",

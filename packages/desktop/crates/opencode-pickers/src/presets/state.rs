@@ -151,11 +151,9 @@ pub fn model_account_name(pk: &Pickers, m: &Model) -> String {
 
 /// Visible non-speed catalog models.
 pub fn listed_models(pk: &Pickers) -> Vec<&Model> {
-    pk.catalog
-        .models
-        .iter()
-        .filter(|m| !m.is_speed() && pk.visible(m))
-        .collect()
+    let shown = pk.catalog.models.iter().filter(|m| !m.is_speed() && pk.visible(m));
+    // Fork (see FORK.md): a family's newest version and the alias that follows it are one row here too.
+    crate::order::dedup_aliases(shown, "", &pk.prefs)
 }
 
 /// Whether any visible model offers non-standard speeds.
@@ -334,7 +332,9 @@ fn provider_order<'a>(pk: &Pickers, valid: &[ValidPreset<'a>]) -> ProviderOrder<
 }
 
 fn cmp_models(a: &Model, b: &Model) -> std::cmp::Ordering {
+    // Fork (see FORK.md): newest first, now that every version is listed.
     crate::host::cmp_provider_rank(a, b)
+        .then_with(|| crate::order::newest_first(a, b))
         .then_with(|| rune::text::compare_names(&a.name, &b.name))
 }
 

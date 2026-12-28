@@ -27,6 +27,7 @@
   "plugin.browser.prompt.system.microphone.other": "Система не дозволила CloseCode використовувати мікрофон.",
   "plugin.browser.replaced": "Цей браузер тепер відкрито в іншому вікні CloseCode.",
   "plugin.browser.settings.clear.confirm.description": "Буде виконано вихід з усіх сайтів і видалено історію в CloseCode, а інші ваші браузери залишаться без змін.",
+  "plugin.browser.settings.links.opencode": "CloseCode",
   "plugin.browser.signins.failed.access": "У доступі відмовлено. На macOS надайте CloseCode «Повний доступ до диска», щоб імпортувати із Safari.",
   "plugin.browser.signins.failed.storage": "CloseCode не може зберігати дані входу на цьому комп’ютері.",
   "plugin.browser.signins.unsaved.mac": "Дані входу не збережуться після завершення роботи, а імпорт вимкнено. Перезапустіть CloseCode і виберіть «Дозволити», коли macOS запитає.",

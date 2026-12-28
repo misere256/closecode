@@ -3,8 +3,8 @@
 // over a session whose account reached a limit (`GET` / `PUT /api/experimental/rotation`, read by
 // `packages/core/src/account-rotation.ts`). Accounts are reordered by dragging them, or with the arrows beside each;
 // a switch per account keeps it out of the automatic switch (it stays available in the composer's account pill),
-// and a model menu chooses what an account serves when it takes over from another provider's account. A switch at
-// the top turns automatic switching off altogether. Every change is saved at once.
+// and menus choose the model, and its reasoning level, an account serves when it takes over from another provider's
+// account. A switch at the top turns automatic switching off altogether. Every change is saved at once.
 
 const ui = require("@opencode/ui");
 
@@ -23,6 +23,7 @@ module.exports = function install(env) {
     const Toast = ctx.GetService("Toast");
     const Layout = ctx.GetService("Layout");
     const changed = ctx.CreateSignal();
+    const models = require("./models")(I18n);
 
     // `phase`: idle (nothing read yet), loading, ready, failed. `info`: the server's rotation. `saving`: a save runs.
     const store = { phase: "idle", info: null, error: null, readAt: 0, saving: false, dragging: null };
@@ -137,22 +138,33 @@ module.exports = function install(env) {
         return ref ? `${ref.providerID}/${ref.id}` : DEFAULT_MODEL;
     }
 
+    // What the account serves with, on a line of its own under its name.
     function modelMenu(entry, index) {
         const choices = (store.info.models && store.info.models[entry.integrationID]) || [];
         if (choices.length === 0) {
             return null;
         }
-        const options = [{ value: DEFAULT_MODEL, label: I18n.T("rotationModelDefault", { model: choices[0].name }) }];
+        const options = [{ value: DEFAULT_MODEL, label: I18n.T("rotationModelDefault", { model: models.plain(choices[0].name) }) }];
         for (const choice of choices) {
-            options.push({ value: modelKey(choice.ref), label: choice.name });
+            options.push({ value: modelKey(choice.ref), label: models.label(choice.name) });
         }
-        return ui.select({
+        // A model its provider no longer lists: shown until the user picks another.
+        if (!options.some((option) => option.value === modelKey(entry.model))) {
+            options.push({ value: modelKey(entry.model), label: entry.model.id });
+        }
+        const used = entry.model ? choices.find((choice) => modelKey(choice.ref) === modelKey(entry.model)) : choices[0];
+        const off = store.saving || !entry.enabled;
+        const reasoning = models.levels(`rotation-reasoning-${entry.credentialID}`, used && used.variants, entry.model && entry.model.variant, off, (variant) => {
+            // A level belongs to a model: picking one keeps the account on the model shown.
+            update(index, { model: Object.assign({}, used.ref, variant ? { variant } : {}) });
+        });
+        return ui.row({ key: `rotation-serves-${entry.credentialID}`, w: "full", align: "center", gap: 8, pl: 44 }, [ui.text(I18n.T("rotationModel"), DETAIL), ui.select({
             key: `rotation-model-${entry.credentialID}`,
             label: I18n.T("rotationModel"),
             value: modelKey(entry.model),
             options,
-            disabled: store.saving || !entry.enabled,
-            w: 200,
+            disabled: off,
+            w: 260,
             shrink: true,
             minW: 120,
             onChange: (event) => {
@@ -162,7 +174,7 @@ module.exports = function install(env) {
                 const chosen = choices.find((choice) => modelKey(choice.ref) === event.value);
                 update(index, { model: chosen ? chosen.ref : null });
             },
-        });
+        }), reasoning && ui.text(I18n.T("reasoning"), DETAIL), reasoning]);
     }
 
     // The account's problem in full: the rotation only says there is one.
@@ -194,15 +206,7 @@ module.exports = function install(env) {
         const dragged = store.dragging === entry.credentialID;
         const detail = [entry.provider, methodText(entry.method)];
         const problem = problemOf(entry);
-        const content = ui.row({
-            key: `rotation-row-${entry.credentialID}`,
-            w: "full",
-            gap: 10,
-            align: "center",
-            px: 12,
-            py: 10,
-            opacity: dragged ? 0.5 : entry.enabled ? 1 : 0.7,
-        }, [
+        const head = ui.row({ key: `rotation-head-${entry.credentialID}`, w: "full", gap: 10, align: "center" }, [
             ui.icon("grip", { size: 14, color: "icon-weak" }),
             ui.text(String(index + 1), RANK),
             ui.col({ grow: 1, shrink: true, minW: 0, gap: 2 }, [
@@ -218,7 +222,7 @@ module.exports = function install(env) {
                     variant: "neutral",
                     onPress: () => reconnect(entry.integrationID),
                 })
-                : modelMenu(entry, index),
+                : null,
             ui.iconButton({
                 key: `rotation-up-${entry.credentialID}`,
                 icon: "move-up",
@@ -254,6 +258,14 @@ module.exports = function install(env) {
                 onChange: (event) => update(index, { enabled: event != null && event.checked === true }),
             }),
         ]);
+        const content = ui.col({
+            key: `rotation-row-${entry.credentialID}`,
+            w: "full",
+            gap: 6,
+            px: 12,
+            py: 10,
+            opacity: dragged ? 0.5 : entry.enabled ? 1 : 0.7,
+        }, [head, problem != null ? null : modelMenu(entry, index)]);
         return ui.dropZone({
             key: `rotation-drop-${entry.credentialID}`,
             group: DRAG_GROUP,

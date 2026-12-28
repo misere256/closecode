@@ -23,7 +23,14 @@ const MAX_WATCHDOG_RETRIES: u8 = 1;
 /// CloseCode (see FORK.md): plugin pages drawn as a part of another page (`PluginPagePlace::Inside` in the settings
 /// feature): that page's id, then the part's. The part's plugin stays awake while the page shows.
 /// A project's settings show Personalization for that project.
-const PARTS: [(&str, &str); 3] = [("providers", "accounts"), ("pairing", "devices"), ("project-extensions", "personalize")];
+const PARTS: [(&str, &str); 6] = [
+    ("providers", "accounts"),
+    ("providers", "privacy"),
+    ("sandbox", "computer"),
+    ("projects", "transfer"),
+    ("pairing", "devices"),
+    ("project-extensions", "personalize"),
+];
 
 /// Whether `page` draws the plugin page whose id is `part` among its own content.
 fn holds_part(page: &SettingsPage<'_>, part: &str) -> bool {

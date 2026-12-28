@@ -21,6 +21,7 @@
   "plugin.browser.prompt.system.microphone.other": "A rendszer nem engedélyezte az CloseCode számára a mikrofon használatát.",
   "plugin.browser.replaced": "Ez a böngésző most egy másik CloseCode ablakban van megnyitva.",
   "plugin.browser.settings.clear.confirm.description": "Ez kijelentkeztet minden webhelyről, és törli az előzményeket az CloseCode-ban, miközben a többi böngésződet érintetlenül hagyja.",
+  "plugin.browser.settings.links.opencode": "CloseCode",
   "plugin.browser.signins.failed.access": "A hozzáférés megtagadva. macOS rendszeren adjon Teljes lemezhozzáférést az CloseCode számára a Safari böngészőből való importáláshoz.",
   "plugin.browser.signins.failed.storage": "Az CloseCode nem tudja menteni a bejelentkezéseket ezen a számítógépen.",
   "plugin.browser.signins.unsaved.mac": "Kilépés után a bejelentkezések nem lesznek mentve, és az importálás ki van kapcsolva. Indítsa újra az CloseCode alkalmazást, és válassza az Engedélyezés lehetőséget, amikor a macOS kéri.",

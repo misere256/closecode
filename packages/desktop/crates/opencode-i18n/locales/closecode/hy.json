@@ -27,6 +27,7 @@
   "plugin.browser.prompt.system.microphone.other": "Համակարգը թույլ չտվեց CloseCode-ին օգտագործել խոսափողը։",
   "plugin.browser.replaced": "Այս բրաուզերն այժմ բաց է CloseCode-ի մեկ այլ պատուհանում։",
   "plugin.browser.settings.clear.confirm.description": "Սա դուրս կհանի ձեզ բոլոր կայքերից և կջնջի պատմությունը CloseCode-ում՝ չդիպչելով ձեր մյուս բրաուզերներին։",
+  "plugin.browser.settings.links.opencode": "CloseCode",
   "plugin.browser.signins.failed.access": "Մուտքը մերժվել է։ macOS-ում Safari-ից ներմուծելու համար CloseCode-ին տրամադրեք Full Disk Access թույլտվություն։",
   "plugin.browser.signins.failed.storage": "CloseCode-ը չի կարող պահել մուտքերը այս համակարգչում։",
   "plugin.browser.signins.unsaved.mac": "Դուրս գալուց հետո մուտքերը չեն պահվի, և ներմուծումն անջատված է։ Վերագործարկեք CloseCode-ը և ընտրեք «Allow», երբ macOS-ը հարցնի։",

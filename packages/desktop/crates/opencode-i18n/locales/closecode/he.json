@@ -27,6 +27,7 @@
   "plugin.browser.prompt.system.microphone.other": "המערכת לא אפשרה ל-CloseCode להשתמש במיקרופון.",
   "plugin.browser.replaced": "הדפדפן הזה פתוח כעת בחלון אחר של CloseCode.",
   "plugin.browser.settings.clear.confirm.description": "פעולה זו תנתק אותך מכל האתרים ותמחק את ההיסטוריה ב-CloseCode, והדפדפנים האחרים שלך יישארו ללא שינוי.",
+  "plugin.browser.settings.links.opencode": "CloseCode",
   "plugin.browser.signins.failed.access": "הגישה נדחתה. ב-macOS, יש להעניק ל-CloseCode גישה מלאה לכונן כדי לייבא מתוך Safari.",
   "plugin.browser.signins.failed.storage": "ל-CloseCode אין אפשרות לשמור התחברויות במחשב זה.",
   "plugin.browser.signins.unsaved.mac": "ההתחברויות לא יישמרו לאחר היציאה, והייבוא מושבת. יש להפעיל מחדש את CloseCode ולבחור ב\"אפשר\" כשמערכת macOS תבקש.",

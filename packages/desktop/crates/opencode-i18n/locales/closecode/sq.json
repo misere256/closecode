@@ -27,6 +27,7 @@
   "plugin.browser.prompt.system.microphone.other": "Sistemi nuk e lejoi CloseCode të përdorë mikrofonin.",
   "plugin.browser.replaced": "Ky shfletues tani është i hapur në një dritare tjetër të CloseCode.",
   "plugin.browser.settings.clear.confirm.description": "Kjo të nxjerr nga të gjitha sajtet dhe fshin historikun në CloseCode, duke i lënë shfletuesit e tu të tjerë të paprekur.",
+  "plugin.browser.settings.links.opencode": "CloseCode",
   "plugin.browser.signins.failed.access": "Aksesi u refuzua. Në macOS, jepi CloseCode akses të plotë në disk (Full Disk Access) për të importuar nga Safari.",
   "plugin.browser.signins.failed.storage": "CloseCode nuk mund t'i ruajë identifikimet në këtë kompjuter.",
   "plugin.browser.signins.unsaved.mac": "Identifikimet nuk do të ruhen pasi të dalësh dhe importimi është i çaktivizuar. Rinis CloseCode dhe zgjidh \"Lejo\" (Allow) kur të pyesë macOS.",

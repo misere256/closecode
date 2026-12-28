@@ -27,6 +27,7 @@
   "plugin.browser.prompt.system.microphone.other": "Järjestelmä ei sallinut CloseCoden käyttää mikrofonia.",
   "plugin.browser.replaced": "Tämä selain on nyt auki toisessa CloseCode-ikkunassa.",
   "plugin.browser.settings.clear.confirm.description": "Sinut kirjataan ulos kaikilta sivustoilta ja CloseCoden selaushistoria poistetaan. Tämä ei vaikuta muihin selaimiisi.",
+  "plugin.browser.settings.links.opencode": "CloseCode",
   "plugin.browser.signins.failed.access": "Käyttö estettiin. Anna macOS:n asetuksissa CloseCodelle koko levyn käyttöoikeus, jotta voit tuoda tietoja Safarista.",
   "plugin.browser.signins.failed.storage": "CloseCode ei voi tallentaa kirjautumisia tällä tietokoneella.",
   "plugin.browser.signins.unsaved.mac": "Kirjautumiset eivät säily sulkemisen jälkeen, ja tuonti on poissa käytöstä. Käynnistä CloseCode uudelleen ja valitse Salli, kun macOS kysyy lupaa.",

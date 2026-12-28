@@ -17,7 +17,6 @@ const MUTED = Object.freeze({ size: 12, lineHeight: 16, color: "text-weak" });
 // Paragraphs in the account dialog: full width so they wrap inside it instead of running past it.
 const PARA = Object.freeze(Object.assign({}, MUTED, { w: "full", wrap: true }));
 // A meter turns to the warning color past this share, and to the danger color when full.
-const WARN_FROM = 80;
 
 module.exports = function install(env) {
     const { ctx, I18n, Server, Dialog, Commands, machine, state, dispatch, changed, currentServer, methodText, problemText, reconnect, untilText } = env;
@@ -39,6 +38,11 @@ module.exports = function install(env) {
     }
 
     function windowLabel(w) {
+        const name = windowName(w);
+        return w.model == null ? name : I18n.T("windowModel", { window: name, model: w.model });
+    }
+
+    function windowName(w) {
         if (w.kind === "requests") {
             return I18n.T("windowRequests");
         }
@@ -61,7 +65,7 @@ module.exports = function install(env) {
     // An 4-point track filled to the window's share: neutral, then warning, then danger when full.
     function track(percent, h) {
         const f = Math.min(Math.max(percent / 100, 0), 1);
-        const ink = percent >= 100 ? "status-danger-strong" : percent >= WARN_FROM ? "status-warning" : "surface-inverse";
+        const ink = percent >= 100 ? "status-danger-strong" : percent >= machine.WARN_FROM ? "status-warning" : "surface-inverse";
         return ui.row({ w: "full", h, radius: h / 2, fill: "surface-3", clip: true }, [
             f > 0 ? ui.box({ h, grow: f, fill: ink }) : null,
             f < 1 ? ui.spacer({ grow: 1 - f }) : null,

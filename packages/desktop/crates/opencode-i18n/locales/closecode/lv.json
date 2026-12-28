@@ -27,6 +27,7 @@
   "plugin.browser.prompt.system.microphone.other": "Sistēma neļāva CloseCode izmantot mikrofonu.",
   "plugin.browser.replaced": "Šī pārlūkprogramma tagad ir atvērta citā CloseCode logā.",
   "plugin.browser.settings.clear.confirm.description": "Tas izraksta jūs no visām vietnēm un izdzēš vēsturi lietotnē CloseCode, neskarot citas jūsu pārlūkprogrammas.",
+  "plugin.browser.settings.links.opencode": "CloseCode",
   "plugin.browser.signins.failed.access": "Piekļuve tika liegta. Sistēmā macOS piešķiriet CloseCode pilnu piekļuvi diskam, lai importētu no Safari.",
   "plugin.browser.signins.failed.storage": "CloseCode nevar saglabāt pierakstīšanās datus šajā datorā.",
   "plugin.browser.signins.unsaved.mac": "Pēc aizvēršanas pierakstīšanās dati netiks saglabāti, un importēšana ir izslēgta. Restartējiet CloseCode un izvēlieties \"Atļaut\", kad macOS to pieprasa.",

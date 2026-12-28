@@ -27,6 +27,7 @@
   "plugin.browser.prompt.system.microphone.other": "Систем CloseCode-д микрофон ашиглахыг зөвшөөрсөнгүй.",
   "plugin.browser.replaced": "Энэ хөтөч одоо өөр CloseCode цонхонд нээлттэй байна.",
   "plugin.browser.settings.clear.confirm.description": "Энэ нь CloseCode доторх бүх сайтаас таныг гаргаж, түүхийг устгах бөгөөд таны бусад хөтөч хэвээр үлдэнэ.",
+  "plugin.browser.settings.links.opencode": "CloseCode",
   "plugin.browser.signins.failed.access": "Хандах эрх олгогдсонгүй. Safari-с импортлохын тулд macOS дээр CloseCode-д Full Disk Access эрх олгоно уу.",
   "plugin.browser.signins.failed.storage": "CloseCode энэ компьютер дээр нэвтрэлтийн мэдээлэл хадгалах боломжгүй байна.",
   "plugin.browser.signins.unsaved.mac": "Аппаас гарсны дараа нэвтрэлтийн мэдээлэл хадгалагдахгүй бөгөөд импортлох функц идэвхгүй байна. CloseCode-г дахин эхлүүлээд macOS асуух үед Allow-г сонгоно уу.",

@@ -27,6 +27,7 @@
   "plugin.browser.prompt.system.microphone.other": "Sistem aplikaciji CloseCode ni dovolil uporabe mikrofona.",
   "plugin.browser.replaced": "Ta brskalnik je zdaj odprt v drugem oknu CloseCode.",
   "plugin.browser.settings.clear.confirm.description": "To vas odjavi z vseh spletnih mest in izbriše zgodovino v CloseCode, vaši drugi brskalniki pa ostanejo nedotaknjeni.",
+  "plugin.browser.settings.links.opencode": "CloseCode",
   "plugin.browser.signins.failed.access": "Dostop je bil zavrnjen. V sistemu macOS aplikaciji CloseCode omogočite Polni dostop do diska za uvoz iz brskalnika Safari.",
   "plugin.browser.signins.failed.storage": "CloseCode v tem računalniku ne more shranjevati prijav.",
   "plugin.browser.signins.unsaved.mac": "Prijave po izhodu ne bodo shranjene, uvoz pa je izklopljen. Znova zaženite CloseCode in izberite Dovoli, ko vas macOS pozove.",

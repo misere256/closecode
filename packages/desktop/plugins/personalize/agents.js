@@ -72,7 +72,8 @@ function withSkills(rules, chosen) {
 module.exports = function install(env, kit) {
     const { ctx, I18n, store, mutate, redraw } = env;
     const { TITLE, MUTED, card, ruled, sectionHead, confirmButton, form } = kit;
-    const accounts = require("./agent-accounts")(env, Object.assign({ setting }, kit));
+    const models = require("./models")(I18n);
+    const accounts = require("./agent-accounts")(env, Object.assign({ setting, models }, kit));
     const ed = {
         name: ctx.CreateEditor(""),
         description: ctx.CreateEditor(""),
@@ -94,14 +95,22 @@ module.exports = function install(env, kit) {
     }
 
     function modelMenu(f) {
+        // The file names the model and its reasoning level as `<provider>/<model>#<level>`.
+        const [chosen, level] = f.model === null ? [DEFAULT] : f.model.split("#");
+        const provider = (id) => { const entry = store.rotation && store.rotation.entries.find((item) => item.integrationID === id); return entry ? entry.provider : id; };
+        const idOf = (model) => `${model.providerID}/${model.id}`;
         const options = [{ value: DEFAULT, label: I18n.T("agentModelDefault") }].concat(
-            store.models.map((model) => ({ value: `${model.providerID}/${model.id}`, label: `${model.name} · ${model.providerID}` })),
+            store.models.map((model) => ({ value: idOf(model), label: `${models.label(model.name)} · ${provider(model.providerID)}` })),
         );
-        // A model that isn't connected now, or one with a variant, stays as the file has it.
-        if (f.model !== null && !options.some((option) => option.value === f.model)) {
-            options.push({ value: f.model, label: f.model });
+        // A model that isn't connected now stays as the file has it.
+        if (!options.some((option) => option.value === chosen)) {
+            options.push({ value: chosen, label: chosen });
         }
-        return ui.select({ key: "agent-model", label: I18n.T("agentModel"), value: f.model === null ? DEFAULT : f.model, options, shrink: true, minW: 0, maxW: 320, disabled: store.busy, onChange: (ev) => { f.model = ev.value === DEFAULT ? null : ev.value; redraw(); } });
+        const used = store.models.find((model) => idOf(model) === chosen);
+        return ui.row({ align: "center", gap: 8, shrink: true, minW: 0 }, [
+            ui.select({ key: "agent-model", label: I18n.T("agentModel"), value: chosen, options, shrink: true, minW: 0, maxW: 320, disabled: store.busy, onChange: (ev) => { if (ev.value !== chosen) { f.model = ev.value === DEFAULT ? null : ev.value; redraw(); } } }),
+            models.levels("agent-reasoning", used && used.variants && used.variants.map((variant) => variant.id), level, store.busy, (variant) => { f.model = variant ? `${chosen}#${variant}` : chosen; redraw(); }),
+        ]);
     }
 
     function setting(key, label, control, help) {
