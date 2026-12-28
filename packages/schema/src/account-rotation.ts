@@ -6,7 +6,7 @@ export * as AccountRotation from "./account-rotation.js"
 import { Schema } from "effect"
 import { Credential } from "./credential.js"
 import { IntegrationID } from "./integration-id.js"
-import { Ref } from "./model.js"
+import { Ref, VariantID } from "./model.js"
 import { optional } from "./schema.js"
 
 /** One account's place in the rotation, as the user saved it. The order of the list is the rotation order. */
@@ -49,6 +49,8 @@ export interface ModelChoice extends Schema.Schema.Type<typeof ModelChoice> {}
 export const ModelChoice = Schema.Struct({
   ref: Ref,
   name: Schema.String,
+  /** The reasoning levels the model can be asked for, to save as the `variant` of a `Ref`. */
+  variants: Schema.Array(VariantID),
 }).annotate({ identifier: "AccountRotation.ModelChoice" })
 
 /** One stored account in rotation order, with what the settings page shows of it. */

@@ -190,7 +190,10 @@ describe("ClaudeAgentPlugin models", () => {
         expect(model.capabilities.input).toEqual(["text", "image", "pdf"])
       }
       const store = yield* storage
-      expect(yield* store.get("models")).toHaveProperty("models.length", models.length)
+      // Each alias also comes with the exact version it stands for, which is not saved.
+      const aliases = models.filter((model) => model.name.endsWith("(latest)"))
+      expect(aliases.length).toBeGreaterThan(0)
+      expect(yield* store.get("models")).toHaveProperty("models.length", models.length - aliases.length)
       claude.check()
     }),
   )
@@ -276,6 +279,62 @@ describe("ClaudeAgentPlugin models", () => {
       expect(find(models, bedrock).family).toBe(Model.Family.make("claude-opus"))
       expect(find(models, bedrock).name).toBe(bedrock)
       expect(find(models, "work").name).toBe("Work model")
+    }),
+  )
+
+  it.live("offers the exact versions of the families an account lists, next to the alias that follows the newest", () =>
+    Effect.gen(function* () {
+      const store = yield* storage
+      yield* store.set("models", {
+        models: [
+          {
+            id: "opus",
+            name: "Opus",
+            efforts: ["low", "max"],
+            contextWindow: 400_000,
+            resolvedModel: "claude-opus-5-6",
+          },
+          { id: "claude-opus-5", name: "Opus 5", efforts: [], hidden: true },
+        ],
+        windows: { "claude-opus-5-5": 1_000_000 },
+      })
+      const providers = yield* Provider.Service
+      const variants = (settings: Record<string, unknown>) => [{ id: Model.VariantID.make("high"), settings }]
+      const listed = (id: string, more: Partial<Model.Info> = {}) => ({
+        ...Model.Info.default(Provider.ID.anthropic, Model.ID.make(id)),
+        ...more,
+      })
+      yield* providers.transform((editor) =>
+        editor.add({
+          info: Provider.Info.empty(Provider.ID.anthropic),
+          models: [
+            listed("claude-opus-5", { variants: variants({ effort: "high" }) }),
+            listed("claude-opus-5-5", { variants: variants({ effort: "high" }) }),
+            listed("claude-opus-4-6", { variants: variants({ thinking: { type: "enabled", budgetTokens: 1024 } }) }),
+            listed("claude-opus-4-5", { status: "deprecated" }),
+            listed("claude-opus-4-1-20250805"),
+            listed("claude-haiku-5-5"),
+          ],
+        }),
+      )
+      yield* connect
+      yield* addPlugin(FakeIO.make({ claude: FakeClaude.make([]) }))
+      const models = yield* claudeModels
+      expect(models.map((model) => [String(model.id), model.name, model.limit.context])).toEqual([
+        ["opus", "Claude Opus 5.6 (latest)", 400_000],
+        ["claude-opus-5-6", "Claude Opus 5.6", 400_000],
+        ["claude-opus-5-5", "Claude Opus 5.5", 1_000_000],
+        ["claude-opus-5", "Claude Opus 5", 200_000],
+        ["claude-opus-4-6", "Claude Opus 4.6", 200_000],
+      ])
+      expect(models.every((model) => model.status === "active")).toBe(true)
+      expect(models.map((model) => model.variants.map((variant) => String(variant.id)))).toEqual([
+        ["low", "max"],
+        ["low", "max"],
+        ["high"],
+        ["high"],
+        [],
+      ])
     }),
   )
 

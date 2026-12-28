@@ -164,19 +164,71 @@ describe("AccountUsage.Service", () => {
     ]),
   )
 
-  it.effect("asks a provider only when the user does", () =>
+  const balance = "https://api.deepseek.com/user/balance"
+
+  it.effect("asks for a balance after the calls a key served, and not again at once", () =>
     Effect.gen(function* () {
       const usage = yield* AccountUsage.Service
+      asked.length = 0
       expect(yield* usage.list()).toEqual([])
-      yield* usage.observe(chatgpt, { "x-codex-primary-used-percent": "12", "x-codex-primary-window-minutes": "300" })
-      expect(yield* usage.list()).toMatchObject([
-        { credentialID: chatgpt, source: "subscription", windows: [{ kind: "primary", usedPercent: 12 }] },
-      ])
       expect(asked).toEqual([])
 
-      yield* usage.read(deepseek)
-      expect(asked).toEqual(["https://api.deepseek.com/user/balance"])
-      expect((yield* usage.list())[1]).toMatchObject({ source: "balance", balances: [{ currency: "USD", total: 2.5 }] })
+      yield* usage.served(deepseek)
+      yield* usage.settle()
+      expect(asked).toEqual([balance])
+      expect(yield* usage.list()).toMatchObject([
+        { credentialID: deepseek, source: "balance", balances: [{ currency: "USD", total: 2.5 }] },
+      ])
+
+      yield* usage.served(deepseek)
+      yield* usage.settle()
+      expect(asked).toEqual([balance])
+
+      yield* TestClock.adjust("20 seconds")
+      yield* usage.served(deepseek)
+      yield* usage.settle()
+      expect(asked).toEqual([balance, balance])
+    }),
+  )
+
+  it.effect("does not ask about an account whose answer said what it used", () =>
+    Effect.gen(function* () {
+      const usage = yield* AccountUsage.Service
+      let reads = 0
+      yield* usage.reader("openai", {
+        every: 0,
+        read: () =>
+          Effect.sync(() => {
+            reads++
+            return { plan: "plus", windows: [{ kind: "primary", usedPercent: 40, windowMinutes: 300 }] }
+          }),
+      })
+      yield* usage.observe(chatgpt, { "x-codex-primary-used-percent": "12", "x-codex-primary-window-minutes": "300" })
+      yield* usage.served(chatgpt)
+      yield* usage.settle()
+      expect(reads).toBe(0)
+      expect((yield* usage.list()).find((item) => item.credentialID === chatgpt)).toMatchObject({
+        source: "subscription",
+        windows: [{ kind: "primary", usedPercent: 12 }],
+      })
+
+      yield* usage.served(chatgpt)
+      yield* usage.settle()
+      expect(reads).toBe(1)
+      expect((yield* usage.list()).find((item) => item.credentialID === chatgpt)).toMatchObject({
+        plan: "plus",
+        windows: [{ kind: "primary", usedPercent: 40 }],
+      })
+    }),
+  )
+
+  it.effect("asks once about an account nothing is known of", () =>
+    Effect.gen(function* () {
+      const usage = yield* AccountUsage.Service
+      asked.length = 0
+      yield* usage.settle()
+      yield* usage.settle()
+      expect(asked).toEqual([balance])
     }),
   )
 

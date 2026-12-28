@@ -30,6 +30,16 @@ if ($LASTEXITCODE -eq 0) {
   $env:OPENCODE_COMPUTER_BIN = Join-Path $sandboxDir 'closecode-computer.exe'
 }
 
+# Le service des terminaux, copié hors du dépôt pour la même raison : à ce niveau, il ne peut pas créer son dossier.
+$pty = Get-ChildItem (Join-Path $repo 'node_modules\.bun\@opencode+pty-win32-x64@*\node_modules\@opencode\pty-win32-x64\bin\opencode-pty.exe') -ErrorAction SilentlyContinue | Select-Object -Last 1
+if ($pty) {
+  $ptyDir = Join-Path $env:LOCALAPPDATA 'Temp\closecode-dev'
+  New-Item -ItemType Directory -Force $ptyDir | Out-Null
+  # Un terminal ouvert garde l'ancien fichier : il servira encore cette fois.
+  Copy-Item $pty.FullName $ptyDir -Force -ErrorAction SilentlyContinue
+  $env:OPENCODE_PTY_BIN = Join-Path $ptyDir 'opencode-pty.exe'
+}
+
 # Moteurs du navigateur intégré (port 47981) et des aperçus Office (port 47982) construits par engines.ps1 :
 # une build de dev les télécharge depuis ces serveurs locaux.
 $engines = @()

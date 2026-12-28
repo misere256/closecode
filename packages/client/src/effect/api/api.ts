@@ -3434,6 +3434,7 @@ export type ExperimentalUsageAccountsOutput = {
     readonly plan?: string | undefined
     readonly windows: ReadonlyArray<{
       readonly kind: string
+      readonly model?: string | undefined
       readonly usedPercent: number
       readonly windowMinutes?: number | undefined
       readonly resetsAt?: number | undefined
@@ -3474,7 +3475,13 @@ export type ExperimentalRotationGetOutput = {
     }
     readonly project: string
     readonly spread: boolean
-    readonly models: { readonly [x: string]: ReadonlyArray<{ readonly ref: Model.Ref; readonly name: string }> }
+    readonly models: {
+      readonly [x: string]: ReadonlyArray<{
+        readonly ref: Model.Ref
+        readonly name: string
+        readonly variants: ReadonlyArray<string>
+      }>
+    }
   }
 }
 export type ExperimentalRotationGetOperation<E = never> = (
@@ -3514,7 +3521,13 @@ export type ExperimentalRotationUpdateOutput = {
     }
     readonly project: string
     readonly spread: boolean
-    readonly models: { readonly [x: string]: ReadonlyArray<{ readonly ref: Model.Ref; readonly name: string }> }
+    readonly models: {
+      readonly [x: string]: ReadonlyArray<{
+        readonly ref: Model.Ref
+        readonly name: string
+        readonly variants: ReadonlyArray<string>
+      }>
+    }
   }
 }
 export type ExperimentalRotationUpdateOperation<E = never> = (

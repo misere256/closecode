@@ -30,7 +30,8 @@ export const UsageGroup = HttpApiGroup.make("server.usage")
       query: Schema.Struct({
         ...LocationQuery.fields,
         read: Schema.optional(Credential.ID).annotate({
-          description: "Ask this account's provider for its usage first. Without it, no provider is asked anything.",
+          description:
+            "Ask this account's provider for its usage first. Without it, only the providers of accounts nothing is known of are asked, once.",
         }),
       }),
       success: Location.response(Schema.Array(AccountUsage.Entry)),

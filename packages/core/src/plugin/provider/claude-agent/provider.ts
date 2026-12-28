@@ -5,6 +5,7 @@ import type { Context } from "@opencode/plugin/effect/plugin"
 import { Effect, Option, Schema, Stream } from "effect"
 import { IntegrationConnection } from "../../../integration/connection.js"
 import { Model } from "../../../model.js"
+import { Credential } from "../../../credential.js"
 import { Provider } from "../../../provider.js"
 import type { ClaudeIO } from "./claude/io.js"
 import type { ClaudeProbe } from "./claude/probe.js"
@@ -27,6 +28,8 @@ type CatalogModel = typeof CatalogModel.Type
 const Catalog = Schema.Struct({
   priceSource: Schema.optionalKey(Provider.ID),
   models: Schema.Array(CatalogModel),
+  // Fork (see FORK.md): the context windows chats measured on the exact versions `versions` offers.
+  windows: Schema.optionalKey(Schema.Record(Schema.String, Schema.Number)),
 })
 type Catalog = typeof Catalog.Type
 const CATALOG_KEY = "models"
@@ -64,7 +67,10 @@ export const register = Effect.fn("ClaudeProvider.register")(function* (
         activation: "auto",
         package: Provider.aisdk(PACKAGE),
       },
-      models: current.catalog.models.map((model) => toModel(model, catalog, !!source)),
+      models: withVersions(
+        current.catalog.models.map((model) => toModel(model, catalog, !!source)),
+        versions(current.catalog, catalog, !!source),
+      ),
     })
   })
 
@@ -76,7 +82,7 @@ export const register = Effect.fn("ClaudeProvider.register")(function* (
         const stored = Schema.decodeUnknownOption(Catalog)(yield* ctx.storage.get(CATALOG_KEY))
         const previous = Option.getOrElse(stored, () => current.catalog)
         // A live switch only measures one window. Its process's startup list may already be stale.
-        const next = { priceSource: previous.priceSource, models: previous.models }
+        const next = { priceSource: previous.priceSource, models: previous.models, windows: previous.windows }
         if (state.type === "ready") {
           const baseURL = (yield* connection(ctx)).ANTHROPIC_BASE_URL ?? io.env().ANTHROPIC_BASE_URL
           next.priceSource = priceSource(state.probe.account, baseURL)
@@ -91,6 +97,8 @@ export const register = Effect.fn("ClaudeProvider.register")(function* (
               ? { ...model, contextWindow: context.window }
               : model,
           )
+          if (!next.models.some((model) => model.id === context.id && !model.hidden))
+            next.windows = { ...next.windows, [context.id]: context.window }
         }
         const unknown = next.models.filter(
           (model) => !model.hidden && model.contextWindow === undefined && !checked.has(model.id),
@@ -125,13 +133,20 @@ export const settings = Effect.fn("ClaudeProvider.settings")(function* (ctx: Con
 })
 
 export const connection = Effect.fn("ClaudeProvider.connection")(function* (ctx: Context) {
-  const env = yield* settings(ctx)
-  // Fork (see FORK.md): the active account is a Claude subscription signed in to a folder of its own, so the login
-  // check and the model list read that folder.
+  // Fork (see FORK.md): the login check and the model list are the active account's.
   const active = yield* ctx.integration.connection.active(ID)
-  const credential = active
-    ? yield* ctx.integration.connection.resolve(active).pipe(Effect.orElseSucceed(() => undefined))
-    : undefined
+  return yield* account(
+    ctx,
+    active ? yield* ctx.integration.connection.resolve(active).pipe(Effect.orElseSucceed(() => undefined)) : undefined,
+  )
+})
+
+/** Fork (see FORK.md): what runs Claude Code as an account. A subscription is signed in to a folder of its own. */
+export const account = Effect.fn("ClaudeProvider.account")(function* (
+  ctx: Context,
+  credential: Credential.Value | undefined,
+) {
+  const env = yield* settings(ctx)
   const folder =
     credential?.type === "oauth" && credential.methodID === "claude-subscription"
       ? credential.metadata?.configDir
@@ -201,12 +216,80 @@ function modelName(label: string) {
   return FAMILY_LABEL.test(label) ? `Claude ${label}` : label
 }
 
+// Fork (see FORK.md): Claude Code lists a family once, under an alias such as `opus` that moves to each new version.
+// The alias says which version it stands for, and the family's versions are offered next to it: Claude Code runs any
+// of them by its full ID. A Bedrock, Vertex or Foundry ID has another shape, so those accounts keep their own list.
+const VERSION = /^claude-(opus|sonnet|haiku|fable|mythos)-(\d{1,2}(?:-\d{1,2})?)$/
+const EFFORTS = ["low", "medium", "high", "xhigh", "max"]
+// What every version takes at least. A chat measures the real window as it starts.
+const VERSION_WINDOW = 200_000
+
+const versionName = (version: RegExpExecArray) =>
+  `Claude ${version[1].charAt(0).toUpperCase()}${version[1].slice(1)} ${version[2].replace("-", ".")}`
+
+const isAlias = (id: string) => FAMILY_ALIAS.exec(id)?.[0] === id
+
+/** The versions of the families the account lists, newest first. */
+function versions(
+  saved: Catalog,
+  catalog: ReadonlyMap<string, Model.Info> | undefined,
+  billable: boolean,
+): Model.Info[] {
+  const aliases = saved.models.filter((model) => !model.hidden && isAlias(model.id))
+  const current = new Map(aliases.map((model) => [model.resolvedModel ?? "", model]))
+  const shown = new Set(saved.models.filter((model) => !model.hidden).map((model) => model.id))
+  return [...new Set([...current.keys(), ...(catalog?.keys() ?? [])])]
+    .flatMap((id) => {
+      const version = VERSION.exec(id)
+      const listed = catalog?.get(id)
+      if (!version || shown.has(id) || listed?.status === "deprecated") return []
+      if (!aliases.some((model) => VERSION.exec(model.resolvedModel ?? "")?.[1] === version[1])) return []
+      const alias = current.get(id)
+      const model = toModel(
+        {
+          id,
+          name: versionName(version),
+          efforts: alias?.efforts ?? efforts(listed),
+          contextWindow: saved.windows?.[id] ?? alias?.contextWindow ?? VERSION_WINDOW,
+          resolvedModel: id,
+        },
+        catalog,
+        billable,
+      )
+      return [{ ...model, time: listed?.time ?? model.time }]
+    })
+    .sort((a, b) => b.name.localeCompare(a.name, "en", { numeric: true }))
+}
+
+// The levels Claude Code takes, for a version whose list says nothing: a budget of thinking tokens is not one.
+function efforts(listed: Model.Info | undefined) {
+  return EFFORTS.filter((effort) =>
+    listed?.variants.some((variant) => variant.id === effort && variant.settings?.effort !== undefined),
+  )
+}
+
+/** Each family's versions after its alias; a version Claude Code listed once and dropped is offered again. */
+function withVersions(listed: Model.Info[], exact: Model.Info[]) {
+  const ids = new Set(exact.map((model) => model.id))
+  const rows = listed.filter((model) => !ids.has(model.id))
+  const placed = new Set<string>()
+  return rows
+    .flatMap((model) => {
+      if (model.status === "deprecated" || !isAlias(model.id)) return [model]
+      const own = exact.filter((item) => VERSION.exec(item.id)?.[1] === model.id.toLowerCase())
+      for (const item of own) placed.add(item.id)
+      return [model, ...own]
+    })
+    .concat(exact.filter((item) => !placed.has(item.id)))
+}
+
 function toModel(
   model: CatalogModel,
   catalog: ReadonlyMap<string, Model.Info> | undefined,
   billable: boolean,
 ): Model.Info {
   const defaults = Model.Info.default(ID, Model.ID.make(model.id))
+  const version = isAlias(model.id) && !model.hidden ? VERSION.exec(model.resolvedModel ?? "") : null
   // The 1M context version's price tiers are on the base model
   const id = (model.resolvedModel ?? model.id).replace(/\[1m\]$/, "")
   // Mantle names models `anthropic.claude-…`, and Vertex lists current models as `claude-…@default`
@@ -216,7 +299,7 @@ function toModel(
   const family = FAMILY_ALIAS.exec(id.replace(/^.*\bclaude-(?:\d+-)*/, ""))?.[1] ?? FAMILY_ALIAS.exec(model.id)?.[1]
   return {
     ...defaults,
-    name: modelName(model.name),
+    name: version ? `${versionName(version)} (latest)` : modelName(model.name),
     // The SDK reports context windows before a prompt, but not output limits. 0 means unknown in OpenCode.
     limit: { context: model.contextWindow ?? 1_000_000, output: 0 },
     family: listed?.family ?? (family ? Model.Family.make(`claude-${family.toLowerCase()}`) : undefined),

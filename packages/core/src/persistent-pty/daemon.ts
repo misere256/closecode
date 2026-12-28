@@ -307,6 +307,14 @@ export const makeDaemonTransport = Effect.fn("PersistentPty.makeDaemonTransport"
         }
         yield* Effect.sleep(50)
       }
+      // A service that stopped never wrote its registration: say so, not that a file is missing.
+      if (child.exitCode !== null || child.signalCode !== null)
+        return yield* Effect.fail(
+          new DaemonError({
+            kind: "connect",
+            message: `The terminal service stopped while starting (${child.exitCode === null ? child.signalCode : `code ${child.exitCode}`})`,
+          }),
+        )
       return yield* Effect.fail(
         last ?? new DaemonError({ kind: "connect", message: "opencode-pty did not become ready" }),
       )

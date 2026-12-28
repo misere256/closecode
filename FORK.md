@@ -67,13 +67,18 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
   plus celui du compte actif (`accountHeaders` dans `model-resolver.ts`). Limite connue : si le compte actif
   d'OpenAI est une clé API et le compte épinglé une connexion ChatGPT, l'adresse du service et la liste des
   modèles suivent encore le compte actif.
-- Usage par compte (`packages/core/src/account-usage.ts`, route `GET /api/experimental/usage/accounts`). L'app ne demande
-  rien aux fournisseurs d'elle-même : un OpenCode ne le fait pas. Elle garde ce que chaque compte apprend avec ses réponses :
+- Usage par compte (`packages/core/src/account-usage.ts`, route `GET /api/experimental/usage/accounts`). L'app garde
+  ce que chaque compte apprend avec ses réponses, et demande au fournisseur ce qu'elles ne disent pas :
   - compte ChatGPT : fenêtres de 5 heures et hebdomadaire, dans les en-têtes `x-codex-*` ou le message
     `codex.rate_limits` de sa connexion WebSocket ; une fenêtre terminée depuis repart de zéro ;
   - clé API Anthropic : ce que le dernier appel a laissé des limites par minute (`anthropic-ratelimit-*`) ;
-  - « Actualiser », dans les paramètres d'un compte ChatGPT ou DeepSeek (`?read=<compte>`), interroge son fournisseur
-    une fois : le service d'usage de ChatGPT, ou la route officielle `GET /user/balance` pour le solde DeepSeek.
+  - abonnement Claude : ses fenêtres de 5 heures et hebdomadaires (celles d'un modèle portent son nom), que Claude Code
+    donne sans envoyer de message (`get_usage` du SDK, `claude-agent/claude/plan-usage.ts`) ;
+  - clé DeepSeek : son solde, par la route officielle `GET /user/balance` ;
+  - compte ChatGPT dont la réponse n'a rien annoncé : le service d'usage de ChatGPT.
+  La question part à la fin d'un appel servi par le compte (`served`, dans `session/runner/step.ts`), au plus toutes les
+  3 minutes pour Claude, 15 secondes pour DeepSeek et 1 minute pour ChatGPT ; une fois pour un compte dont on ne sait encore
+  rien (`settle`) ; et quand vous cliquez sur « Actualiser » (`?read=<compte>`).
   Tests : `account-usage.test.ts`, `model-resolver-account.test.ts`.
 - Rotation automatique des comptes (`account-limits.ts`, `account-rotation.ts`) :
   - quand le fournisseur refuse une étape pour une limite (`RateLimit` ou `QuotaExceeded` : HTTP 429, quota ou
@@ -580,7 +585,8 @@ tourne depuis les sources, et seul le Rust modifié se recompile. Il sert aussi 
 `engines.ps1` (ports 47981 et 47982) et compile alors les aperçus Office.
 
 Le bac à sable de certains outils (niveau d'intégrité « faible » posé sur le dossier du dépôt) bride tout programme
-lancé depuis ce dossier : l'installeur échoue alors avec « Accès refusé ». Le copier ailleurs avant de le lancer.
+lancé depuis ce dossier : l'installeur ou le service des terminaux (`opencode-pty.exe`) échoue alors avec « Accès refusé ».
+Les copier ailleurs avant de les lancer ; `dev.ps1` le fait pour ce service (`OPENCODE_PTY_BIN`).
 
 La compilation complète de l'installeur prend plusieurs heures. `build-windows.ps1 -Fast` (LTO partielle) suffit pour
 une mise à jour de tous les jours ; `-SkipWeb` et `-SkipServer` réutilisent la page web et le serveur déjà construits.

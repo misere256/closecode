@@ -194,6 +194,8 @@ export const make = Effect.gen(function* () {
     return yield* Effect.uninterruptibleMask((restore) =>
       Effect.gen(function* () {
         const stream = yield* restore(providerStream).pipe(Effect.exit)
+        // Before the step's end is published: the apps read the account's usage then, and wait for the answer.
+        yield* input.prepared.served ?? Effect.void
         const streamFailure = Option.getOrUndefined(Exit.findErrorOption(stream))
         const streamDefect =
           Exit.isFailure(stream) && Cause.hasDies(stream.cause) ? Cause.squash(stream.cause) : undefined

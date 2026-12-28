@@ -27,6 +27,7 @@ export const UsageHandler = HttpApiBuilder.group(Api, "server.usage", (handlers)
         Effect.fn("server.usage.accounts")(function* (ctx) {
           const usage = yield* AccountUsage.Service
           if (ctx.query.read) yield* usage.read(ctx.query.read)
+          yield* usage.settle()
           return yield* response(usage.list())
         }),
       )

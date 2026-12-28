@@ -72,6 +72,8 @@ export interface Interface {
   readonly retire: (sessionID: string) => Effect.Effect<void>
   // OpenCode deleted the session, so nothing can resume it.
   readonly remove: (sessionID: string) => Effect.Effect<void>
+  // Fork (see FORK.md): a running process signed in to this folder, which answers without starting another one.
+  readonly running: (configDir: string | undefined) => ClaudeSession.Interface | undefined
 }
 
 const launch = (request: Request) =>
@@ -527,7 +529,11 @@ export function registry() {
       yield* records.remove(sessionID)
     })
 
-    return { run, idle, retire, remove } satisfies Interface
+    const running = (configDir: string | undefined) =>
+      [...entries.values()].find((entry) => entry.configDir === configDir && entry.process?.session.ended === false)
+        ?.process?.session
+
+    return { run, idle, retire, remove, running } satisfies Interface
   })
 
   return { attach, close }

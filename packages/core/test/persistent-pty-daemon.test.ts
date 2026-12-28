@@ -203,6 +203,16 @@ it.live("does not replay a dispatched mutating request when its response is lost
   }),
 )
 
+it.live("says a daemon stopped while starting instead of naming its missing registration", () =>
+  Effect.gen(function* () {
+    const { root } = yield* temporaryRuntime()
+    // Bun itself refuses the daemon's arguments and ends at once.
+    const daemon = yield* makeDaemonTransport(root, "daemon", () => Promise.resolve(process.execPath))
+    const error = yield* daemon.request({ op: "list" }, true).pipe(Effect.flip)
+    expect(error.message).toContain("The terminal service stopped while starting (code 1)")
+  }),
+)
+
 it.live("rejects incompatible daemons without replacing or killing them", () =>
   Effect.gen(function* () {
     const { root, directory } = yield* temporaryRuntime()

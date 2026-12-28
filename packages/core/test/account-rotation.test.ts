@@ -17,12 +17,15 @@ import { it } from "./lib/effect"
 // Fork (see FORK.md): which account takes over a Session whose account reached a limit, across providers.
 const unused = () => Effect.die("unused")
 const id = (value: string) => Credential.ID.make(value)
-const model = (providerID: string, modelID: string) =>
+const model = (providerID: string, modelID: string, more: Partial<Model.Info> = {}) =>
   ({
     id: Model.ID.make(modelID),
     providerID: Provider.ID.make(providerID),
     name: `${providerID} ${modelID}`,
     capabilities: { tools: true, input: ["text"], output: ["text"] },
+    variants: ["low", "high"].map((level) => ({ id: Model.VariantID.make(level) })),
+    status: "active",
+    ...more,
   }) as unknown as Model.Info
 const catalog = [
   model("anthropic", "opus"),
@@ -364,6 +367,53 @@ describe("AccountRotation.order", () => {
       expect((yield* rotation.update({ enabled: true, entries: [] })).agents.creatifs).toHaveLength(2)
       expect((yield* rotation.update({ enabled: true, entries: [], agents: { creatifs: [] } })).agents).toEqual({})
     }).pipe(Effect.provide(rotationLayer(limits)))
+  })
+
+  it.effect("serves an agent with the reasoning level saved for its model, unless the user picked another", () => {
+    const limits = AccountLimits.make()
+    return Effect.gen(function* () {
+      const rotation = yield* AccountRotation.Service
+      const high = Model.VariantID.make("high")
+      const save = (variant: string) =>
+        rotation.update({
+          enabled: true,
+          entries: [],
+          agents: {
+            creatifs: [
+              {
+                credentialID: id("claude_2"),
+                model: Model.Ref.make({
+                  ...assign(["claude_2", "anthropic", "opus"]).creatifs[0]!.model,
+                  variant: Model.VariantID.make(variant),
+                }),
+              },
+            ],
+          },
+        })
+      const level = (step: Partial<AccountRotation.Step>) =>
+        takeOver(rotation, id("claude_1"), claude, { agent: "creatifs", ...step }).pipe(
+          Effect.map((next) => next?.variant),
+        )
+      yield* save("high")
+      expect(yield* level({ child: true })).toBe(high)
+      expect(yield* level({ child: true, variant: Model.VariantID.make("low") })).toBe(high)
+      expect(yield* level({})).toBe(high)
+      expect(yield* level({ variant: Model.VariantID.make("low") })).toBe(Model.VariantID.make("low"))
+      // A level the model has lost since would fail the step.
+      yield* save("gone")
+      expect(yield* level({ child: true })).toBeUndefined()
+    }).pipe(Effect.provide(rotationLayer(limits)))
+  })
+
+  it.effect("offers each model with its reasoning levels, and none its provider has retired", () => {
+    const retired = model("anthropic", "retired", { status: "deprecated" })
+    return Effect.gen(function* () {
+      const rotation = yield* AccountRotation.Service
+      expect((yield* rotation.info()).models.anthropic).toMatchObject([
+        { ref: { id: "opus" }, variants: ["low", "high"] },
+        { ref: { id: "sonnet" }, variants: ["low", "high"] },
+      ])
+    }).pipe(Effect.provide(rotationLayer(AccountLimits.make(), integrations, [retired, ...catalog])))
   })
 
   it.effect("stays on the account that took over while the conversation is cached there", () => {

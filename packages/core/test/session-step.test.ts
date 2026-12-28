@@ -137,7 +137,10 @@ for (const fixture of [
       expect(executions).toBe(fixture.lastStep ? 0 : 1)
       if (Exit.isSuccess(result))
         expect(result.value).toEqual(
-          SessionStep.Outcome.Completed({ needsContinuation: !fixture.lastStep, cache: { started: 0, ttl: undefined } }),
+          SessionStep.Outcome.Completed({
+            needsContinuation: !fixture.lastStep,
+            cache: { started: 0, ttl: undefined },
+          }),
         )
       expect(yield* llm.requests()).toHaveLength(1)
       expect(captures).toBe(2)
@@ -875,6 +878,8 @@ for (const finish of ["stop", "content-filter"] as const) {
             },
           }),
         )
+        // Whether the message was still unfinished when the call was reported served.
+        const served: boolean[] = []
         const result = yield* steps
           .attempt({
             isLocationClosed: () => false,
@@ -884,6 +889,17 @@ for (const finish of ["stop", "content-filter"] as const) {
             model,
             prepared: {
               retry: () => Effect.void,
+              served: db
+                .select()
+                .from(SessionMessageTable)
+                .where(eq(SessionMessageTable.id, assistantMessageID))
+                .all()
+                .pipe(
+                  Effect.orDie,
+                  Effect.map((rows) => {
+                    served.push(!rows.some((row) => "cost" in row.data))
+                  }),
+                ),
               request: ai.request({ model: model.model, prompt: "hello" }),
               options: {},
               executeTool: () => Effect.succeed({ content: [{ type: "text", text: "ok" }] }),
@@ -895,6 +911,7 @@ for (const finish of ["stop", "content-filter"] as const) {
           })
           .pipe(Effect.exit)
         expect(Exit.isSuccess(result)).toBe(finish === "stop")
+        expect(served).toEqual([true])
         const [message] = yield* SessionHistory.withParts(
           db,
           yield* db.select().from(SessionMessageTable).where(eq(SessionMessageTable.id, assistantMessageID)).all(),

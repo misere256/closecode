@@ -2,6 +2,7 @@ import { define } from "@opencode/plugin/effect/plugin"
 import { Effect, Option, Stream } from "effect"
 import { ClaudeAccounts } from "./claude/accounts.js"
 import { ClaudeIO } from "./claude/io.js"
+import { ClaudePlanUsage } from "./claude/plan-usage.js"
 import { ClaudeSessions } from "./claude/sessions.js"
 import { ClaudeStatus } from "./claude/status.js"
 import { ClaudeAISDK } from "./aisdk.js"
@@ -71,6 +72,7 @@ export const make = (io: ClaudeIO.Interface, registry = ClaudeSessions.registry(
       yield* ClaudeSessionHooks.register(ctx)
       yield* ClaudeInstructions.register(ctx)
       yield* ClaudeWebSearchProvider.register(ctx, io)
+      yield* ClaudePlanUsage.register(ctx, io, sessions)
     }),
   } satisfies PluginInternal.InternalPlugin)
 

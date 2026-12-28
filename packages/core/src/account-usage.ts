@@ -2,15 +2,16 @@ export * as AccountUsage from "./account-usage.js"
 
 // Fork (see FORK.md): what each stored account has used of its provider's limits, for the sidebar's account meters.
 // Providers report it with the answers they give anyway: Codex and Anthropic in a response's headers, Codex in a frame
-// of its WebSocket. The last report of each account is kept, and nothing is asked on the app's own initiative: a provider
-// sees the requests of an ordinary OpenCode. Only `read`, the user's own request, asks a provider, for a ChatGPT
-// account's 5-hour and weekly windows or a DeepSeek key's prepaid balance. It changes nothing on the account.
+// of its WebSocket. What an answer leaves out is asked for: a DeepSeek key's prepaid balance, a Claude subscription's
+// windows (through Claude Code, see `reader`), and a ChatGPT account's when its answer did not say. That happens after a
+// call the account served, never twice within its delay, once for an account nothing is known of, and when the user asks.
+// It changes nothing on the account. The last report of each account is kept.
 
 import { AccountUsage } from "@opencode/schema/account-usage"
-import type { Credential } from "@opencode/schema/credential"
+import { Credential } from "@opencode/schema/credential"
 import { makeLocationNode } from "@opencode/util/effect/app-node"
 import { httpClient } from "@opencode/util/effect/app-node-platform"
-import { Clock, Context, Duration, Effect, Layer, Option, Schema } from "effect"
+import { Clock, Context, Duration, Effect, Fiber, Layer, Option, Schema, Scope } from "effect"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { Integration } from "./integration.js"
 import { KV } from "./kv.js"
@@ -18,16 +19,30 @@ import { KV } from "./kv.js"
 export type Entry = AccountUsage.Entry
 export type Window = AccountUsage.Window
 
+/** What a provider said of an account. A part it left out keeps the one known. */
+export type Report = Partial<Pick<Entry, "plan" | "windows" | "balances">>
+
 export interface Interface {
   /** Records the limits a provider reported in the headers of a call the credential served. */
   readonly observe: (credentialID: Credential.ID, headers: Readonly<Record<string, string>>) => Effect.Effect<void>
   /** Records the limits Codex reports in a frame of the WebSocket the credential serves; other frames do nothing. */
   readonly observeFrame: (credentialID: Credential.ID, frame: string) => Effect.Effect<void>
+  /** A call the credential served ended: asks its provider, in the background, for what the answer did not report. */
+  readonly served: (credentialID: Credential.ID) => Effect.Effect<void>
   /** What is known of every stored credential's limits; credentials nothing is known of are left out. Asks no provider. */
   readonly list: () => Effect.Effect<Entry[]>
+  /** Asks about the credentials nothing is known of, once, and waits a moment for the answers still on their way. */
+  readonly settle: () => Effect.Effect<void>
   /** Asks the credential's provider what it has used, when the provider has a way to. */
   readonly read: (credentialID: Credential.ID) => Effect.Effect<void>
+  /** Lets a plugin ask for the accounts of an integration, at most once per `every` after their calls. */
+  readonly reader: (
+    integrationID: string,
+    reader: { readonly every: Duration.Input; readonly read: Reader },
+  ) => Effect.Effect<void, never, Scope.Scope>
 }
+
+export type Reader = (value: Credential.Value) => Effect.Effect<Report | undefined>
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/AccountUsage") {}
 
@@ -35,6 +50,8 @@ const USAGE_URL = "https://chatgpt.com/backend-api/wham/usage"
 // https://api-docs.deepseek.com/api/get-user-balance
 const DEEPSEEK_BALANCE_URL = "https://api.deepseek.com/user/balance"
 const PREFIX = "account-usage:"
+// How long an answer to `settle` waits for a provider before giving what is known already.
+const SETTLE = Duration.seconds(5)
 
 const Known = Schema.Struct({
   plan: AccountUsage.Entry.fields.plan,
@@ -50,9 +67,15 @@ export const layer = Layer.effect(
     const integrations = yield* Integration.Service
     const http = yield* HttpClient.HttpClient
     const kv = yield* KV.Service
+    const scope = yield* Scope.Scope
+    const readers = new Map<string, { readonly every: Duration.Duration; readonly read: Reader }>()
+    // The accounts whose last answer said what they used, those asked about and when, and the questions still open.
+    const reported = new Set<Credential.ID>()
+    const asked = new Map<Credential.ID, number>()
+    const open = new Map<Credential.ID, Fiber.Fiber<void>>()
 
     // A report without a plan or a balance keeps the one known.
-    const record = Effect.fnUntraced(function* (credentialID: Credential.ID, report: Partial<typeof Known.Type>) {
+    const record = Effect.fnUntraced(function* (credentialID: Credential.ID, report: Report) {
       const known = Option.getOrUndefined(decodeKnown(yield* kv.get(PREFIX + credentialID)))
       yield* kv.set(PREFIX + credentialID, {
         windows: [],
@@ -82,14 +105,87 @@ export const layer = Layer.effect(
       )
     })
 
+    readers.set("openai", {
+      every: Duration.minutes(1),
+      read: Effect.fnUntraced(function* (value) {
+        const account = value.type === "oauth" ? value.metadata?.accountID : undefined
+        if (value.type !== "oauth" || typeof account !== "string" || account === "") return undefined
+        const body = yield* ask(
+          HttpClientRequest.get(USAGE_URL).pipe(
+            HttpClientRequest.bearerToken(value.access),
+            HttpClientRequest.setHeaders({ "chatgpt-account-id": account, originator: "opencode" }),
+          ),
+        )
+        return parseUsage(body, yield* Clock.currentTimeMillis)
+      }),
+    })
+    readers.set("deepseek", {
+      every: Duration.seconds(15),
+      read: Effect.fnUntraced(function* (value) {
+        if (value.type !== "key") return undefined
+        const body = yield* ask(
+          HttpClientRequest.get(DEEPSEEK_BALANCE_URL).pipe(HttpClientRequest.bearerToken(value.key)),
+        )
+        const balances = parseBalance(body)
+        return balances && { balances }
+      }),
+    })
+
+    const read = Effect.fn("AccountUsage.read")(function* (credentialID: Credential.ID) {
+      const found = (yield* connections()).find((item) => item.credentialID === credentialID)
+      const reader = found && readers.get(found.integrationID)
+      if (!found || !reader) return
+      asked.set(credentialID, yield* Clock.currentTimeMillis)
+      const value = yield* integrations.connection.resolve(found.connection).pipe(Effect.orElseSucceed(() => undefined))
+      const report = value && (yield* reader.read(value))
+      if (report) yield* record(credentialID, report)
+    })
+
+    // One question at a time for each account, answered whether or not what asked it is still there.
+    const start = Effect.fnUntraced(function* (credentialID: Credential.ID) {
+      if (open.has(credentialID)) return
+      const fiber = yield* read(credentialID).pipe(Effect.forkIn(scope))
+      open.set(credentialID, fiber)
+      fiber.addObserver(() => open.delete(credentialID))
+    }, Effect.uninterruptible)
+
     return Service.of({
       observe: Effect.fn("AccountUsage.observe")(function* (credentialID, headers) {
         const windows = parseHeaders(headers, yield* Clock.currentTimeMillis)
-        if (windows.length > 0) yield* record(credentialID, { windows })
+        if (windows.length === 0) return
+        reported.add(credentialID)
+        yield* record(credentialID, { windows })
       }),
       observeFrame: Effect.fn("AccountUsage.observeFrame")(function* (credentialID, frame) {
         const report = parseFrame(frame)
-        if (report) yield* record(credentialID, report)
+        if (!report) return
+        reported.add(credentialID)
+        yield* record(credentialID, report)
+      }),
+      served: Effect.fn("AccountUsage.served")(function* (credentialID) {
+        if (reported.delete(credentialID)) return
+        const integrationID = (yield* connections()).find((item) => item.credentialID === credentialID)?.integrationID
+        const reader = integrationID === undefined ? undefined : readers.get(integrationID)
+        if (!reader) return
+        const last = asked.get(credentialID)
+        if (last !== undefined && (yield* Clock.currentTimeMillis) - last < Duration.toMillis(reader.every)) return
+        yield* start(credentialID)
+      }),
+      settle: Effect.fn("AccountUsage.settle")(function* () {
+        for (const { integrationID, credentialID } of yield* connections()) {
+          if (asked.has(credentialID) || !readers.has(integrationID)) continue
+          if (Option.isNone(decodeKnown(yield* kv.get(PREFIX + credentialID)))) yield* start(credentialID)
+        }
+        yield* Fiber.awaitAll([...open.values()]).pipe(Effect.timeoutOption(SETTLE))
+      }),
+      reader: Effect.fn("AccountUsage.reader")(function* (integrationID, reader) {
+        const added = { every: Duration.fromInputUnsafe(reader.every), read: reader.read }
+        readers.set(integrationID, added)
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            if (readers.get(integrationID) === added) readers.delete(integrationID)
+          }),
+        )
       }),
       list: Effect.fn("AccountUsage.list")(function* () {
         const now = yield* Clock.currentTimeMillis
@@ -103,31 +199,7 @@ export const layer = Layer.effect(
         )
         return entries.flat()
       }),
-      read: Effect.fn("AccountUsage.read")(function* (credentialID) {
-        const found = (yield* connections()).find((item) => item.credentialID === credentialID)
-        if (!found) return
-        const value = yield* integrations.connection
-          .resolve(found.connection)
-          .pipe(Effect.orElseSucceed(() => undefined))
-        const account = value?.type === "oauth" ? value.metadata?.accountID : undefined
-        if (value?.type === "oauth" && typeof account === "string" && account !== "") {
-          const body = yield* ask(
-            HttpClientRequest.get(USAGE_URL).pipe(
-              HttpClientRequest.bearerToken(value.access),
-              HttpClientRequest.setHeaders({ "chatgpt-account-id": account, originator: "opencode" }),
-            ),
-          )
-          const report = parseUsage(body, yield* Clock.currentTimeMillis)
-          if (report) yield* record(credentialID, report)
-        }
-        if (value?.type === "key" && found.integrationID === "deepseek") {
-          const body = yield* ask(
-            HttpClientRequest.get(DEEPSEEK_BALANCE_URL).pipe(HttpClientRequest.bearerToken(value.key)),
-          )
-          const balances = parseBalance(body)
-          if (balances) yield* record(credentialID, { balances })
-        }
-      }),
+      read,
     })
   }),
 )
@@ -148,7 +220,12 @@ const sourceOf = (known: typeof Known.Type): Entry["source"] => {
 // A window that ended since the last report started again from nothing.
 const current = (window: Window, now: number): Window => {
   if (window.resetsAt === undefined || window.resetsAt > now) return window
-  return { kind: window.kind, usedPercent: 0, windowMinutes: window.windowMinutes }
+  return {
+    kind: window.kind,
+    ...(window.model === undefined ? {} : { model: window.model }),
+    usedPercent: 0,
+    windowMinutes: window.windowMinutes,
+  }
 }
 
 const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown))

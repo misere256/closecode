@@ -3,6 +3,7 @@ export * as ClaudeSession from "./session.js"
 import type { LanguageModelV3FunctionTool } from "@ai-sdk/provider"
 import type { Options, SDKMessage, SDKResultMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk"
 import { ToolNames } from "../tools/names.js"
+import { ClaudePlanUsage } from "./plan-usage.js"
 import { ClaudeProbe } from "./probe.js"
 import { ClaudeSDK } from "./sdk.js"
 
@@ -162,6 +163,7 @@ export async function start(options: Options) {
     stop,
     setModel: (model: string) => session.setModel(model),
     contextWindow: () => ClaudeProbe.contextWindow(session),
+    planUsage: () => ClaudePlanUsage.ask(session),
     setEffort: (effort: Options["effort"]) => session.applyFlagSettings({ effortLevel: effort ?? null }),
   }
 }

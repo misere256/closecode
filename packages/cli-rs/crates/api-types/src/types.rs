@@ -14126,6 +14126,8 @@ AccountUsageEntrySource {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct AccountUsageWindow {
     pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
     #[serde(rename = "usedPercent", serialize_with = "crate::ser::number")]
     pub used_percent: f64,
     #[serde(
@@ -14213,6 +14215,7 @@ pub struct AccountRotationAgentChoice {
 pub struct AccountRotationModelChoice {
     pub r#ref: ModelRef,
     pub name: String,
+    pub variants: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]

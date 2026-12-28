@@ -540,7 +540,13 @@ export type WebSearchResult = { url: string; title?: string; content?: string; t
 
 export type UsageLimitsMeter = { percent: number; limited: boolean; resetsAt: number }
 
-export type AccountUsageWindow = { kind: string; usedPercent: number; windowMinutes?: number; resetsAt?: number }
+export type AccountUsageWindow = {
+  kind: string
+  model?: string
+  usedPercent: number
+  windowMinutes?: number
+  resetsAt?: number
+}
 
 export type AccountUsageBalance = { currency: string; total: number }
 
@@ -1519,7 +1525,7 @@ export type AccountRotationEntry = {
 
 export type AccountRotationAgentChoice = { credentialID: CredentialID; model: ModelRef }
 
-export type AccountRotationModelChoice = { ref: ModelRef; name: string }
+export type AccountRotationModelChoice = { ref: ModelRef; name: string; variants: Array<string> }
 
 export type ProviderSettings = {
   timeout?: number | false

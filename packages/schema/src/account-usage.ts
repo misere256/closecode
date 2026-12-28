@@ -12,6 +12,8 @@ export interface Window extends Schema.Schema.Type<typeof Window> {}
 export const Window = Schema.Struct({
   /** What the window counts: `primary` and `secondary` subscription windows, or per-minute `requests` / `tokens`. */
   kind: Schema.String,
+  /** The models a window counts alone, when it doesn't count all of them. */
+  model: optional(Schema.String),
   /** How much of the window is used. */
   usedPercent: Percent,
   /** How long the window lasts, when the provider says. */
@@ -33,7 +35,7 @@ export const Entry = Schema.Struct({
   credentialID: Credential.ID,
   integrationID: Schema.String,
   /**
-   * `subscription`: the 5-hour and weekly windows of a ChatGPT account; `observed`: the per-minute limits of an API key;
+   * `subscription`: the 5-hour and weekly windows of a ChatGPT or Claude account; `observed`: the per-minute limits of an API key;
    * `balance`: a prepaid account's balance.
    */
   source: Schema.Literals(["subscription", "observed", "balance"]),

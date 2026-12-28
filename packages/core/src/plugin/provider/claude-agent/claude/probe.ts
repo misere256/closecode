@@ -41,7 +41,10 @@ function atLeast(version: string, minimum: string) {
 }
 
 // The input never sends a message, so no model call is made and no tokens are used.
-export const run = Effect.fn("ClaudeProbe.run")(function* (options: Options) {
+export const use = Effect.fn("ClaudeProbe.use")(function* <A, E>(
+  options: Options,
+  ask: (session: Query) => Effect.Effect<A, E>,
+) {
   const stop = Promise.withResolvers<void>()
   return yield* Effect.acquireUseRelease(
     Effect.tryPromise({
@@ -51,24 +54,7 @@ export const run = Effect.fn("ClaudeProbe.run")(function* (options: Options) {
       },
       catch: (cause) => new ProbeError({ cause }),
     }),
-    (session) =>
-      Effect.gen(function* () {
-        const init = yield* Effect.tryPromise({
-          try: () => session.initializationResult(),
-          catch: (cause) => new ProbeError({ cause }),
-        }).pipe(
-          Effect.timeoutOrElse({
-            duration: "30 seconds",
-            orElse: () => Effect.fail(new ProbeError({ cause: new Error("claude did not start within 30 seconds") })),
-          }),
-        )
-        // No prompt is sent here, so an old Claude Code can still list its models.
-        // The version is checked when a chat starts, and that chat's error tells the user to update.
-        const version = init.claude_code_version
-        const models: Model[] = init.models.map((model) => ({ ...model }))
-        if (supportsContext(version)) yield* discoverContext(session, models)
-        return { version, account: init.account, models } satisfies Result
-      }),
+    ask,
     (session) =>
       Effect.sync(() => {
         stop.resolve()
@@ -76,6 +62,28 @@ export const run = Effect.fn("ClaudeProbe.run")(function* (options: Options) {
       }),
   )
 })
+
+export const run = (options: Options) =>
+  use(
+    options,
+    Effect.fn("ClaudeProbe.run")(function* (session) {
+      const init = yield* Effect.tryPromise({
+        try: () => session.initializationResult(),
+        catch: (cause) => new ProbeError({ cause }),
+      }).pipe(
+        Effect.timeoutOrElse({
+          duration: "30 seconds",
+          orElse: () => Effect.fail(new ProbeError({ cause: new Error("claude did not start within 30 seconds") })),
+        }),
+      )
+      // No prompt is sent here, so an old Claude Code can still list its models.
+      // The version is checked when a chat starts, and that chat's error tells the user to update.
+      const version = init.claude_code_version
+      const models: Model[] = init.models.map((model) => ({ ...model }))
+      if (supportsContext(version)) yield* discoverContext(session, models)
+      return { version, account: init.account, models } satisfies Result
+    }),
+  )
 
 export function supportsContext(version: string | undefined) {
   return !!version && atLeast(version, CONTEXT_DISCOVERY_VERSION)

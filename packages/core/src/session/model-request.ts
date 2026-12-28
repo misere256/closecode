@@ -85,6 +85,8 @@ export interface Prepared<Event = SessionRequest> {
   /** Provide around the call: the WebSocket pool and this request's plugin taps, when it uses WebSocket. */
   readonly context?: Context.Context<never>
   readonly retry: (event: PluginHooks.Domains["session"]["retry"]) => Effect.Effect<void>
+  /** Fork (see FORK.md): the call ended, so what its account has left may have changed. */
+  readonly served?: Effect.Effect<void>
   /** Runs a tool call against the tools this request advertised. */
   readonly executeTool: (
     input: Parameters<Tool.Snapshot["execute"]>[0],
@@ -650,16 +652,14 @@ export const layer = Layer.effect(
                   .trigger("session", "experimental.ws.send", { ...scope, frame })
                   .pipe(Effect.map((event) => event.frame)),
               receive: (frame) =>
-                hooks
-                  .trigger("session", "experimental.ws.receive", { ...scope, frame })
-                  .pipe(
-                    Effect.map((event) => event.frame),
-                    Effect.tap((received) =>
-                      accountUsage === undefined || credentialID === undefined
-                        ? Effect.void
-                        : accountUsage.observeFrame(credentialID, received),
-                    ),
+                hooks.trigger("session", "experimental.ws.receive", { ...scope, frame }).pipe(
+                  Effect.map((event) => event.frame),
+                  Effect.tap((received) =>
+                    accountUsage === undefined || credentialID === undefined
+                      ? Effect.void
+                      : accountUsage.observeFrame(credentialID, received),
                   ),
+                ),
             }
           : undefined
 
@@ -680,6 +680,7 @@ export const layer = Layer.effect(
         context: transport.context(interceptor),
         retry: (event: Parameters<Prepared["retry"]>[0]) =>
           hooks.trigger("session", "retry", event).pipe(Effect.asVoid),
+        served: accountUsage && credentialID ? accountUsage.served(credentialID) : Effect.void,
         // Permission and question tools raise interaction errors as defects. Promise plugins
         // can also rethrow them wrapped in a Tool.Error.
         executeTool: (call: Parameters<Prepared["executeTool"]>[0]) =>

@@ -393,6 +393,7 @@ const layer = Layer.effect(
               options: prepared.options,
               context: prepared.context,
               retry: prepared.retry,
+              served: prepared.served,
               executeTool: prepared.executeTool,
             })),
           )

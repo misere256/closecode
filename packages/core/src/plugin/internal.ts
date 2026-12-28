@@ -7,6 +7,7 @@ import { httpClient, httpFetch } from "@opencode/util/effect/app-node-platform"
 import { AppProcess } from "@opencode/util/process"
 import { Context, Effect, Scope } from "effect"
 import { AccountLimits } from "../account-limits.js"
+import { AccountUsage } from "../account-usage.js"
 import { Agent } from "../agent.js"
 import { App } from "../app.js"
 import { Artifact } from "../artifact.js"
@@ -163,6 +164,7 @@ const nodes = [
   Command.node,
   Config.node,
   AccountLimits.node,
+  AccountUsage.node,
   Credential.node,
   Database.node,
   EnvSecret.node,

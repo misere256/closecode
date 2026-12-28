@@ -196,9 +196,10 @@ export const layer = Layer.effect(
         models: Object.fromEntries(
           [...byIntegration].map(([integrationID, list]) => [
             integrationID,
-            list.map((model) => ({
+            list.filter(offered).map((model) => ({
               ref: Model.Ref.make({ providerID: model.providerID, id: model.id }),
               name: model.name,
+              variants: model.variants.map((variant) => variant.id),
             })),
           ]),
         ),
@@ -264,7 +265,10 @@ export const layer = Layer.effect(
         if (!step.relief || !account || account.needsAuth || !(yield* free(account))) return undefined
         return offer(account, step.relief.model, byIntegration)[0]
       })
-      const assigned = yield* own(step.agent, list, byIntegration)
+      // In the user's own conversation, the reasoning level they picked for the model wins over the agent's.
+      const assigned = (yield* own(step.agent, list, byIntegration)).map((item) =>
+        !step.child && step.variant !== undefined && sameModel(item, mine) ? { ...item, variant: step.variant } : item,
+      )
       if (assigned.length > 0) {
         const named = assigned.some((item) => sameModel(item, mine) && (!step.pinned || item.credentialID === from))
         // In the user's own conversation, another model or account they picked wins while it lasts.
@@ -435,6 +439,13 @@ const key = (item: Pick<TakeOver, "model" | "variant">) =>
 const sameModel = (a: Pick<TakeOver, "model">, b: Pick<TakeOver, "model">) =>
   a.model.providerID === b.model.providerID && a.model.id === b.model.id
 
+/** Not one its provider has retired, which only the conversations that already use it keep. */
+const offered = (model: Model.Info) => model.status !== "deprecated"
+
+/** The reasoning level saved for a model, unless the model no longer has it: asking for it would fail the step. */
+const level = (model: Model.Info, variant: Model.VariantID | undefined) =>
+  model.variants.some((item) => item.id === variant) ? { variant } : {}
+
 /** An agent without accounts follows the general order: it has nothing to save. */
 const kept = (agents: Schema.Agents) => Object.fromEntries(Object.entries(agents).filter((item) => item[1].length > 0))
 
@@ -453,7 +464,7 @@ function offer(
       credentialID: account.credentialID,
       integrationID: account.integrationID,
       model,
-      ...(ref.variant === undefined ? {} : { variant: ref.variant }),
+      ...level(model, ref.variant),
     },
   ]
 }
@@ -465,9 +476,9 @@ function offer(
 function serving(models: ReadonlyArray<Model.Info>, chosen: Model.Ref | undefined, needs?: Needs) {
   const able = needs?.images ? models.filter(Model.seesImages) : models
   const found = chosen && able.find((item) => item.providerID === chosen.providerID && item.id === chosen.id)
-  const model = found ?? able[0]
+  const model = found ?? able.find(offered) ?? able[0]
   if (!model) return undefined
-  return { model, ...(found && chosen?.variant !== undefined ? { variant: chosen.variant } : {}) }
+  return { model, ...(found ? level(found, chosen?.variant) : {}) }
 }
 
 /**
