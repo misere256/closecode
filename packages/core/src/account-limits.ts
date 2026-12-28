@@ -2,15 +2,15 @@ export * as AccountLimits from "./account-limits.js"
 
 // Fork (see FORK.md): automatic account rotation, process-wide state. When a provider refuses a stored credential for
 // a limit (a rate limit or a used-up quota), the credential is set aside until the limit lifts; `AccountRotation` then
-// hands the Session to the next account of the user's rotation order. What is set aside lives in memory only, shared
-// by every Location of the process: a restart forgets it, and the next refusal sets the credential aside again. The
-// rotation order and switches the user saved live here too, in the state folder of the app.
+// hands the Session to the next account of the user's rotation order. What is set aside is shared by every Location of
+// the process and kept in the state folder of the app, so a restart does not send a request to be refused again just to
+// learn it. The rotation order and switches the user saved live here too.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import type { AIError } from "@opencode/ai/effect"
 import { AccountRotation } from "@opencode/schema/account-rotation"
-import type { Credential } from "@opencode/schema/credential"
+import { Credential } from "@opencode/schema/credential"
 import { Node, makeGlobalNode } from "@opencode/util/effect/app-node"
 import type { LayerNode } from "@opencode/util/effect/layer-node"
 import { Global } from "@opencode/util/global"
@@ -36,13 +36,24 @@ export interface Interface {
   readonly save: (settings: AccountRotation.Settings) => Effect.Effect<void>
   /** Sessions using the computer now: an account whose model cannot see images never takes one over. */
   readonly needImages: Set<string>
+  /** What served each Session's last step, by Session ID. See `AccountRotation.route`. */
+  readonly served: Map<string, Served>
+}
+
+/** The account and model that served a Session's last step. */
+export interface Served {
+  readonly credentialID: Credential.ID
+  readonly model: string
+  /** What the Session asked for then: another model or account picked since makes this record void. */
+  readonly basis: string
+  readonly at: number
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/AccountLimits") {}
 
-/** Limits kept in memory, settings in `file` (none: they stay in memory too). */
-export const make = (file?: string): Interface => {
-  const limited = new Map<string, number>()
+/** Settings are kept in `file` and limits in `limitsFile`; both stay in memory without one. */
+export const make = (file?: string, limitsFile?: string): Interface => {
+  const limited = new Map<string, number>(limitsFile === undefined ? [] : readLimits(limitsFile))
   let saved: AccountRotation.Settings | undefined
   const read = () => {
     if (saved) return saved
@@ -51,10 +62,12 @@ export const make = (file?: string): Interface => {
   }
   return {
     needImages: new Set(),
+    served: new Map(),
     mark: Effect.fn("AccountLimits.mark")(function* (credentialID, reason) {
       const now = yield* Clock.currentTimeMillis
       const end = Math.max(limitEnd(reason, now), limited.get(credentialID) ?? 0)
       limited.set(credentialID, end)
+      if (limitsFile !== undefined) write(limitsFile, Object.fromEntries([...limited].filter((item) => item[1] > now)))
       yield* Effect.logInfo("account set aside until its limit lifts", { credentialID, until: new Date(end) })
     }),
     until: Effect.fn("AccountLimits.until")(function* (credentialID) {
@@ -70,13 +83,16 @@ export const make = (file?: string): Interface => {
       Effect.sync(() => {
         saved = settings
         if (file === undefined) return
-        mkdirSync(path.dirname(file), { recursive: true })
-        writeFileSync(file, JSON.stringify(settings, null, 2))
+        write(file, settings)
       }),
   }
 }
 
-export const layer = Layer.sync(Service, () => Service.of(make(path.join(Global.Path.state, "account-rotation.json"))))
+export const layer = Layer.sync(Service, () =>
+  Service.of(
+    make(path.join(Global.Path.state, "account-rotation.json"), path.join(Global.Path.state, "account-limits.json")),
+  ),
+)
 
 export const node: LayerNode.Provider<Service, never, typeof Node.tags.values.global> = makeGlobalNode({
   service: Service,
@@ -119,6 +135,18 @@ function bodyReset(body: string | undefined, now: number) {
 }
 
 const decodeSettings = Schema.decodeUnknownOption(Schema.fromJsonString(AccountRotation.Settings))
+
+const decodeLimits = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Record(Credential.ID, Schema.Finite)))
+
+function readLimits(file: string) {
+  if (!existsSync(file)) return []
+  return Object.entries(Option.getOrElse(decodeLimits(readFileSync(file, "utf8")), () => ({})))
+}
+
+function write(file: string, value: unknown) {
+  mkdirSync(path.dirname(file), { recursive: true })
+  writeFileSync(file, JSON.stringify(value, null, 2))
+}
 
 // A missing or malformed file means the defaults; it is replaced at the next save.
 function readSettings(file: string) {

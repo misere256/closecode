@@ -1517,6 +1517,8 @@ export type AccountRotationEntry = {
   needsAuth?: boolean
 }
 
+export type AccountRotationAgentChoice = { credentialID: CredentialID; model: ModelRef }
+
 export type AccountRotationModelChoice = { ref: ModelRef; name: string }
 
 export type ProviderSettings = {
@@ -2942,6 +2944,9 @@ export type SessionStatsInfo = {
 export type AccountRotationInfo = {
   enabled: boolean
   entries: Array<AccountRotationEntry>
+  agents: { [x: string]: Array<AccountRotationAgentChoice> }
+  project: string
+  spread: boolean
   models: { [x: string]: Array<AccountRotationModelChoice> }
 }
 
@@ -6106,6 +6111,15 @@ export type ExperimentalRotationUpdateInput = {
     readonly enabled: boolean
     readonly model?: { readonly id: string; readonly providerID: string; readonly variant?: string }
   }>
+  readonly agents?:
+    | {
+        readonly [x: string]: ReadonlyArray<{
+          readonly credentialID: string
+          readonly model: { readonly id: string; readonly providerID: string; readonly variant?: string }
+        }>
+      }
+    | undefined
+  readonly spread?: boolean | undefined
 }
 
 export type ExperimentalRotationUpdateOutput = { location: LocationPublicRef; data: AccountRotationInfo }

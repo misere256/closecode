@@ -2667,7 +2667,12 @@ const EndpointExperimentalRotationUpdate =
     preserveEffect<ExperimentalRotationUpdateOutput>()(
       raw["rotation.update"]({
         query: { location: input["location"] },
-        payload: { enabled: input["enabled"], entries: input["entries"] },
+        payload: {
+          enabled: input["enabled"],
+          entries: input["entries"],
+          agents: input["agents"],
+          spread: input["spread"],
+        },
       }).pipe(Effect.mapError(mapClientError)),
     )
 

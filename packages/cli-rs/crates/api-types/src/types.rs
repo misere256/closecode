@@ -14201,6 +14201,13 @@ pub struct AccountRotationEntry {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AccountRotationAgentChoice {
+    #[serde(rename = "credentialID")]
+    pub credential_id: CredentialID,
+    pub model: ModelRef,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct AccountRotationModelChoice {
     pub r#ref: ModelRef,
     pub name: String,
@@ -14210,6 +14217,9 @@ pub struct AccountRotationModelChoice {
 pub struct AccountRotationInfo {
     pub enabled: bool,
     pub entries: Vec<AccountRotationEntry>,
+    pub agents: IndexMap<String, Vec<AccountRotationAgentChoice>>,
+    pub project: String,
+    pub spread: bool,
     pub models: IndexMap<String, Vec<AccountRotationModelChoice>>,
 }
 
@@ -14234,6 +14244,8 @@ pub struct ExperimentalRotationUpdateInput {
     pub location: Option<LocationQueryInput>,
     pub enabled: bool,
     pub entries: Vec<AccountRotationSetting>,
+    pub agents: Option<IndexMap<String, Vec<AccountRotationAgentChoice>>>,
+    pub spread: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]

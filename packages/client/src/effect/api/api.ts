@@ -3469,6 +3469,11 @@ export type ExperimentalRotationGetOutput = {
       readonly limitedUntil?: number | undefined
       readonly needsAuth?: boolean | undefined
     }>
+    readonly agents: {
+      readonly [x: string]: ReadonlyArray<{ readonly credentialID: Credential.ID; readonly model: Model.Ref }>
+    }
+    readonly project: string
+    readonly spread: boolean
     readonly models: { readonly [x: string]: ReadonlyArray<{ readonly ref: Model.Ref; readonly name: string }> }
   }
 }
@@ -3484,6 +3489,10 @@ export type ExperimentalRotationUpdateInput = {
     readonly enabled: boolean
     readonly model?: Model.Ref | undefined
   }>
+  readonly agents?:
+    | { readonly [x: string]: ReadonlyArray<{ readonly credentialID: Credential.ID; readonly model: Model.Ref }> }
+    | undefined
+  readonly spread?: boolean | undefined
 }
 export type ExperimentalRotationUpdateOutput = {
   readonly location: Location.PublicRef
@@ -3500,6 +3509,11 @@ export type ExperimentalRotationUpdateOutput = {
       readonly limitedUntil?: number | undefined
       readonly needsAuth?: boolean | undefined
     }>
+    readonly agents: {
+      readonly [x: string]: ReadonlyArray<{ readonly credentialID: Credential.ID; readonly model: Model.Ref }>
+    }
+    readonly project: string
+    readonly spread: boolean
     readonly models: { readonly [x: string]: ReadonlyArray<{ readonly ref: Model.Ref; readonly name: string }> }
   }
 }

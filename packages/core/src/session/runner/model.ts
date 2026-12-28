@@ -3,7 +3,7 @@ export * as SessionRunnerModel from "./model.js"
 import { makeLocationNode } from "@opencode/util/effect/app-node"
 import type { LanguageModel } from "@opencode/ai/effect"
 import { Model } from "@opencode/schema/model"
-import { Context, Effect, Layer, Option, Schema } from "effect"
+import { Clock, Context, Effect, Layer, Option, Result, Schema } from "effect"
 import type { SessionRequestKind } from "@opencode/plugin/effect/session"
 import { AccountLimits } from "../../account-limits.js"
 import { AccountRotation } from "../../account-rotation.js"
@@ -97,31 +97,39 @@ const layer = Layer.effect(
     const identities = yield* Identity.Service
     const limits = Option.getOrUndefined(yield* Effect.serviceOption(AccountLimits.Service))
     const rotation = Option.getOrUndefined(yield* Effect.serviceOption(AccountRotation.Service))
-    // Fork (see FORK.md): while the account that would serve the step is set aside for a limit, the next account of
-    // the rotation serves it instead, on another provider's model when it belongs to another provider. The Session's
-    // model and pinned accounts are left as they are, so it returns to them once the limit lifts.
-    const takeOver = Effect.fnUntraced(function* (
-      resolved: Resolved,
+    // Fork (see FORK.md): another account can serve the step in place of the Session's own: the next one of the rotation
+    // while its own is set aside for a limit, or one the user assigned to its agent. The Session's model and pinned
+    // accounts are left as they are, so it returns to them.
+    const route = Effect.fnUntraced(function* (
+      own: Result.Result<Resolved, ModelResolver.Error>,
       selected: { readonly info: Model.Info; readonly variant: Model.VariantID | undefined },
       accounts: ModelResolver.Accounts,
-      sessionID: SessionSchema.ID,
+      session: SessionSchema.Info,
+      kind: SessionRequestKind,
     ) {
-      if (!limits || !rotation || resolved.credentialID === undefined) return resolved
-      if ((yield* limits.until(resolved.credentialID)) === undefined) return resolved
+      if (!limits || !rotation) return yield* Effect.fromResult(own)
+      const resolved = Result.getOrUndefined(own)
       const integrationID =
-        (yield* providers.get(resolved.ref.providerID))?.integrationID ?? Integration.ID.make(resolved.ref.providerID)
-      const next = yield* rotation.takeOver(
-        resolved.credentialID,
-        {
-          integrationID,
-          model: selected.info,
-          ...(selected.variant === undefined ? {} : { variant: selected.variant }),
-        },
-        { images: limits.needImages.has(sessionID) },
-      )
-      if (!next) return resolved
-      yield* Effect.logInfo("account limited, the next account of the rotation serves the step", {
-        from: resolved.credentialID,
+        (yield* providers.get(selected.info.providerID))?.integrationID ?? Integration.ID.make(selected.info.providerID)
+      const relief = SessionAccount.relief(session, yield* Clock.currentTimeMillis)
+      const next = yield* rotation.route({
+        sessionID: session.id,
+        child: session.parentID !== undefined,
+        aside: kind === "title",
+        agent: (yield* agents.select(session.agent)).id,
+        ...(resolved?.credentialID === undefined ? {} : { credentialID: resolved.credentialID }),
+        integrationID,
+        pinned: accounts[integrationID] !== undefined,
+        model: selected.info,
+        ...(selected.variant === undefined ? {} : { variant: selected.variant }),
+        images: limits.needImages.has(session.id),
+        ...(relief?.credentialID === undefined || relief.model === undefined
+          ? {}
+          : { relief: { credentialID: relief.credentialID, model: relief.model } }),
+      })
+      if (!next) return yield* Effect.fromResult(own)
+      yield* Effect.logInfo("another account serves the step", {
+        from: resolved?.credentialID,
         to: next.credentialID,
         model: `${next.model.providerID}/${next.model.id}`,
       })
@@ -177,15 +185,17 @@ const layer = Layer.effect(
         })).model
         const accounts = SessionAccount.pinned(session.metadata)
         if (model.providerID === ref.providerID && model.id === ref.id && model.variant === ref.variant)
-          return yield* takeOver(
-            yield* resolver.resolveModel(selected.info, selected.variant, accounts),
+          return yield* route(
+            // The Session's own account may be signed out while its agent's are fine.
+            yield* Effect.result(resolver.resolveModel(selected.info, selected.variant, accounts)),
             selected,
             accounts,
-            session.id,
+            session,
+            request.kind,
           )
         // Same provider only: the model may be hidden from the picker, and its credentials and hooks stay the selection's.
         const resolved = model.providerID === ref.providerID ? yield* resolver.resolve(model, accounts) : undefined
-        if (resolved) return yield* takeOver(resolved, selected, accounts, session.id)
+        if (resolved) return yield* route(Result.succeed(resolved), selected, accounts, session, request.kind)
         return yield* new ModelUnavailableError({ providerID: model.providerID, modelID: model.id })
       }),
     })

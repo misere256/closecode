@@ -22054,6 +22054,19 @@
       "AbsolutePath": {
         "type": "string"
       },
+      "AccountRotation.AgentChoice": {
+        "type": "object",
+        "properties": {
+          "credentialID": {
+            "$ref": "#/components/schemas/Credential.ID"
+          },
+          "model": {
+            "$ref": "#/components/schemas/Model.Ref"
+          }
+        },
+        "required": ["credentialID", "model"],
+        "additionalProperties": false
+      },
       "AccountRotation.Entry": {
         "type": "object",
         "properties": {
@@ -22101,6 +22114,21 @@
               "$ref": "#/components/schemas/AccountRotation.Entry"
             }
           },
+          "agents": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/AccountRotation.AgentChoice"
+              }
+            }
+          },
+          "project": {
+            "type": "string"
+          },
+          "spread": {
+            "type": "boolean"
+          },
           "models": {
             "type": "object",
             "additionalProperties": {
@@ -22111,7 +22139,7 @@
             }
           }
         },
-        "required": ["enabled", "entries", "models"],
+        "required": ["enabled", "entries", "agents", "project", "spread", "models"],
         "additionalProperties": false
       },
       "AccountRotation.ModelChoice": {
@@ -22154,6 +22182,18 @@
             "items": {
               "$ref": "#/components/schemas/AccountRotation.Setting"
             }
+          },
+          "agents": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/AccountRotation.AgentChoice"
+              }
+            }
+          },
+          "spread": {
+            "type": "boolean"
           }
         },
         "required": ["enabled", "entries"],

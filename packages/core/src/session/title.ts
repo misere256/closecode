@@ -126,7 +126,7 @@ export const layer = Layer.effect(
             if (!credentialID || !AccountLimits.isLimit(error.reason)) return
             if (input.refused.has(credentialID)) return
             input.refused.add(credentialID)
-            moved = yield* rotation.rotate(credentialID, error.reason)
+            moved = yield* rotation.rotate(credentialID, error.reason, { agent: input.session.agent })
           }),
         ),
         Effect.onInterrupt(() => recordUsage.pipe(Effect.asVoid)),

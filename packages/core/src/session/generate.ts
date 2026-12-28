@@ -168,7 +168,8 @@ export const generate = Effect.fn("SessionGenerate.generate")(function* (input: 
               Effect.gen(function* () {
                 if (!rotation || !credentialID || refused.has(credentialID)) return yield* error
                 refused.add(credentialID)
-                if (yield* rotation.rotate(credentialID, error.reason)) return undefined
+                if (yield* rotation.rotate(credentialID, error.reason, { agent: prepared.session.agent }))
+                  return undefined
                 return yield* error
               }),
           ),

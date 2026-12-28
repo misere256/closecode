@@ -33,6 +33,8 @@ export interface Decision {
   readonly retry: true
   readonly attempt: number
   readonly delay: number
+  /** Fork: tells whether an account is free again, so a long pause can end before its time. */
+  readonly ready?: Effect.Effect<boolean>
   /** Fork: another account serves the next attempt, so whatever was prepared for this one is resolved again. */
   readonly moved?: boolean
 }
@@ -50,8 +52,9 @@ export const policy = (sessionID: SessionSchema.ID) =>
         const answer =
           !rotated && input.choose && (input.choose.lasting || !usual?.retry) ? yield* input.choose.ask : undefined
         if (answer === "stopped") return { retry: false as const }
-        const moved = rotated || answer === "moved"
-        const next = moved ? { attempt: ++rotations, delay: 0, retry: true } : usual
+        const paused = typeof answer === "object" ? answer : undefined
+        const moved = rotated || answer === "moved" || paused !== undefined
+        const next = moved ? { attempt: ++rotations, delay: paused?.delay ?? 0, retry: true } : usual
         if (!next) return { retry: false as const }
         const event: PluginHooks.Domains["session"]["retry"] = {
           sessionID,
@@ -67,8 +70,31 @@ export const policy = (sessionID: SessionSchema.ID) =>
           Number.isFinite(event.decision.delay) && event.decision.delay >= 0
             ? Math.ceil(event.decision.delay)
             : next.delay
-        return { retry: true as const, attempt: next.attempt, delay: normalized, ...(moved ? { moved } : {}) }
+        return {
+          retry: true as const,
+          attempt: next.attempt,
+          delay: normalized,
+          ...(moved ? { moved } : {}),
+          ...(paused ? { ready: paused.ready } : {}),
+        }
       })
+  })
+
+/** How often a pause looks for an account that is free again. */
+const LOOK_MS = 15_000
+
+/** Waits for the decision's delay, or less when what it waits for comes sooner. */
+export const pause = (decision: Pick<Decision, "delay" | "ready">) =>
+  Effect.gen(function* () {
+    const end = (yield* Clock.currentTimeMillis) + decision.delay
+    if (!decision.ready) return yield* Effect.sleep(Duration.millis(decision.delay))
+    // By the clock rather than one long timer: a computer that slept meanwhile goes on as soon as it wakes up.
+    while (true) {
+      const left = end - (yield* Clock.currentTimeMillis)
+      if (left <= 0) return
+      yield* Effect.sleep(Duration.millis(Math.min(LOOK_MS, left)))
+      if (yield* decision.ready) return
+    }
   })
 
 export const make = (bus: Bus.Interface, sessionID: SessionSchema.ID) =>
@@ -89,7 +115,7 @@ export const make = (bus: Bus.Interface, sessionID: SessionSchema.ID) =>
           error: input.error,
         })
         const remaining = Math.max(0, scheduled + input.decision.delay - (yield* Clock.currentTimeMillis))
-        yield* Effect.sleep(Duration.millis(remaining))
+        yield* pause({ ...input.decision, delay: remaining })
       })
     return { decide, wait }
   })

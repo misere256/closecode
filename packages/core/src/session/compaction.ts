@@ -901,11 +901,15 @@ export const layer = Layer.effect(
             : accounts.refused({
                 sessionID: context.session.id,
                 credentialID: context.model.credentialID,
+                model: context.model.ref,
                 reason: cause.reason,
               })),
         })
         if (!decision.retry) return yield* Effect.fail<Failure>({ error })
-        if (decision.moved) return yield* Effect.fail<Failure>({ error, moved: true })
+        if (decision.moved) {
+          yield* SessionRunnerRetry.pause(decision)
+          return yield* Effect.fail<Failure>({ error, moved: true })
+        }
         yield* Effect.sleep(decision.delay)
       }
     })

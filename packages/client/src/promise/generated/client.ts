@@ -2616,7 +2616,12 @@ export function make(options: ClientOptions) {
               method: "PUT",
               path: `/api/experimental/rotation`,
               query: { location: input["location"] },
-              body: { enabled: input["enabled"], entries: input["entries"] },
+              body: {
+                enabled: input["enabled"],
+                entries: input["entries"],
+                agents: input["agents"],
+                spread: input["spread"],
+              },
               successStatus: 200,
               declaredStatuses: [400, 401, 404],
               empty: false,

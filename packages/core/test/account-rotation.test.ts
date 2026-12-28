@@ -2,12 +2,16 @@ import { describe, expect } from "bun:test"
 import { AIError } from "@opencode/ai/effect"
 import { AccountLimits } from "@opencode/core/account-limits"
 import { AccountRotation } from "@opencode/core/account-rotation"
+import { AccountUsage } from "@opencode/core/account-usage"
 import { Credential } from "@opencode/core/credential"
 import { Integration } from "@opencode/core/integration"
+import { Location } from "@opencode/core/location"
 import { Model } from "@opencode/core/model"
 import { Provider } from "@opencode/core/provider"
+import { AbsolutePath } from "@opencode/core/schema"
 import { Duration, Effect, Layer } from "effect"
 import { TestClock } from "effect/testing"
+import { location } from "./fixture/location"
 import { it } from "./lib/effect"
 
 // Fork (see FORK.md): which account takes over a Session whose account reached a limit, across providers.
@@ -52,7 +56,12 @@ const integrations = [
   integration("github-mcp", [["mcp_token", "oauth"]]),
 ]
 
-const rotationLayer = (limits: AccountLimits.Interface, stored = integrations, available = catalog) =>
+const rotationLayer = (
+  limits: AccountLimits.Interface,
+  stored = integrations,
+  available = catalog,
+  used: Record<string, number> = {},
+) =>
   AccountRotation.layer.pipe(
     Layer.provide(
       Layer.mergeAll(
@@ -72,6 +81,19 @@ const rotationLayer = (limits: AccountLimits.Interface, stored = integrations, a
           oauth: { connect: unused, status: unused, complete: unused, cancel: unused },
           command: { connect: unused, status: unused, cancel: unused },
         }),
+        Layer.mock(AccountUsage.Service, {
+          list: () =>
+            Effect.succeed(
+              Object.entries(used).map(([value, usedPercent]) => ({
+                credentialID: id(value),
+                integrationID: "anthropic",
+                source: "subscription" as const,
+                windows: [{ kind: "primary", usedPercent }],
+                updatedAt: 0,
+              })),
+            ),
+        }),
+        Layer.succeed(Location.Service, Location.Service.of(location({ directory: AbsolutePath.make("/shop") }))),
         Layer.mock(Provider.Service, { get: () => Effect.succeed(undefined) }),
         Layer.mock(Model.Service, { available: () => Effect.succeed(available) }),
       ),
@@ -79,6 +101,14 @@ const rotationLayer = (limits: AccountLimits.Interface, stored = integrations, a
   )
 const limit = new AIError.RateLimit({ message: "Too many requests", retryAfterMs: 5 * 60 * 1000 })
 const claude = { integrationID: Integration.ID.make("anthropic"), model: catalog[0]! }
+
+/** What serves the next step of a conversation whose own account is `from`. */
+const takeOver = (
+  rotation: AccountRotation.Interface,
+  from: Credential.ID,
+  current: { readonly integrationID: Integration.ID; readonly model: Model.Info },
+  step: Partial<AccountRotation.Step> = {},
+) => rotation.route({ sessionID: "ses_1", child: false, pinned: false, credentialID: from, ...current, ...step })
 
 describe("AccountRotation", () => {
   it.effect(
@@ -101,7 +131,7 @@ describe("AccountRotation", () => {
 
         expect(yield* rotation.rotate(id("claude_1"), limit)).toBe(true)
         // The same provider's account keeps the Session's model.
-        expect(yield* rotation.takeOver(id("claude_1"), claude)).toEqual({
+        expect(yield* takeOver(rotation, id("claude_1"), claude)).toEqual({
           credentialID: id("claude_2"),
           integrationID: Integration.ID.make("anthropic"),
           model: catalog[0],
@@ -109,13 +139,14 @@ describe("AccountRotation", () => {
 
         // Both Claude accounts limited: ChatGPT takes over with its provider's first model.
         expect(yield* rotation.rotate(id("claude_2"), limit)).toBe(true)
-        const chatgpt = yield* rotation.takeOver(id("claude_1"), claude)
+        const chatgpt = yield* takeOver(rotation, id("claude_1"), claude)
         expect(chatgpt?.credentialID).toBe(id("chatgpt_1"))
         expect(chatgpt?.model.id).toBe(Model.ID.make("gpt"))
 
         // The limit lifts: the first account of the order takes over again.
         yield* TestClock.adjust(Duration.minutes(6))
-        expect((yield* rotation.takeOver(id("claude_2"), claude))?.credentialID).toBe(id("claude_1"))
+        yield* limits.mark(id("claude_2"), limit)
+        expect((yield* takeOver(rotation, id("claude_2"), claude))?.credentialID).toBe(id("claude_1"))
       }).pipe(Effect.provide(rotationLayer(limits)))
     },
   )
@@ -152,7 +183,7 @@ describe("AccountRotation", () => {
       // DeepSeek waits for a sign-in and the OpenAI key is switched off, so the second Claude account takes over,
       // keeping the Session's model since it is the same provider.
       const gpt = { integrationID: Integration.ID.make("openai"), model: catalog[2]! }
-      const next = yield* rotation.takeOver(id("chatgpt_1"), gpt)
+      const next = yield* takeOver(rotation, id("chatgpt_1"), gpt)
       expect(next?.credentialID).toBe(id("claude_2"))
       expect(next?.model.id).toBe(Model.ID.make("sonnet"))
 
@@ -161,7 +192,7 @@ describe("AccountRotation", () => {
         enabled: false,
         entries: info.entries.map((entry) => ({ credentialID: entry.credentialID, enabled: entry.enabled })),
       })
-      expect(yield* rotation.takeOver(id("chatgpt_1"), gpt)).toBeUndefined()
+      expect(yield* takeOver(rotation, id("chatgpt_1"), gpt)).toBeUndefined()
       expect(yield* rotation.rotate(id("claude_1"), limit)).toBe(false)
     }).pipe(Effect.provide(rotationLayer(limits)))
   })
@@ -186,12 +217,12 @@ describe("AccountRotation for a Session using the computer", () => {
       const rotation = yield* AccountRotation.Service
       expect(yield* rotation.rotate(id("claude"), limit, { images: true })).toBe(true)
       // DeepSeek is next but blind; ChatGPT's first model is blind too, and gives way to the one that sees.
-      const next = yield* rotation.takeOver(id("claude"), claude, { images: true })
+      const next = yield* takeOver(rotation, id("claude"), claude, { images: true })
       expect([next?.credentialID, next?.model.id]).toEqual([id("chatgpt"), Model.ID.make("gpt")])
-      expect((yield* rotation.takeOver(id("claude"), claude))?.credentialID).toBe(id("deepseek"))
+      expect((yield* takeOver(rotation, id("claude"), claude))?.credentialID).toBe(id("deepseek"))
       // With only a blind account left, nothing takes over, and nothing is retried in a loop.
       expect(yield* rotation.rotate(id("chatgpt"), limit, { images: true })).toBe(false)
-      expect(yield* rotation.takeOver(id("claude"), claude, { images: true })).toBeUndefined()
+      expect(yield* takeOver(rotation, id("claude"), claude, { images: true })).toBeUndefined()
     }).pipe(Effect.provide(rotationLayer(limits, accounts, [...sighted, ...blind])))
   })
 
@@ -224,4 +255,141 @@ describe("AccountRotation.order", () => {
       ])
     }),
   )
+
+  const assign = (...choices: ReadonlyArray<readonly [string, string, string]>) => ({
+    creatifs: choices.map(([account, providerID, modelID]) => ({
+      credentialID: id(account),
+      model: Model.Ref.make({ providerID: Provider.ID.make(providerID), id: Model.ID.make(modelID) }),
+    })),
+  })
+  const served = (route: AccountRotation.TakeOver | undefined) => route && `${route.credentialID} ${route.model.id}`
+
+  it.effect("keeps an agent to its own accounts and models, in their order, even with the rotation off", () => {
+    const limits = AccountLimits.make()
+    return Effect.gen(function* () {
+      const rotation = yield* AccountRotation.Service
+      yield* rotation.update({
+        enabled: false,
+        entries: [],
+        agents: assign(["claude_2", "anthropic", "sonnet"], ["chatgpt_1", "openai", "gpt"], ["gone", "openai", "gpt"]),
+      })
+      const works = (step: Partial<AccountRotation.Step> = {}) =>
+        takeOver(rotation, id("claude_1"), claude, { child: true, agent: "creatifs", ...step }).pipe(Effect.map(served))
+      expect(yield* rotation.assigned("creatifs")).toBe(true)
+      expect(yield* rotation.assigned("build")).toBe(false)
+      expect(yield* works()).toBe("claude_2 sonnet")
+      expect(yield* rotation.rotate(id("claude_2"), limit, { agent: "creatifs" })).toBe(true)
+      expect(yield* works()).toBe("chatgpt_1 gpt")
+
+      // All used up: nothing outside the list serves it, though an account is free. The user decides.
+      expect(yield* rotation.rotate(id("chatgpt_1"), limit, { agent: "creatifs" })).toBe(false)
+      expect(yield* works()).toBe("claude_2 sonnet")
+      const choices = yield* rotation.choices(id("chatgpt_1"), { agent: "creatifs" })
+      expect(choices.accounts.map((account) => account.credentialID)).toEqual(["claude_1", "openai_key"].map(id))
+      expect(choices.back).toBe(5 * 60 * 1000)
+      const relief = {
+        credentialID: id("openai_key"),
+        model: Model.Ref.make({ providerID: Provider.ID.make("openai"), id: Model.ID.make("gpt") }),
+      }
+      expect(yield* works({ relief })).toBe("openai_key gpt")
+
+      // One of its own is back: the agent returns to it.
+      yield* TestClock.adjust(Duration.minutes(6))
+      expect(yield* works({ relief })).toBe("claude_2 sonnet")
+    }).pipe(Effect.provide(rotationLayer(limits)))
+  })
+
+  it.effect("lets the user's own pick win in their conversation until it is used up", () => {
+    const limits = AccountLimits.make()
+    return Effect.gen(function* () {
+      const rotation = yield* AccountRotation.Service
+      yield* rotation.update({
+        enabled: true,
+        entries: [],
+        agents: assign(["claude_2", "anthropic", "sonnet"], ["claude_2", "anthropic", "opus"]),
+      })
+      const talk = (step: Partial<AccountRotation.Step> = {}) =>
+        takeOver(rotation, id("claude_1"), claude, { agent: "creatifs", ...step }).pipe(Effect.map(served))
+      // The conversation's model is one of the agent's: its account serves it, on that model.
+      expect(yield* talk()).toBe("claude_2 opus")
+      // An account pinned in the composer, or a model of another provider, is the user's choice.
+      expect(yield* talk({ pinned: true })).toBeUndefined()
+      const gpt = { integrationID: Integration.ID.make("openai"), model: catalog[2]!, credentialID: id("chatgpt_1") }
+      expect(yield* talk(gpt)).toBeUndefined()
+      yield* limits.mark(id("chatgpt_1"), limit)
+      expect(yield* talk(gpt)).toBe("claude_2 sonnet")
+      // Its title is written on the agent's account of that provider, not on one it was not given.
+      expect(yield* talk({ aside: true })).toBe("claude_2 opus")
+      // The open project's agent of the same name has accounts of its own.
+      const project = (yield* rotation.info()).project
+      yield* rotation.update({
+        enabled: true,
+        entries: [],
+        agents: {
+          ...(yield* rotation.info()).agents,
+          [`${project}#creatifs`]: assign(["claude_2", "anthropic", "opus"]).creatifs,
+          "/other#creatifs": assign(["openai_key", "openai", "gpt"]).creatifs,
+        },
+      })
+      expect(yield* talk(gpt)).toBe("claude_2 opus")
+      yield* rotation.update({
+        enabled: true,
+        entries: [],
+        agents: { creatifs: assign(["claude_2", "anthropic", "sonnet"], ["claude_2", "anthropic", "opus"]).creatifs },
+      })
+      // An agent forgotten by a page that knows nothing of agents stays as it was.
+      expect((yield* rotation.update({ enabled: true, entries: [] })).agents.creatifs).toHaveLength(2)
+      expect((yield* rotation.update({ enabled: true, entries: [], agents: { creatifs: [] } })).agents).toEqual({})
+    }).pipe(Effect.provide(rotationLayer(limits)))
+  })
+
+  it.effect("stays on the account that took over while the conversation is cached there", () => {
+    const limits = AccountLimits.make()
+    return Effect.gen(function* () {
+      const rotation = yield* AccountRotation.Service
+      const next = takeOver(rotation, id("claude_1"), claude).pipe(Effect.map(served))
+      yield* limits.mark(id("claude_1"), new AIError.RateLimit({ message: "slow down", retryAfterMs: 1 }))
+      expect(yield* next).toBe("claude_2 opus")
+      // The minute is over, the account is back, and the history is cached on the other one.
+      yield* TestClock.adjust(Duration.minutes(2))
+      expect(yield* next).toBe("claude_2 opus")
+      // Another model picked since starts from the Session's own account.
+      expect(yield* takeOver(rotation, id("claude_1"), { ...claude, model: catalog[1]! })).toBeUndefined()
+      expect(yield* next).toBeUndefined()
+      yield* limits.mark(id("claude_1"), new AIError.RateLimit({ message: "slow down", retryAfterMs: 1 }))
+      expect(yield* next).toBe("claude_2 opus")
+      yield* TestClock.adjust(Duration.minutes(6))
+      expect(yield* next).toBeUndefined()
+    }).pipe(Effect.provide(rotationLayer(limits)))
+  })
+
+  it.effect("shares agents working at once out over the free accounts of the same kind", () => {
+    const limits = AccountLimits.make()
+    const stored = [
+      integration("anthropic", [
+        ["claude_1", "oauth"],
+        ["claude_2", "oauth"],
+        ["claude_3", "oauth"],
+        ["billed_key", "key"],
+      ]),
+    ]
+    return Effect.gen(function* () {
+      const rotation = yield* AccountRotation.Service
+      const child = (sessionID: string) =>
+        takeOver(rotation, id("claude_1"), claude, { sessionID, child: true }).pipe(
+          Effect.map((route) => route?.credentialID ?? id("claude_1")),
+        )
+      // claude_1 has used the most; the key is never used in a subscription's place.
+      expect(yield* child("a")).toBe(id("claude_2"))
+      expect(yield* child("b")).toBe(id("claude_3"))
+      expect(yield* child("c")).toBe(id("claude_2"))
+      // Each stays on its account from one step to the next.
+      expect(yield* child("a")).toBe(id("claude_2"))
+      expect(yield* child("b")).toBe(id("claude_3"))
+      // The user's own conversation is left where it is.
+      expect(yield* takeOver(rotation, id("claude_1"), claude)).toBeUndefined()
+      yield* rotation.update({ enabled: true, entries: [], spread: false })
+      expect(yield* child("d")).toBe(id("claude_1"))
+    }).pipe(Effect.provide(rotationLayer(limits, stored, catalog, { claude_1: 60, claude_2: 10, claude_3: 20 })))
+  })
 })

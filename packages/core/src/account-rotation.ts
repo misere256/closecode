@@ -6,14 +6,21 @@ export * as AccountRotation from "./account-rotation.js"
 // set aside for a limit, waiting for a new sign-in, or with no model to serve is skipped. The account that takes over
 // keeps the Session's model when it belongs to the same provider, and otherwise serves the model chosen for it in
 // the rotation settings, or its provider's first model.
+//
+// An agent can have accounts of its own, each with a model fit for its work: it goes through those only, in their order,
+// and the user is asked once they are all used up (`SessionAccountSwitch`). Agents working for another are shared out
+// over the free accounts of the same kind, so several at once don't drain one. Whatever is picked stays for as long as
+// the provider keeps the conversation cached: going back and forth between accounts would bill the whole history again.
 
 import { AccountRotation as Schema } from "@opencode/schema/account-rotation"
 import type { Credential } from "@opencode/schema/credential"
 import { makeLocationNode } from "@opencode/util/effect/app-node"
-import { Context, Effect, Layer } from "effect"
+import { Clock, Context, Effect, Layer } from "effect"
 import type { AIError } from "@opencode/ai/effect"
 import { AccountLimits } from "./account-limits.js"
+import { AccountUsage } from "./account-usage.js"
 import { Integration } from "./integration.js"
+import { Location } from "./location.js"
 import { Model } from "./model.js"
 import { Provider } from "./provider.js"
 
@@ -32,6 +39,23 @@ export interface TakeOver {
 export interface Needs {
   /** The Session uses the computer, so the model has to see images. */
   readonly images?: boolean
+  /** The Session's agent, which may have accounts of its own. */
+  readonly agent?: string
+}
+
+/** A step about to run: whose it is, and what would serve it if every account were free. */
+export interface Step extends Needs, Omit<TakeOver, "credentialID"> {
+  readonly sessionID: string
+  /** The stored account, or none when the model needs no account or gets its key elsewhere. */
+  readonly credentialID?: Credential.ID
+  /** The Session works for another one. */
+  readonly child: boolean
+  /** A request beside the conversation, on a model of its own, such as the one that titles it. */
+  readonly aside?: boolean
+  /** The user picked this account for the Session, rather than leaving it the default one. */
+  readonly pinned: boolean
+  /** The account the user let the Session use until one of its own is back. */
+  readonly relief?: { readonly credentialID: Credential.ID; readonly model: Model.Ref }
 }
 
 /** An account the user can go on with, and the model it serves with when it is another provider's. */
@@ -50,6 +74,8 @@ export interface Choices {
   /** The limited account's name. */
   readonly from: string | undefined
   readonly accounts: ReadonlyArray<Choice>
+  /** When the first of the accounts the Session may use is back. */
+  readonly back?: number
 }
 
 export interface Interface {
@@ -57,15 +83,10 @@ export interface Interface {
   readonly info: () => Effect.Effect<Info>
   /** Saves the rotation order and switches. Accounts left out keep their default place after the others. */
   readonly update: (settings: Settings) => Effect.Effect<Info>
-  /**
-   * The first account of the rotation that can take over from `from`, a credential that is limited. `current` is the
-   * model the Session runs on, kept when the account taking over belongs to the same provider.
-   */
-  readonly takeOver: (
-    from: Credential.ID,
-    current: { readonly integrationID: Integration.ID; readonly model: Model.Info; readonly variant?: Model.VariantID },
-    needs?: Needs,
-  ) => Effect.Effect<TakeOver | undefined>
+  /** The account and model that serve a step in place of its own, or undefined when its own do. */
+  readonly route: (step: Step) => Effect.Effect<TakeOver | undefined>
+  /** Whether the agent has accounts of its own. */
+  readonly assigned: (agent: string | undefined) => Effect.Effect<boolean>
   /**
    * Every account free to go on in place of `from`, in rotation order, for the user to choose from: those kept out of
    * the automatic rotation included.
@@ -80,9 +101,18 @@ export interface Interface {
     reason: AIError["reason"],
     needs?: Needs,
   ) => Effect.Effect<boolean>
+  /** Whether an account can take over from `from` on its own now. */
+  readonly ready: (from: Credential.ID, needs?: Needs) => Effect.Effect<boolean>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/AccountRotation") {}
+
+/** How long providers keep a conversation cached between two steps. */
+const CACHE_MS = 5 * 60 * 1000
+/** An account that served a step this recently is taken to be at work. */
+const BUSY_MS = 2 * 60 * 1000
+/** How much a Session at work on an account weighs against what the account has used, in percent of its limit. */
+const BUSY_WEIGHT = 15
 
 export const layer = Layer.effect(
   Service,
@@ -91,6 +121,10 @@ export const layer = Layer.effect(
     const integrations = yield* Integration.Service
     const providers = yield* Provider.Service
     const models = yield* Model.Service
+    const usage = yield* AccountUsage.Service
+    const location = yield* Location.Service
+    // The same for every worktree of a repository.
+    const project = location.project.canonical
 
     // The text models each integration's accounts can serve, in catalog order.
     const modelsByIntegration = Effect.fnUntraced(function* () {
@@ -150,6 +184,9 @@ export const layer = Layer.effect(
       return {
         enabled: settings.enabled,
         entries,
+        agents: settings.agents ?? {},
+        project,
+        spread: settings.spread ?? true,
         models: Object.fromEntries(
           [...byIntegration].map(([integrationID, list]) => [
             integrationID,
@@ -162,46 +199,154 @@ export const layer = Layer.effect(
       } satisfies Info
     })
 
-    const takeOver = Effect.fn("AccountRotation.takeOver")(function* (
-      from: Credential.ID,
-      current: {
-        readonly integrationID: Integration.ID
-        readonly model: Model.Info
-        readonly variant?: Model.VariantID
-      },
-      needs?: Needs,
+    const free = (account: { readonly credentialID: Credential.ID }) =>
+      limits.until(account.credentialID).pipe(Effect.map((until) => until === undefined))
+
+    // The agent's own accounts that can serve it, in order. One removed or signed out since, or whose model is gone, is
+    // left out; an agent left without any follows the general order again.
+    const own = Effect.fnUntraced(function* (
+      agent: string | undefined,
+      list: ReadonlyArray<{ credentialID: Credential.ID; integrationID: Integration.ID; needsAuth: boolean }>,
+      byIntegration: ReadonlyMap<string, Model.Info[]>,
     ) {
-      if (!(yield* limits.settings()).enabled) return undefined
+      if (agent === undefined) return []
+      const saved = (yield* limits.settings()).agents ?? {}
+      return (saved[`${project}#${agent}`] ?? saved[agent] ?? []).flatMap((entry): TakeOver[] => {
+        const account = list.find((item) => item.credentialID === entry.credentialID)
+        if (!account || account.needsAuth) return []
+        return offer(account, entry.model, byIntegration)
+      })
+    })
+
+    // The least used of several accounts. What an account has used is what its provider last reported; one that
+    // reports nothing counts as unused, and Sessions at work on it now count for both.
+    const lightest = Effect.fnUntraced(function* (list: ReadonlyArray<TakeOver>, sessionID: string) {
+      if (list.length < 2) return list[0]
+      const now = yield* Clock.currentTimeMillis
+      const known = yield* usage.list()
+      const load = (account: TakeOver) =>
+        Math.max(
+          0,
+          ...(known.find((item) => item.credentialID === account.credentialID)?.windows ?? []).map(
+            (window) => window.usedPercent,
+          ),
+        ) +
+        BUSY_WEIGHT *
+          [...limits.served].filter(
+            ([id, served]) =>
+              id !== sessionID && served.credentialID === account.credentialID && now - served.at < BUSY_MS,
+          ).length
+      return list
+        .map((account) => ({ account, load: load(account) }))
+        .reduce((best, item) => (item.load < best.load ? item : best)).account
+    })
+
+    const find = Effect.fnUntraced(function* (step: Step, last: AccountLimits.Served | undefined) {
+      const settings = yield* limits.settings()
       const byIntegration = yield* modelsByIntegration()
-      for (const account of yield* accounts(byIntegration)) {
-        if (account.credentialID === from || !account.enabled || account.needsAuth) continue
-        if ((yield* limits.until(account.credentialID)) !== undefined) continue
-        if (account.integrationID === current.integrationID)
-          return {
-            credentialID: account.credentialID,
-            integrationID: account.integrationID,
-            model: current.model,
-            variant: current.variant,
-          }
-        const served = serving(byIntegration.get(account.integrationID) ?? [], account.model, needs)
-        if (!served) continue
-        return { credentialID: account.credentialID, integrationID: account.integrationID, ...served }
+      const list = yield* accounts(byIntegration)
+      const mine = {
+        integrationID: step.integrationID,
+        model: step.model,
+        ...(step.variant === undefined ? {} : { variant: step.variant }),
       }
-      return undefined
+      const from = step.credentialID
+      const freeNow = from === undefined || (yield* free({ credentialID: from }))
+      const isLast = (item: TakeOver) => item.credentialID === last?.credentialID && key(item) === last.model
+      const relief = Effect.gen(function* () {
+        const account = step.relief && list.find((item) => item.credentialID === step.relief?.credentialID)
+        if (!step.relief || !account || account.needsAuth || !(yield* free(account))) return undefined
+        return offer(account, step.relief.model, byIntegration)[0]
+      })
+      const assigned = yield* own(step.agent, list, byIntegration)
+      if (assigned.length > 0) {
+        const named = assigned.some((item) => sameModel(item, mine) && (!step.pinned || item.credentialID === from))
+        // In the user's own conversation, another model or account they picked wins while it lasts.
+        if (!step.child && !named && freeNow) return undefined
+        const able = (yield* Effect.filter(assigned, free)).filter(
+          (item) => !step.images || Model.seesImages(item.model),
+        )
+        if (step.aside) {
+          const same = able.find((item) => item.integrationID === mine.integrationID)
+          return same ? { ...mine, credentialID: same.credentialID } : (able[0] ?? (yield* relief) ?? assigned[0])
+        }
+        if (able.length === 0) return (yield* relief) ?? assigned[0]
+        const kept = able.find(isLast)
+        if (kept) return kept
+        const first =
+          (step.child
+            ? undefined
+            : (able.find((item) => sameModel(item, mine) && item.credentialID === from) ??
+              able.find((item) => sameModel(item, mine)))) ?? able[0]!
+        if (!step.child || settings.spread === false) return first
+        return yield* lightest(
+          able.filter((item) => sameModel(item, first)),
+          step.sessionID,
+        )
+      }
+      if (!settings.enabled || from === undefined) return undefined
+      const usable = yield* Effect.filter(
+        list.filter((account) => account.enabled && !account.needsAuth),
+        free,
+      )
+      if (last?.credentialID === from && freeNow) return undefined
+      const offers = usable
+        .filter((account) => account.credentialID !== from)
+        .flatMap((account): TakeOver[] => {
+          if (account.integrationID === mine.integrationID) return [{ ...mine, credentialID: account.credentialID }]
+          const served = serving(byIntegration.get(account.integrationID) ?? [], account.model, step)
+          return served ? [{ credentialID: account.credentialID, integrationID: account.integrationID, ...served }] : []
+        })
+      const kept = offers.find(isLast)
+      if (kept) return kept
+      if (!freeNow) return offers[0] ?? (yield* relief)
+      if (!step.child || settings.spread === false) return undefined
+      // Only accounts of the same kind: a subscription's work never goes to a key that is billed by use.
+      const method = list.find((account) => account.credentialID === from)?.method
+      const peers = usable.filter(
+        (account) =>
+          account.credentialID !== from && account.integrationID === mine.integrationID && account.method === method,
+      )
+      return yield* lightest(
+        [from, ...peers.map((account) => account.credentialID)].map((credentialID) => ({ ...mine, credentialID })),
+        step.sessionID,
+      )
+    })
+
+    const route = Effect.fn("AccountRotation.route")(function* (step: Step) {
+      if (step.aside) return yield* find(step, undefined)
+      const now = yield* Clock.currentTimeMillis
+      const basis = `${step.agent ?? ""} ${step.credentialID ?? ""} ${key(step)}`
+      const last = limits.served.get(step.sessionID)
+      const found = yield* find(step, last && last.basis === basis && now - last.at < CACHE_MS ? last : undefined)
+      const credentialID = found?.credentialID ?? step.credentialID
+      if (credentialID === undefined) return undefined
+      limits.served.set(step.sessionID, { credentialID, model: key(found ?? step), basis, at: now })
+      // Only the last minutes matter, so records of Sessions gone quiet are dropped as others come in.
+      for (const [id, item] of limits.served) if (now - item.at >= CACHE_MS) limits.served.delete(id)
+      return found && (found.credentialID !== step.credentialID || key(found) !== key(step)) ? found : undefined
     })
 
     const choices = Effect.fn("AccountRotation.choices")(function* (from: Credential.ID, needs?: Needs) {
       const byIntegration = yield* modelsByIntegration()
       const list = yield* accounts(byIntegration)
       const limited = list.find((account) => account.credentialID === from)
-      const free = yield* Effect.filter(list, (account) =>
-        account.credentialID === from || account.needsAuth
-          ? Effect.succeed(false)
-          : limits.until(account.credentialID).pipe(Effect.map((until) => until === undefined)),
+      const others = yield* Effect.filter(
+        list.filter((account) => account.credentialID !== from && !account.needsAuth),
+        free,
       )
+      const assigned = yield* own(needs?.agent, list, byIntegration)
+      const awaited = yield* Effect.forEach(
+        assigned.length > 0
+          ? assigned
+          : list.filter((account) => account.credentialID === from || (account.enabled && !account.needsAuth)),
+        (account) => limits.until(account.credentialID),
+      )
+      const ends = awaited.filter((until) => until !== undefined)
       return {
         from: limited?.label,
-        accounts: free.flatMap((account): Choice[] => {
+        ...(ends.length === 0 ? {} : { back: Math.min(...ends) }),
+        accounts: others.flatMap((account): Choice[] => {
           const shown = {
             credentialID: account.credentialID,
             integrationID: account.integrationID,
@@ -219,34 +364,55 @@ export const layer = Layer.effect(
       }
     })
 
+    const ready = Effect.fn("AccountRotation.ready")(function* (from: Credential.ID, needs?: Needs) {
+      // Whatever model the next attempt runs on, any account able to take over is enough to retry at once.
+      const byIntegration = yield* modelsByIntegration()
+      const list = yield* accounts(byIntegration)
+      const assigned = yield* own(needs?.agent, list, byIntegration)
+      if (assigned.length > 0) {
+        const able = assigned.filter((item) => !needs?.images || Model.seesImages(item.model))
+        return (yield* Effect.filter(able, free)).length > 0
+      }
+      if (!(yield* limits.settings()).enabled) return false
+      const limited = list.find((account) => account.credentialID === from)
+      const able = list.filter(
+        (account) =>
+          account.credentialID !== from &&
+          account.enabled &&
+          !account.needsAuth &&
+          // `route` skips it too: retrying for it would come back to the limited account at once, again and again.
+          (account.integrationID === limited?.integrationID ||
+            serving(byIntegration.get(account.integrationID) ?? [], account.model, needs) !== undefined),
+      )
+      return (yield* Effect.filter(able, free)).length > 0
+    })
+
     return Service.of({
       info,
       update: Effect.fn("AccountRotation.update")(function* (settings) {
-        yield* limits.save(settings)
+        const saved = yield* limits.settings()
+        const agents = settings.agents ?? saved.agents
+        const spread = settings.spread ?? saved.spread
+        yield* limits.save({
+          enabled: settings.enabled,
+          entries: settings.entries,
+          ...(agents === undefined ? {} : { agents: kept(agents) }),
+          ...(spread === undefined ? {} : { spread }),
+        })
         return yield* info()
       }),
-      takeOver,
+      route,
+      assigned: Effect.fn("AccountRotation.assigned")(function* (agent) {
+        const byIntegration = yield* modelsByIntegration()
+        return (yield* own(agent, yield* accounts(byIntegration), byIntegration)).length > 0
+      }),
       choices,
       rotate: Effect.fn("AccountRotation.rotate")(function* (credentialID, reason, needs) {
         if (credentialID === undefined || !AccountLimits.isLimit(reason)) return false
         yield* limits.mark(credentialID, reason)
-        // Whatever model the next attempt runs on, any account able to take over is enough to retry at once.
-        const byIntegration = yield* modelsByIntegration()
-        if (!(yield* limits.settings()).enabled) return false
-        const list = yield* accounts(byIntegration)
-        const from = list.find((account) => account.credentialID === credentialID)
-        for (const account of list) {
-          if (account.credentialID === credentialID || !account.enabled || account.needsAuth) continue
-          // `takeOver` skips it too: retrying for it would come back to the limited account at once, again and again.
-          if (
-            account.integrationID !== from?.integrationID &&
-            !serving(byIntegration.get(account.integrationID) ?? [], account.model, needs)
-          )
-            continue
-          if ((yield* limits.until(account.credentialID)) === undefined) return true
-        }
-        return false
+        return yield* ready(credentialID, needs)
       }),
+      ready,
     })
   }),
 )
@@ -254,8 +420,37 @@ export const layer = Layer.effect(
 export const node = makeLocationNode({
   service: Service,
   layer,
-  deps: [AccountLimits.node, Integration.node, Provider.node, Model.node],
+  deps: [AccountLimits.node, AccountUsage.node, Integration.node, Location.node, Provider.node, Model.node],
 })
+
+const key = (item: Pick<TakeOver, "model" | "variant">) =>
+  `${item.model.providerID}/${item.model.id}#${item.variant ?? ""}`
+
+const sameModel = (a: Pick<TakeOver, "model">, b: Pick<TakeOver, "model">) =>
+  a.model.providerID === b.model.providerID && a.model.id === b.model.id
+
+/** An agent without accounts follows the general order: it has nothing to save. */
+const kept = (agents: Schema.Agents) => Object.fromEntries(Object.entries(agents).filter((item) => item[1].length > 0))
+
+/** The account serving this very model, when its provider still has it. */
+function offer(
+  account: { readonly credentialID: Credential.ID; readonly integrationID: Integration.ID },
+  ref: Model.Ref,
+  byIntegration: ReadonlyMap<string, Model.Info[]>,
+): TakeOver[] {
+  const model = byIntegration
+    .get(account.integrationID)
+    ?.find((item) => item.providerID === ref.providerID && item.id === ref.id)
+  if (!model) return []
+  return [
+    {
+      credentialID: account.credentialID,
+      integrationID: account.integrationID,
+      model,
+      ...(ref.variant === undefined ? {} : { variant: ref.variant }),
+    },
+  ]
+}
 
 /**
  * The model an account serves another provider's Session with: the one chosen for it, else its provider's first. When

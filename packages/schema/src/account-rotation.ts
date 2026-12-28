@@ -19,11 +19,29 @@ export const Setting = Schema.Struct({
   model: optional(Ref),
 }).annotate({ identifier: "AccountRotation.Setting" })
 
+/** An account an agent works with, and the model it serves that agent with. */
+export interface AgentChoice extends Schema.Schema.Type<typeof AgentChoice> {}
+export const AgentChoice = Schema.Struct({
+  credentialID: Credential.ID,
+  model: Ref,
+}).annotate({ identifier: "AccountRotation.AgentChoice" })
+
+/**
+ * The accounts and models each agent works with, in the order the agent goes through them: by agent ID, or by
+ * `<project>#<agent ID>` for an agent a project defines, since two projects can each have an agent of the same name.
+ */
+export const Agents = Schema.Record(Schema.String, Schema.Array(AgentChoice))
+export type Agents = typeof Agents.Type
+
 export interface Settings extends Schema.Schema.Type<typeof Settings> {}
 export const Settings = Schema.Struct({
-  /** Whether accounts take over from one another at all. */
+  /** Whether accounts take over from one another at all. An agent with accounts of its own goes through those anyway. */
   enabled: Schema.Boolean,
   entries: Schema.Array(Setting),
+  /** An agent left out follows the general order. Unset, the agents already saved stay as they are. */
+  agents: optional(Agents),
+  /** Whether agents working for another share the work out over the free accounts. On when unset. */
+  spread: optional(Schema.Boolean),
 }).annotate({ identifier: "AccountRotation.Settings" })
 
 /** A model an account can serve a Session with. */
@@ -56,6 +74,10 @@ export interface Info extends Schema.Schema.Type<typeof Info> {}
 export const Info = Schema.Struct({
   enabled: Schema.Boolean,
   entries: Schema.Array(Entry),
+  agents: Agents,
+  /** What stands for the open project in the keys of `agents`. */
+  project: Schema.String,
+  spread: Schema.Boolean,
   /** The models each provider's accounts can serve with, per integration ID. */
   models: Schema.Record(Schema.String, Schema.Array(ModelChoice)),
 }).annotate({ identifier: "AccountRotation.Info" })

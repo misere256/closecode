@@ -424,7 +424,12 @@ const layer = Layer.effect(
                 model: loaded.model.ref,
                 hook: prepared.retry,
                 retry: proposed,
-                ...accounts.refused({ sessionID, credentialID: loaded.model.credentialID, reason: cause.reason }),
+                ...accounts.refused({
+                  sessionID,
+                  credentialID: loaded.model.credentialID,
+                  model: loaded.model.ref,
+                  reason: cause.reason,
+                }),
               }),
             recoverContinuation,
             recoverOverflow: Effect.suspend(() =>

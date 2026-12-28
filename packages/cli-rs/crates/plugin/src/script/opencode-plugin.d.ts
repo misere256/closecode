@@ -1029,6 +1029,11 @@ declare module "opencode:plugin" {
 
   export type AbsolutePath = string
 
+  export type AccountRotationAgentChoice = {
+    credentialID: CredentialID
+    model: ModelRef
+  }
+
   export type AccountRotationEntry = {
     credentialID: CredentialID
     integrationID: IntegrationID
@@ -1044,6 +1049,9 @@ declare module "opencode:plugin" {
   export type AccountRotationInfo = {
     enabled: boolean
     entries: AccountRotationEntry[]
+    agents: Record<string, AccountRotationAgentChoice[]>
+    project: string
+    spread: boolean
     models: Record<string, AccountRotationModelChoice[]>
   }
 
@@ -5706,6 +5714,8 @@ declare module "opencode:plugin" {
           location?: { directory?: string }
           enabled: boolean
           entries: AccountRotationSetting[]
+          agents?: Record<string, AccountRotationAgentChoice[]>
+          spread?: boolean
         }) => Promise<{
           location: LocationPublicRef
           data: AccountRotationInfo
