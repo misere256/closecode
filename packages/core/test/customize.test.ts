@@ -126,12 +126,27 @@ describe("Customize", () => {
     const permissions = [{ action: "edit", resource: "*", effect: "deny" as const }]
     await Customize.saveAgent(
       r,
+      agent({ id: created.id, name: "Pub", model: "acme/large#high", permissions, team: ["writer", "designer"] }),
+      new Set(),
+    )
+    // Saving without saying who works for it leaves its team alone; an empty list ends it.
+    await Customize.saveAgent(
+      r,
       agent({ id: created.id, name: "Pub", model: "acme/large#high", permissions }),
       new Set(),
     )
     const edited = (await Customize.snapshot(r, true)).agents
     expect(edited).toHaveLength(1)
-    expect(edited[0]).toMatchObject({ id: "creatifs-pub", name: "Pub", model: "acme/large#high", permissions })
+    expect(edited[0]).toMatchObject({
+      id: "creatifs-pub",
+      name: "Pub",
+      model: "acme/large#high",
+      permissions,
+      team: ["writer", "designer"],
+    })
+    await Customize.saveAgent(r, agent({ id: created.id, team: [] }), new Set())
+    expect((await Customize.snapshot(r, true)).agents[0]?.team).toEqual([])
+    expect(await readFile(file, "utf8")).not.toContain("team")
 
     await Customize.removeAgent(r, { scope: "global", id: created.id })
     expect((await Customize.snapshot(r, true)).agents).toHaveLength(0)

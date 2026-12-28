@@ -2798,6 +2798,7 @@ export function make(options: ClientOptions) {
                       model: input["model"],
                       disabled: input["disabled"],
                       permissions: input["permissions"],
+                      team: input["team"],
                     },
                     successStatus: 204,
                     declaredStatuses: [400, 401, 404, 503],

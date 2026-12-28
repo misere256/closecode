@@ -2792,6 +2792,7 @@ const EndpointExperimentalConfigExperimentalCustomizeAgentSave =
           model: input["model"],
           disabled: input["disabled"],
           permissions: input["permissions"],
+          team: input["team"],
         },
       }).pipe(Effect.mapError(mapClientError)),
     )

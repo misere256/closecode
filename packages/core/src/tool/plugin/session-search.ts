@@ -34,6 +34,10 @@ export const SearchInput = Schema.Struct({
 
 export const ReadInput = Schema.Struct({
   sessionID: Session.ID.annotate({ description: "Session to read." }),
+  digest: Schema.optionalKey(Schema.Boolean).annotate({
+    description:
+      "Only the gist: what was asked, each turn's final answer and the files written. Start with it to learn what another session or agent did, then read the messages you need by messageID.",
+  }),
   messageID: Schema.optionalKey(SessionMessage.ID).annotate({
     description: "Anchor message, from session.search or a cursor. Omit to start from the newest or oldest message.",
   }),

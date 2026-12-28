@@ -13,6 +13,7 @@ import { SessionMessage } from "../message.js"
 import type { SessionSchema } from "../schema.js"
 import type { SessionStore } from "../store.js"
 import { SubagentCompletion } from "../subagent-completion.js"
+import { SessionTeam } from "../../team/roster.js"
 
 export type Outcome =
   | { readonly type: "succeeded" }
@@ -432,7 +433,10 @@ export const make = (deps: Deps) => {
       ? yield* deps.jobs.prepareSubagentReport(sessionID, period?.boundGeneration)
       : undefined
     const initial = yield* deps.store.get(sessionID)
-    const marker = initial ? CodeModeAgents.sessionMarker(sessionID, initial.metadata) : undefined
+    // Fork (see FORK.md): a team tells its lead about the work of its members once, when it has all ended.
+    const marker = initial
+      ? (CodeModeAgents.sessionMarker(sessionID, initial.metadata) ?? SessionTeam.marker(initial))
+      : undefined
     const liveJob = flagOffAtDrain ? false : (yield* deps.jobs.get(sessionID))?.status === "running"
     const reportEligible =
       initial?.parentID !== undefined && !Automation.isRunSession(sessionID) && (marker === undefined || liveJob)

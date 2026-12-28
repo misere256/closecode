@@ -365,6 +365,8 @@ pub struct AgentInfo {
     pub color: Option<AgentColor>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steps: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub team: Option<Vec<AgentID>>,
     pub permissions: PermissionRuleset,
 }
 
@@ -14393,6 +14395,8 @@ pub struct ConfigEntryDocumentInfoAgentsValue {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steps: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub team: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub disabled: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub permissions: Option<PermissionRuleset>,
@@ -15549,6 +15553,7 @@ pub struct CustomizeAgent {
     pub model: Option<String>,
     pub disabled: bool,
     pub permissions: PermissionRuleset,
+    pub team: Vec<String>,
     pub path: String,
 }
 
@@ -15677,6 +15682,7 @@ pub struct ExperimentalConfigExperimentalCustomizeAgentSaveInput {
     pub model: Option<String>,
     pub disabled: bool,
     pub permissions: PermissionRuleset,
+    pub team: Option<Vec<String>>,
 }
 
 /// Input of `Client::experimental_config_experimental_customize_agent_remove`.

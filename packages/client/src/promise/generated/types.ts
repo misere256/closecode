@@ -3090,6 +3090,7 @@ export type ConfigEntry =
             hidden?: boolean
             color?: string
             steps?: number
+            team?: Array<string>
             disabled?: boolean
             permissions?: PermissionRuleset
           }
@@ -3335,6 +3336,7 @@ export type CustomizeAgent = {
   model: string | null
   disabled: boolean
   permissions: PermissionRuleset
+  team: Array<string>
   path: string
 }
 
@@ -3460,6 +3462,7 @@ export type AgentInfo = {
   hidden: boolean
   color?: AgentColor
   steps?: number
+  team?: Array<AgentID>
   permissions: PermissionRuleset
 }
 
@@ -6267,6 +6270,7 @@ export type ExperimentalConfigExperimentalCustomizeAgentSaveInput = {
     readonly resource: string
     readonly effect: "allow" | "deny" | "ask"
   }>
+  readonly team?: ReadonlyArray<string> | undefined
 }
 
 export type ExperimentalConfigExperimentalCustomizeAgentSaveOutput = void

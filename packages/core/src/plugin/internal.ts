@@ -72,6 +72,7 @@ import { SessionContext } from "../session/context.js"
 import { SessionInstructions } from "../session/instructions.js"
 import { SessionSearch } from "../session/search.js"
 import { SessionSearchBuild } from "../session/search-build.js"
+import { SessionTeam } from "../team/roster.js"
 import { SessionStore } from "../session/store.js"
 import { SubagentJob } from "../session/subagent-job.js"
 import { SharedCache } from "../shared-cache.js"
@@ -128,6 +129,7 @@ import { ForkNoticePlugin } from "./fork-notice.js"
 import { HomeMemoryPlugin } from "./home-memory.js"
 import { PlanPlugin } from "./plan.js"
 import { GoalPlugin } from "./goal.js"
+import { TeamPlugin } from "./team.js"
 import { ModelsDevPlugin } from "./models-dev.js"
 import { McpCodeModeDefaultsPlugin } from "./mcp-codemode-defaults.js"
 import { ProviderPlugins } from "./provider.js"
@@ -208,6 +210,7 @@ const nodes = [
   SessionSearch.node,
   SessionSearchBuild.node,
   SessionStore.node,
+  SessionTeam.node,
   SubagentJob.node,
   SharedCache.node,
   Shell.node,
@@ -244,6 +247,7 @@ const pre = [
   PlanPlugin.Plugin,
   CommandPlugin.Plugin,
   GoalPlugin.Plugin,
+  TeamPlugin.Plugin,
   ApprovalsPlugin.Plugin,
   ComputerPlugin.Plugin,
   SkillPlugin.Plugin,

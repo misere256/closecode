@@ -1107,6 +1107,7 @@ declare module "opencode:plugin" {
     hidden: boolean
     color?: AgentColor
     steps?: number
+    team?: AgentID[]
     permissions: PermissionRuleset
   }
 
@@ -1400,6 +1401,7 @@ declare module "opencode:plugin" {
     hidden?: boolean
     color?: string
     steps?: number
+    team?: string[]
     disabled?: boolean
     permissions?: PermissionRuleset
   }
@@ -1819,6 +1821,7 @@ declare module "opencode:plugin" {
     model: string | null
     disabled: boolean
     permissions: PermissionRuleset
+    team: string[]
     path: string
   }
 
@@ -5317,6 +5320,7 @@ declare module "opencode:plugin" {
                 model: string | null
                 disabled: boolean
                 permissions: PermissionRuleset
+                team?: string[]
               }) => Promise<void>
             }
             get: (input?: {

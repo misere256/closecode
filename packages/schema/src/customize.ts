@@ -69,6 +69,8 @@ export class Agent extends Schema.Class<Agent>("Customize.Agent")({
   model: Schema.NullOr(Schema.String),
   disabled: Schema.Boolean,
   permissions: Permission.Ruleset,
+  /** The agents it leads as a team, by ID. */
+  team: Schema.Array(Schema.String),
   path: Schema.String,
 }) {}
 
@@ -129,6 +131,8 @@ export const AgentInput = Schema.Struct({
   model: Schema.NullOr(Schema.String),
   disabled: Schema.Boolean,
   permissions: Permission.Ruleset,
+  /** Unset, the agent keeps the team its file has. */
+  team: optional(Schema.Array(Schema.String)),
 })
 export const AgentRef = Schema.Struct({ scope: Scope, id: Schema.String })
 export const NoteInput = Schema.Struct({

@@ -528,6 +528,7 @@ function agentInfo(value: Agent.Info) {
       body: { ...value.request.body },
     },
     permissions: value.permissions.map((permission) => ({ ...permission })),
+    team: value.team && [...value.team],
   }
 }
 

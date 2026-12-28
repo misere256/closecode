@@ -3613,6 +3613,7 @@ export type ExperimentalConfigExperimentalCustomizeGetOutput = {
     readonly model: string | null
     readonly disabled: boolean
     readonly permissions: Permission.Ruleset
+    readonly team: ReadonlyArray<string>
     readonly path: string
   }>
   readonly memory: ReadonlyArray<{
@@ -3716,6 +3717,7 @@ export type ExperimentalConfigExperimentalCustomizeAgentSaveInput = {
   readonly model: string | null
   readonly disabled: boolean
   readonly permissions: Permission.Ruleset
+  readonly team?: ReadonlyArray<string> | undefined
 }
 export type ExperimentalConfigExperimentalCustomizeAgentSaveOutput = void
 export type ExperimentalConfigExperimentalCustomizeAgentSaveOperation<E = never> = (

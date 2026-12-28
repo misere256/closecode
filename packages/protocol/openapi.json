@@ -21722,6 +21722,12 @@
                   },
                   "permissions": {
                     "$ref": "#/components/schemas/Permission.Ruleset"
+                  },
+                  "team": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
                   }
                 },
                 "required": ["scope", "name", "description", "brief", "mode", "model", "disabled", "permissions"],
@@ -22331,6 +22337,12 @@
             "type": "integer",
             "maximum": 9007199254740991,
             "exclusiveMinimum": 0
+          },
+          "team": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Agent.ID"
+            }
           },
           "permissions": {
             "$ref": "#/components/schemas/Permission.Ruleset"
@@ -23550,6 +23562,12 @@
             "type": "integer",
             "maximum": 9007199254740991,
             "exclusiveMinimum": 0
+          },
+          "team": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "disabled": {
             "type": "boolean"
@@ -25353,6 +25371,12 @@
           "permissions": {
             "$ref": "#/components/schemas/Permission.Ruleset"
           },
+          "team": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "path": {
             "type": "string"
           }
@@ -25368,6 +25392,7 @@
           "model",
           "disabled",
           "permissions",
+          "team",
           "path"
         ],
         "additionalProperties": false

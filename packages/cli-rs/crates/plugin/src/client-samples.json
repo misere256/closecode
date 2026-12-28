@@ -230,7 +230,7 @@
 "experimental.config.experimental.customize.mcp.remove":{"location":{"directory":"s3"},"scope":"global","name":"s0"},
 "experimental.config.experimental.customize.plugin.add":{"location":{"directory":"s3"},"scope":"global","package":"s0"},
 "experimental.config.experimental.customize.plugin.remove":{"location":{"directory":"s3"},"scope":"global","package":"s0"},
-"experimental.config.experimental.customize.agent.save":{"location":{"directory":"s3"},"scope":"global","id":"s0","name":"s0","description":"s0","brief":"s0","mode":"subagent","model":"s1","disabled":true,"permissions":[{"action":"s2","resource":"s2","effect":"allow"}]},
+"experimental.config.experimental.customize.agent.save":{"location":{"directory":"s3"},"scope":"global","id":"s0","name":"s0","description":"s0","brief":"s0","mode":"subagent","model":"s1","disabled":true,"permissions":[{"action":"s2","resource":"s2","effect":"allow"}],"team":["s1"]},
 "experimental.config.experimental.customize.agent.remove":{"location":{"directory":"s3"},"scope":"global","id":"s0"},
 "experimental.config.experimental.customize.memory.save":{"location":{"directory":"s3"},"scope":"global","name":"s0","title":"s0","text":"s0"},
 "experimental.config.experimental.customize.memory.remove":{"location":{"directory":"s3"},"scope":"global","name":"s0"}

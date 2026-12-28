@@ -2855,6 +2855,9 @@ pub fn experimental_config_experimental_customize_agent_save(
     call.field("model", &input.model);
     call.field("disabled", &input.disabled);
     call.field("permissions", &input.permissions);
+    if let Some(value) = &input.team {
+        call.field("team", value);
+    }
     call
 }
 
@@ -4366,6 +4369,7 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
                     model: field(input, "model")?,
                     disabled: field(input, "disabled")?,
                     permissions: field(input, "permissions")?,
+                    team: field(input, "team")?,
                 },
             )
             .cast())

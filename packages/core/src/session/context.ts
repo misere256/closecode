@@ -37,6 +37,7 @@ import { modelTools } from "../tool/model-policy.js"
 import { WebSearch } from "../websearch.js"
 import { SessionCwd } from "./cwd.js"
 import { SessionCwdInstructions } from "./cwd-instructions.js"
+import { SessionTeam } from "../team/roster.js"
 import { AgentNotFoundError } from "./error.js"
 import { SessionHistory } from "./history.js"
 import { InstructionEntry } from "./instruction-entry.js"
@@ -140,6 +141,7 @@ const layer = Layer.effect(
     const agentRunner = yield* CodeModeAgents.Service
     const websearch = yield* WebSearch.Service
     const signatures = yield* ThinkingSignature.Service
+    const teams = yield* SessionTeam.Service
 
     const resolveModel = (
       session: SessionSchema.Info,
@@ -235,7 +237,10 @@ const layer = Layer.effect(
       const delegate =
         !Permission.Policy.isActionDenied(policy, "subagent") &&
         (yield* SubagentDepth.reached(session, store, config)) === undefined
-      if (!delegate) available.hidden.add("subagent")
+      // Fork (see FORK.md): a team has one way to share work out, and Sessions without a team don't pay for its tool.
+      const team = yield* teams.load(session)
+      if (!delegate || team) available.hidden.add("subagent")
+      if (!team) available.hidden.add(SessionTeam.TOOL)
       const tools = yield* registry.snapshot(policy, {
         mode,
         services,
@@ -281,6 +286,8 @@ const layer = Layer.effect(
           loaded.cwd,
           loaded.secrets,
           loaded.entries,
+          // The same for the lead and every member, so before what tells them apart.
+          SessionTeam.instructions(team),
           // Last: it changes whenever the user switches agents, so the sources above stay cached.
           AgentInstructions.make(agent.info),
         ]),
@@ -376,6 +383,7 @@ export const node = makeLocationNode({
     SessionRunnerModel.node,
     SessionModelRequest.node,
     SessionStore.node,
+    SessionTeam.node,
     SkillInstructions.node,
     ThinkingSignature.node,
     Tool.node,

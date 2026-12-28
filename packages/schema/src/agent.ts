@@ -40,6 +40,8 @@ export const Info = Schema.Struct({
   hidden: Schema.Boolean,
   color: Color.pipe(optional),
   steps: PositiveInt.pipe(optional),
+  /** The agents it leads as a team in the conversations it runs, by ID. */
+  team: Schema.Array(ID).pipe(optional),
   permissions: Permission.Ruleset,
 })
   .annotate({ identifier: "Agent.Info" })

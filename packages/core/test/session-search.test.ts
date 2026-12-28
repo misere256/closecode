@@ -431,6 +431,63 @@ describe("SessionSearch", () => {
       }),
   )
 
+  // CloseCode (see FORK.md): an agent learns what another conversation did without reading all of it.
+  it.effect("digests a session: its last summary, what was asked, how each turn ended and the files written", () =>
+    Effect.gen(function* () {
+      const { search, addSession, addMessages } = yield* setup
+      yield* addSession({ id: "d", title: "Shop" })
+      const write = (id: string, path: string, isError = false) =>
+        toolPart(id, "write", { path, content: "x" }, "ok", isError)
+      yield* addMessages("d", [
+        user("01", "Covered by the summary"),
+        SessionMessage.CompactionCompleted.make({
+          id: msg("02"),
+          type: "compaction",
+          status: "completed",
+          reason: "auto",
+          summary: "Chose blue",
+          time: { created: DateTime.makeUnsafe(NOW) },
+        }),
+        user("03", "Draw the page"),
+        assistant("04", [textPart("Let me look"), write("a", "look.css"), write("b", "refused.css", true)]),
+        assistant("05", [
+          toolPart(
+            "c",
+            "patch",
+            { patchText: "*** Begin Patch\n*** Update File: look.css\n*** Add File: page.html\n" },
+            "ok",
+          ),
+        ]),
+        assistant("06", [textPart("Page drawn")]),
+        user("07", "Now " + "very ".repeat(400)),
+      ])
+      const digest = yield* search.read({ sessionID: ses("d"), digest: true })
+      expect(digest.files).toEqual(["look.css", "page.html"])
+      expect(digest.messages.map((message) => [message.messageID, message.type])).toEqual([
+        [msg("02"), "compaction"],
+        [msg("03"), "user"],
+        [msg("06"), "assistant"],
+        [msg("07"), "user"],
+      ])
+      expect(digest.messages[2]?.text).toBe("Page drawn")
+      expect(digest.messages[3]?.text?.length).toBeLessThan(700)
+      expect(digest.older).toBeUndefined()
+
+      yield* addSession({ id: "long" })
+      yield* addMessages(
+        "long",
+        Array.from({ length: 15 }, (_, index) => [
+          user(`u${index + 10}`, `Ask ${index}`),
+          assistant(`v${index + 10}`, [textPart(`Answer ${index} ${"x".repeat(5_000)}`)]),
+        ]).flat(),
+      )
+      const long = yield* search.read({ sessionID: ses("long"), digest: true })
+      expect(long.messages).toHaveLength(20)
+      expect(long.older).toBe(msg("u15"))
+      expect(JSON.stringify(long).length).toBeLessThan(12_000)
+    }),
+  )
+
   it.effect("skips corrupt message rows when batch window decode falls back to per-row decoding", () =>
     Effect.gen(function* () {
       const { db, search, addSession, addMessages } = yield* setup

@@ -37,6 +37,7 @@ export async function read(scope: Customize.Scope, directory: string) {
             : null,
           disabled: info.disabled ?? false,
           permissions: info.permissions ?? [],
+          team: info.team ?? [],
           path: file.path,
         }),
       ]
@@ -61,12 +62,14 @@ export async function save(directory: string, input: typeof Customize.AgentInput
     model: input.model,
     disabled: input.disabled,
     permissions: input.permissions,
+    ...(input.team === undefined ? {} : { team: input.team }),
   }
   // The file only holds what was chosen: no empty value.
   if (description === "") delete data.description
   if (input.model === null) delete data.model
   if (!input.disabled) delete data.disabled
   if (input.permissions.length === 0) delete data.permissions
+  if (input.team?.length === 0) delete data.team
   const file = current?.path ?? path.join(directory, "agents", `${id}.md`)
   await mkdir(path.dirname(file), { recursive: true })
   await writeFile(file, matter.stringify(`\n${input.brief.trim()}\n`, data))

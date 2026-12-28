@@ -9,6 +9,7 @@ import type { SessionMessage } from "./message.js"
 import { SessionSchema } from "./schema.js"
 import type { SessionStore } from "./store.js"
 import { SubagentCompletion } from "./subagent-completion.js"
+import { SessionTeam } from "../team/roster.js"
 
 /** Most recently updated idle direct children kept alongside the running ones. */
 export const MAX_IDLE = 10
@@ -48,6 +49,8 @@ export const collect = Effect.fnUntraced(function* (
   // An automation run's child or a Code Mode agent() child reports to no one, so it is listed only while the parent continues it as a subagent.
   const delegated = new Set(outstanding.flatMap((item) => (item.kind === "subagent" ? [item.childSessionID] : [])))
   const entries = children
+    // A team's lead has its own tool for its members, and its instructions name them.
+    .filter((child) => SessionTeam.marker(child) === undefined)
     .filter(
       (child) =>
         (!Automation.isRunSession(child.id) && CodeModeAgents.sessionMarker(child.id, child.metadata) === undefined) ||

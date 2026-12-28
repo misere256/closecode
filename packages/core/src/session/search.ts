@@ -20,6 +20,8 @@ const SNIPPET_CONTEXT = 120
 /** Characters of a tool's input shown in its one-line summary. Full text goes through the tool output limit. */
 const TOOL_SUMMARY_INPUT = 120
 const MAX_MATCHES_PER_SESSION = 3
+// CloseCode (see FORK.md): what a digest keeps. Its last turns are what a reader usually comes for.
+const DIGEST = { turns: 10, recent: 3, asked: 600, answered: 1_500, older: 250, summary: 4_000, steps: 400 }
 
 const VISIBLE_TYPES = ["user", "assistant", "compaction", "shell", "synthetic", "skill"] as const
 const VISIBLE_WITH_SYSTEM = [...VISIBLE_TYPES, "system"] as const
@@ -66,6 +68,8 @@ export const SessionSummary = Schema.Struct({
   directory: Schema.String,
   created: Schema.String,
   updated: Schema.String,
+  /** Tells apart what specialized agents did. */
+  agent: Schema.String.pipe(optional),
   parentID: Session.ID.pipe(optional),
 })
 export type SessionSummary = typeof SessionSummary.Type
@@ -114,6 +118,8 @@ export const ReadOutput = Schema.Struct({
   session: SessionSummary,
   older: SessionMessage.ID.pipe(optional),
   newer: SessionMessage.ID.pipe(optional),
+  /** In a digest: the files the session wrote. */
+  files: Schema.Array(Schema.String).pipe(optional),
   messages: Schema.Array(ReadMessage),
 })
 export type ReadOutput = typeof ReadOutput.Type
@@ -135,6 +141,8 @@ export interface ReadInput {
   readonly direction?: "around" | "before" | "after"
   readonly limit?: number
   readonly full?: boolean
+  /** The gist: what was asked, each turn's final answer and the files written. Ignores the other options. */
+  readonly digest?: boolean
 }
 
 export interface Interface {
@@ -156,7 +164,7 @@ export const layer = Layer.effect(
     })
 
     const read = Effect.fn("SessionSearch.read")(function* (input: ReadInput) {
-      return yield* readSession(db, input)
+      return yield* input.digest ? digestSession(db, input.sessionID) : readSession(db, input)
     })
 
     return Service.of({ search, read })
@@ -396,6 +404,82 @@ const readSession = Effect.fnUntraced(function* (
   )
 })
 
+/**
+ * What another agent has to know of a Session, for a fraction of its length: the summary its own model wrote when it
+ * was compacted, then what the user asked and how each turn ended. The IDs lead to the full messages.
+ */
+const digestSession = Effect.fnUntraced(function* (
+  db: DatabaseService,
+  sessionID: Session.ID,
+): Effect.fn.Return<ReadOutput, SessionNotFoundError> {
+  const session = yield* db.select().from(SessionTable).where(eq(SessionTable.id, sessionID)).get().pipe(Effect.orDie)
+  if (!session) return yield* new SessionNotFoundError({ sessionID })
+  const newest = (type: "compaction" | "user" | "assistant", count: number, after = -1) =>
+    db
+      .select()
+      .from(SessionMessageTable)
+      .where(
+        and(
+          eq(SessionMessageTable.session_id, sessionID),
+          eq(SessionMessageTable.type, type),
+          gt(SessionMessageTable.seq, after),
+        ),
+      )
+      .orderBy(desc(SessionMessageTable.seq))
+      .limit(count)
+      .all()
+      .pipe(
+        Effect.orDie,
+        Effect.flatMap((rows) => decodeWindowRows(db, rows)),
+      )
+
+  const compaction = (yield* newest("compaction", 5)).find(
+    (entry) => entry.message.type === "compaction" && entry.message.status === "completed",
+  )
+  const asked = yield* newest("user", DIGEST.turns + 1, compaction?.row.seq)
+  const turns = asked.slice(0, DIGEST.turns)
+  const steps = yield* newest("assistant", DIGEST.steps, turns.at(-1)?.row.seq ?? compaction?.row.seq)
+  const brief = (entry: DecodedRow, max: number): ReadMessage => {
+    const { calls: _, ...message } = formatMessage(entry.row, entry.message, false)
+    return message.text === undefined ? message : { ...message, text: cap(message.text, max)! }
+  }
+  const messages = turns.flatMap((turn, index) => {
+    const end = turns[index - 1]?.row.seq ?? Infinity
+    const answer = steps.find(
+      (entry) =>
+        entry.row.seq > turn.row.seq &&
+        entry.row.seq < end &&
+        formatMessage(entry.row, entry.message, false).text !== undefined,
+    )
+    const recent = index < DIGEST.recent
+    return [
+      ...(answer ? [brief(answer, recent ? DIGEST.answered : DIGEST.older)] : []),
+      brief(turn, recent ? DIGEST.asked : DIGEST.older),
+    ]
+  })
+  const files = [...new Set(steps.toReversed().flatMap((entry) => writtenFiles(entry.message)))]
+  return {
+    session: toSummary(session),
+    ...(asked.length > turns.length ? { older: turns.at(-1)?.row.id } : {}),
+    ...(files.length > 0 ? { files } : {}),
+    messages: [...(compaction ? [brief(compaction, DIGEST.summary)] : []), ...messages.toReversed()],
+  }
+})
+
+function writtenFiles(message: SessionMessage.MediaInfo) {
+  if (message.type !== "assistant") return []
+  return message.content.flatMap((part) => {
+    if (part.type !== "tool" || part.state.status !== "completed") return []
+    if ((part.name === "edit" || part.name === "write") && typeof part.state.input.path === "string")
+      return [part.state.input.path]
+    if (part.name === "patch" && typeof part.state.input.patchText === "string")
+      return [...part.state.input.patchText.matchAll(/^\*\*\* (?:Add File|Update File|Move to): (.+)$/gm)].map(
+        (match) => match[1]!.trim(),
+      )
+    return []
+  })
+}
+
 type DecodedRow = {
   readonly row: typeof SessionMessageTable.$inferSelect
   readonly message: SessionMessage.MediaInfo
@@ -556,6 +640,7 @@ function toSummary(row: typeof SessionTable.$inferSelect): SessionSummary {
     directory: string
     created: string
     updated: string
+    agent?: string
     parentID?: Session.ID
   } = {
     sessionID: row.id,
@@ -564,6 +649,7 @@ function toSummary(row: typeof SessionTable.$inferSelect): SessionSummary {
     created: formatTime(row.time_created),
     updated: formatTime(row.time_updated),
   }
+  if (row.agent !== null) summary.agent = row.agent
   if (row.parent_id !== null) summary.parentID = row.parent_id
   return summary
 }

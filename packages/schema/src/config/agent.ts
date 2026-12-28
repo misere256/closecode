@@ -27,6 +27,8 @@ export class Info extends Schema.Class<Info>("Config.Agent")({
     optional,
   ),
   steps: PositiveInt.pipe(optional),
+  // CloseCode: the agents it leads as a team, by ID.
+  team: Schema.Array(Schema.String).pipe(optional),
   disabled: Schema.Boolean.pipe(optional),
   permissions: Permission.Ruleset.pipe(optional),
 }) {}
