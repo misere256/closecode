@@ -77,7 +77,17 @@ const signIn = (
       Effect.gen(function* () {
         const executable = yield* ClaudeInstall.ensure(ctx, status, io, answer)
         const dir = path.join(root(), crypto.randomUUID())
-        yield* Effect.promise(() => mkdir(dir, { recursive: true }))
+        const state = { signedIn: false }
+        // A sign-in that failed or was given up leaves no folder. Claude Code may hold it a moment longer.
+        yield* Effect.acquireRelease(
+          Effect.promise(() => mkdir(dir, { recursive: true })),
+          () =>
+            state.signedIn
+              ? Effect.void
+              : Effect.promise(() =>
+                  rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => undefined),
+                ),
+        )
         const login = yield* start(executable, dir, io, method.email)
         // A command that fails before it has an address says why at once.
         const url = yield* Deferred.await(login.url).pipe(
@@ -94,6 +104,7 @@ const signIn = (
             const account = yield* status.signIn(executable, { CLAUDE_CONFIG_DIR: dir })
             if (!account)
               return yield* Effect.fail(new Error("Claude Code finished without a signed-in account. Try again."))
+            state.signedIn = true
             return Credential.OAuth.make({
               type: "oauth",
               methodID: METHOD_ID,
@@ -103,7 +114,7 @@ const signIn = (
               expires: 0,
               metadata: { configDir: dir, ...(account.email ? { email: account.email } : {}) },
             })
-          }).pipe(Effect.tapError(() => Effect.promise(() => rm(dir, { recursive: true, force: true })))),
+          }),
           // Claude Code asks for the code its page shows when the browser cannot reach this machine.
           submit: (text: string) => Effect.sync(() => login.write(text.trim())),
         }

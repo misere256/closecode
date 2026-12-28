@@ -32,6 +32,7 @@ import { Session } from "@opencode/core/session"
 import { SessionInbox } from "@opencode/core/session/inbox"
 import { describe, expect } from "bun:test"
 import { Effect, Option } from "effect"
+import { readdir } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { FakeClaude } from "./lib/fake-claude"
@@ -783,6 +784,7 @@ describe("ClaudeAgentPlugin current sign-in", () => {
       yield* signIn({ [ClaudeInstall.FIELD]: true })
       expect(state.installed).toBe(true)
       expect(yield* asked).toEqual([undefined])
+      expect(yield* Effect.promise(() => readdir(ClaudeSubscription.root()))).toEqual([])
       yield* says("not logged in")
     }),
   )
