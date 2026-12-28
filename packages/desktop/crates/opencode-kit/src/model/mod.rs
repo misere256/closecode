@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use rustc_hash::FxHashMap;
 use serde_json::Value;
 
+mod agent_names;
 mod assistant;
 mod attachment;
 mod automation;
@@ -219,6 +220,8 @@ impl ModelRef {
         if out.is_empty() { "Default model".into() } else { out.join(" ") }
     }
 }
+
+pub use agent_names::{agent_label, learn_agent_name};
 
 pub fn capitalize(s: &str) -> String {
     let mut c = s.chars();

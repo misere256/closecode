@@ -76,6 +76,8 @@ impl<'a> JsonScanner<'a> {
                 }
                 Ok(())
             })?;
+            // Subagents aren't listed here, but a conversation's rows name them too.
+            if let (Some(id), Some(name)) = (&id, &name) { opencode_kit::model::learn_agent_name(id, name); }
             if mode.as_deref() == Some("subagent") || hidden.unwrap_or(false) { return Ok(()); }
             let agent = RawAgent {
                 id: id.as_deref(), name: name.as_deref(), native,

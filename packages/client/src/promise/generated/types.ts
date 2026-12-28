@@ -578,6 +578,8 @@ export type CustomizeSkill = {
   path: string
 }
 
+export type CustomizeNote = { name: string; title: string; text: string | null }
+
 export type CustomizeServer = { scope: "global" | "project"; name: string; config: any }
 
 export type CustomizePlugin = { scope: "global" | "project"; package: string }
@@ -1431,15 +1433,7 @@ export type ConfigModelCapabilities = {
   reasoning?: ConfigModelReasoning
 }
 
-export type CustomizeSnapshot = {
-  editable: boolean
-  project: string | null
-  instructions: Array<CustomizeInstructions>
-  skills: Array<CustomizeSkill>
-  servers: Array<CustomizeServer>
-  plugins: Array<CustomizePlugin>
-  configPaths: { global: string; project: string | null }
-}
+export type CustomizeMemory = { scope: "global" | "project"; directory: string; notes: Array<CustomizeNote> }
 
 export type SessionMessageLocationSwitched = {
   id: SessionMessageID
@@ -3083,7 +3077,9 @@ export type ConfigEntry =
           [x: string]: {
             model?: ConfigModelShort | { providerID: string; model: string; variant?: string }
             request?: { headers?: { [x: string]: string }; body?: { [x: string]: JsonValue } }
+            title?: string
             system?: string
+            instructions?: string
             description?: string
             mode?: "subagent" | "primary" | "all"
             hidden?: boolean
@@ -3323,6 +3319,20 @@ export type ConfigEntry =
     }
   | { type: "directory"; path: AbsolutePath }
 
+export type CustomizeAgent = {
+  scope: "global" | "project"
+  id: string
+  name: string
+  description: string
+  brief: string
+  replaces: boolean
+  mode: "subagent" | "primary" | "all"
+  model: string | null
+  disabled: boolean
+  permissions: PermissionRuleset
+  path: string
+}
+
 export type AutomationAction = AutomationActionPrompt | AutomationActionCode | AutomationActionShell
 
 export type UsageLimitsInfo = {
@@ -3451,6 +3461,18 @@ export type AgentInfo = {
 export type SessionsResponse = {
   data: Array<SessionInfo>
   cursor: { previous?: SessionsCursor | null; next?: SessionsCursor | null }
+}
+
+export type CustomizeSnapshot = {
+  editable: boolean
+  project: string | null
+  instructions: Array<CustomizeInstructions>
+  skills: Array<CustomizeSkill>
+  agents: Array<CustomizeAgent>
+  memory: Array<CustomizeMemory>
+  servers: Array<CustomizeServer>
+  plugins: Array<CustomizePlugin>
+  configPaths: { global: string; project: string | null }
 }
 
 export type AutomationInfo = {
@@ -6214,6 +6236,51 @@ export type ExperimentalConfigExperimentalCustomizePluginRemoveInput = {
 }
 
 export type ExperimentalConfigExperimentalCustomizePluginRemoveOutput = void
+
+export type ExperimentalConfigExperimentalCustomizeAgentSaveInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly scope: "global" | "project"
+  readonly id?: string | undefined
+  readonly name: string
+  readonly description: string
+  readonly brief: string
+  readonly mode: "subagent" | "primary" | "all"
+  readonly model: string | null
+  readonly disabled: boolean
+  readonly permissions: ReadonlyArray<{
+    readonly action: string
+    readonly resource: string
+    readonly effect: "allow" | "deny" | "ask"
+  }>
+}
+
+export type ExperimentalConfigExperimentalCustomizeAgentSaveOutput = void
+
+export type ExperimentalConfigExperimentalCustomizeAgentRemoveInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly scope: "global" | "project"
+  readonly id: string
+}
+
+export type ExperimentalConfigExperimentalCustomizeAgentRemoveOutput = void
+
+export type ExperimentalConfigExperimentalCustomizeMemorySaveInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly scope: "global" | "project"
+  readonly name?: string | undefined
+  readonly title: string
+  readonly text: string
+}
+
+export type ExperimentalConfigExperimentalCustomizeMemorySaveOutput = void
+
+export type ExperimentalConfigExperimentalCustomizeMemoryRemoveInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly scope: "global" | "project"
+  readonly name: string
+}
+
+export type ExperimentalConfigExperimentalCustomizeMemoryRemoveOutput = void
 
 /** @deprecated Use `ExperimentalSessionStatsInput`. Removed in the next minor. */
 export type SessionStatsInput = ExperimentalSessionStatsInput

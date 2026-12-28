@@ -1384,7 +1384,9 @@ declare module "opencode:plugin" {
       headers?: Record<string, string>
       body?: Record<string, unknown>
     }
+    title?: string
     system?: string
+    instructions?: string
     description?: string
     mode?: "subagent" | "primary" | "all"
     hidden?: boolean
@@ -1581,6 +1583,8 @@ declare module "opencode:plugin" {
       location_idle_timeout?: string | false
       machine_relays?: string[] | false
       sandbox?: ConfigExperimentalSandbox
+      computer?: boolean
+      approvals?: "rules" | "auto"
       model_catalog?: boolean
       policies?: Array<{
         action: "provider.use" | "tool.use" | "experimental.tool.auto" | "experimental.permission.save" | "experimental.server.pair" | "integration.connect" | "integration.use" | "mcp.use" | "skill.use" | "plugin.use" | "websearch.use"
@@ -1796,10 +1800,36 @@ declare module "opencode:plugin" {
 
   export type CredentialValue = CredentialOAuth | CredentialKey | CredentialExternal
 
+  export type CustomizeAgentEncoded = {
+    scope: "global" | "project"
+    id: string
+    name: string
+    description: string
+    brief: string
+    replaces: boolean
+    mode: "subagent" | "primary" | "all"
+    model: string | null
+    disabled: boolean
+    permissions: PermissionRuleset
+    path: string
+  }
+
   export type CustomizeInstructionsEncoded = {
     scope: "global" | "project"
     path: string
     text: string
+  }
+
+  export type CustomizeMemoryEncoded = {
+    scope: "global" | "project"
+    directory: string
+    notes: CustomizeNoteEncoded[]
+  }
+
+  export type CustomizeNoteEncoded = {
+    name: string
+    title: string
+    text: string | null
   }
 
   export type CustomizePluginEncoded = {
@@ -1826,6 +1856,8 @@ declare module "opencode:plugin" {
     project: string | null
     instructions: CustomizeInstructionsEncoded[]
     skills: CustomizeSkillEncoded[]
+    agents: CustomizeAgentEncoded[]
+    memory: CustomizeMemoryEncoded[]
     servers: CustomizeServerEncoded[]
     plugins: CustomizePluginEncoded[]
     configPaths: {
@@ -5260,6 +5292,25 @@ declare module "opencode:plugin" {
       config: {
         experimental: {
           customize: {
+            agent: {
+              remove: (input: {
+                location?: { directory?: string }
+                scope: "global" | "project"
+                id: string
+              }) => Promise<void>
+              save: (input: {
+                location?: { directory?: string }
+                scope: "global" | "project"
+                id?: string
+                name: string
+                description: string
+                brief: string
+                mode: "subagent" | "primary" | "all"
+                model: string | null
+                disabled: boolean
+                permissions: PermissionRuleset
+              }) => Promise<void>
+            }
             get: (input?: {
               location?: { directory?: string }
             }) => Promise<CustomizeSnapshotEncoded>
@@ -5279,6 +5330,20 @@ declare module "opencode:plugin" {
                 scope: "global" | "project"
                 name: string
                 config: McpLocalConfigEncoded | McpRemoteConfigEncoded
+              }) => Promise<void>
+            }
+            memory: {
+              remove: (input: {
+                location?: { directory?: string }
+                scope: "global" | "project"
+                name: string
+              }) => Promise<void>
+              save: (input: {
+                location?: { directory?: string }
+                scope: "global" | "project"
+                name?: string
+                title: string
+                text: string
               }) => Promise<void>
             }
             plugin: {
@@ -5318,6 +5383,8 @@ declare module "opencode:plugin" {
             mcp_apps?: boolean | null
             env_secrets?: boolean | null
             sandbox?: ConfigExperimentalSandbox | null
+            computer?: boolean | null
+            approvals?: "rules" | "auto" | null
             model_catalog?: boolean | null
           }
         }) => Promise<void>

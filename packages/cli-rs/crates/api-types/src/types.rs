@@ -14364,7 +14364,11 @@ pub struct ConfigEntryDocumentInfoAgentsValue {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request: Option<ConfigEntryDocumentInfoAgentsValueRequest>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub system: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instructions: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -15520,6 +15524,37 @@ pub struct CustomizeSkill {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CustomizeAgent {
+    pub scope: CustomizeInstructionsScope,
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub brief: String,
+    pub replaces: bool,
+    pub mode: AgentInfoMode,
+    #[serde(default)]
+    pub model: Option<String>,
+    pub disabled: bool,
+    pub permissions: PermissionRuleset,
+    pub path: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct CustomizeNote {
+    pub name: String,
+    pub title: String,
+    #[serde(default)]
+    pub text: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CustomizeMemory {
+    pub scope: CustomizeInstructionsScope,
+    pub directory: String,
+    pub notes: Vec<CustomizeNote>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CustomizeServer {
     pub scope: CustomizeInstructionsScope,
     pub name: String,
@@ -15546,6 +15581,8 @@ pub struct CustomizeSnapshot {
     pub project: Option<String>,
     pub instructions: Vec<CustomizeInstructions>,
     pub skills: Vec<CustomizeSkill>,
+    pub agents: Vec<CustomizeAgent>,
+    pub memory: Vec<CustomizeMemory>,
     pub servers: Vec<CustomizeServer>,
     pub plugins: Vec<CustomizePlugin>,
     #[serde(rename = "configPaths")]
@@ -15612,6 +15649,47 @@ pub struct ExperimentalConfigExperimentalCustomizePluginRemoveInput {
     pub location: Option<LocationQueryInput>,
     pub scope: CustomizeInstructionsScope,
     pub package: String,
+}
+
+/// Input of `Client::experimental_config_experimental_customize_agent_save`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExperimentalConfigExperimentalCustomizeAgentSaveInput {
+    pub location: Option<LocationQueryInput>,
+    pub scope: CustomizeInstructionsScope,
+    pub id: Option<String>,
+    pub name: String,
+    pub description: String,
+    pub brief: String,
+    pub mode: AgentInfoMode,
+    pub model: Option<String>,
+    pub disabled: bool,
+    pub permissions: PermissionRuleset,
+}
+
+/// Input of `Client::experimental_config_experimental_customize_agent_remove`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExperimentalConfigExperimentalCustomizeAgentRemoveInput {
+    pub location: Option<LocationQueryInput>,
+    pub scope: CustomizeInstructionsScope,
+    pub id: String,
+}
+
+/// Input of `Client::experimental_config_experimental_customize_memory_save`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExperimentalConfigExperimentalCustomizeMemorySaveInput {
+    pub location: Option<LocationQueryInput>,
+    pub scope: CustomizeInstructionsScope,
+    pub name: Option<String>,
+    pub title: String,
+    pub text: String,
+}
+
+/// Input of `Client::experimental_config_experimental_customize_memory_remove`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExperimentalConfigExperimentalCustomizeMemoryRemoveInput {
+    pub location: Option<LocationQueryInput>,
+    pub scope: CustomizeInstructionsScope,
+    pub name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]

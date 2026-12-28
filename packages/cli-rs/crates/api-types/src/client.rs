@@ -2825,6 +2825,89 @@ pub fn experimental_config_experimental_customize_plugin_remove(
     call
 }
 
+/// `PUT /api/experimental/customize/agent` (`experimental.customize.agent.save`)
+pub fn experimental_config_experimental_customize_agent_save(
+    input: &ExperimentalConfigExperimentalCustomizeAgentSaveInput,
+) -> Call<()> {
+    let mut call =
+        Call::new("PUT", "/api/experimental/customize/agent".to_owned(), Reply::Empty, 204, &[400, 401, 404, 503]);
+    call.object();
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call.field("scope", &input.scope);
+    if let Some(value) = &input.id {
+        call.field("id", value);
+    }
+    call.field("name", &input.name);
+    call.field("description", &input.description);
+    call.field("brief", &input.brief);
+    call.field("mode", &input.mode);
+    call.field("model", &input.model);
+    call.field("disabled", &input.disabled);
+    call.field("permissions", &input.permissions);
+    call
+}
+
+/// `POST /api/experimental/customize/agent/remove` (`experimental.customize.agent.remove`)
+pub fn experimental_config_experimental_customize_agent_remove(
+    input: &ExperimentalConfigExperimentalCustomizeAgentRemoveInput,
+) -> Call<()> {
+    let mut call = Call::new(
+        "POST",
+        "/api/experimental/customize/agent/remove".to_owned(),
+        Reply::Empty,
+        204,
+        &[400, 401, 404, 503],
+    );
+    call.object();
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call.field("scope", &input.scope);
+    call.field("id", &input.id);
+    call
+}
+
+/// `PUT /api/experimental/customize/memory` (`experimental.customize.memory.save`)
+pub fn experimental_config_experimental_customize_memory_save(
+    input: &ExperimentalConfigExperimentalCustomizeMemorySaveInput,
+) -> Call<()> {
+    let mut call =
+        Call::new("PUT", "/api/experimental/customize/memory".to_owned(), Reply::Empty, 204, &[400, 401, 404, 503]);
+    call.object();
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call.field("scope", &input.scope);
+    if let Some(value) = &input.name {
+        call.field("name", value);
+    }
+    call.field("title", &input.title);
+    call.field("text", &input.text);
+    call
+}
+
+/// `POST /api/experimental/customize/memory/remove` (`experimental.customize.memory.remove`)
+pub fn experimental_config_experimental_customize_memory_remove(
+    input: &ExperimentalConfigExperimentalCustomizeMemoryRemoveInput,
+) -> Call<()> {
+    let mut call = Call::new(
+        "POST",
+        "/api/experimental/customize/memory/remove".to_owned(),
+        Reply::Empty,
+        204,
+        &[400, 401, 404, 503],
+    );
+    call.object();
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call.field("scope", &input.scope);
+    call.field("name", &input.name);
+    call
+}
+
 /// Builds a request from its operation name and JSON input, or returns `None` for an unknown operation.
 #[cfg(feature = "probe")]
 pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_json::Value>, String>> {
@@ -4252,6 +4335,55 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
                     location: field(input, "location")?,
                     scope: field(input, "scope")?,
                     package: field(input, "package")?,
+                },
+            )
+            .cast())
+        })()),
+        "experimental.config.experimental.customize.agent.save" => Some((|| {
+            Ok(experimental_config_experimental_customize_agent_save(
+                &ExperimentalConfigExperimentalCustomizeAgentSaveInput {
+                    location: field(input, "location")?,
+                    scope: field(input, "scope")?,
+                    id: field(input, "id")?,
+                    name: field(input, "name")?,
+                    description: field(input, "description")?,
+                    brief: field(input, "brief")?,
+                    mode: field(input, "mode")?,
+                    model: field(input, "model")?,
+                    disabled: field(input, "disabled")?,
+                    permissions: field(input, "permissions")?,
+                },
+            )
+            .cast())
+        })()),
+        "experimental.config.experimental.customize.agent.remove" => Some((|| {
+            Ok(experimental_config_experimental_customize_agent_remove(
+                &ExperimentalConfigExperimentalCustomizeAgentRemoveInput {
+                    location: field(input, "location")?,
+                    scope: field(input, "scope")?,
+                    id: field(input, "id")?,
+                },
+            )
+            .cast())
+        })()),
+        "experimental.config.experimental.customize.memory.save" => Some((|| {
+            Ok(experimental_config_experimental_customize_memory_save(
+                &ExperimentalConfigExperimentalCustomizeMemorySaveInput {
+                    location: field(input, "location")?,
+                    scope: field(input, "scope")?,
+                    name: field(input, "name")?,
+                    title: field(input, "title")?,
+                    text: field(input, "text")?,
+                },
+            )
+            .cast())
+        })()),
+        "experimental.config.experimental.customize.memory.remove" => Some((|| {
+            Ok(experimental_config_experimental_customize_memory_remove(
+                &ExperimentalConfigExperimentalCustomizeMemoryRemoveInput {
+                    location: field(input, "location")?,
+                    scope: field(input, "scope")?,
+                    name: field(input, "name")?,
                 },
             )
             .cast())

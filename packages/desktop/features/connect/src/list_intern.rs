@@ -452,7 +452,7 @@ pub(crate) fn write_slim_agent_item(arr: &mut ArrWriter<'_>, a: &RawAgent<'_>) -
     let mid = a.model_id.filter(|s| !s.is_empty());
     arr.item(|buf| {
         write_obj(buf, |m| {
-            if let Some(id) = a.id { m.str("id", id)?; } else { m.opt_str("name", name)?; }
+            if let Some(id) = a.id { m.str("id", id)?; m.opt_str("name", a.name)?; } else { m.opt_str("name", name)?; }
             if let Some(native) = a.native { m.bool("native", native); }
             if (a.id.is_some() || name.is_some()) && let Some(mid) = mid {
                 m.obj("model", |mm| {
@@ -466,8 +466,7 @@ pub(crate) fn write_slim_agent_item(arr: &mut ArrWriter<'_>, a: &RawAgent<'_>) -
     })
 }
 
-/// Drops subagents, hidden agents, system prompts, and tool schemas; keeps only `id` (or fallback
-/// `name`), `native`, and `model.{id,providerID,variant}` in fixed key order
+/// Drops subagents, hidden agents, system prompts, and tool schemas; keeps only `id`, `name`, `native`, and `model.{id,providerID,variant}` in fixed key order
 /// (mirrors `parse_agents_value` in `crates/opencode-pickers/src/parse_stream.rs`).
 fn write_slim_agents(raw: &Value, out: &mut Vec<u8>) -> JsonResult {
     let items = raw.as_array().map_or(&[][..], Vec::as_slice);

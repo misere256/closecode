@@ -12,8 +12,23 @@ async function roots() {
   const project = path.join(base, "project")
   await mkdir(global, { recursive: true })
   await mkdir(project, { recursive: true })
-  return { global, project }
+  return {
+    global,
+    project,
+    memory: { global: path.join(base, "memory"), project: path.join(base, "memory", "projects", "shop-1") },
+  }
 }
+const agent = (input: Partial<Parameters<typeof Customize.saveAgent>[1]>) => ({
+  scope: "global" as const,
+  name: "Créatifs & pub",
+  description: "Write ads: hooks, visuals",
+  brief: "Know the offer first.",
+  mode: "all" as const,
+  model: null,
+  disabled: false,
+  permissions: [],
+  ...input,
+})
 afterEach(async () => {
   await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
 })
@@ -87,6 +102,104 @@ describe("Customize", () => {
     await Customize.removePlugin(r, { scope: "global", package: "opencode-foo@1.0.0" })
     snap = await Customize.snapshot(r, true)
     expect(snap.plugins).toHaveLength(0)
+  })
+
+  test("creates an agent under an id made from its name, then edits and removes it", async () => {
+    const r = await roots()
+    await Customize.saveAgent(r, agent({}), new Set())
+    const file = path.join(r.global, "agents", "creatifs-pub.md")
+    const text = await readFile(file, "utf8")
+    expect(text).toContain("body: instructions")
+    expect(text).not.toContain("permissions")
+    const created = (await Customize.snapshot(r, true)).agents[0]!
+    expect(created).toMatchObject({
+      scope: "global",
+      id: "creatifs-pub",
+      name: "Créatifs & pub",
+      description: "Write ads: hooks, visuals",
+      brief: "Know the offer first.",
+      replaces: false,
+      mode: "all",
+      model: null,
+    })
+
+    const permissions = [{ action: "edit", resource: "*", effect: "deny" as const }]
+    await Customize.saveAgent(
+      r,
+      agent({ id: created.id, name: "Pub", model: "acme/large#high", permissions }),
+      new Set(),
+    )
+    const edited = (await Customize.snapshot(r, true)).agents
+    expect(edited).toHaveLength(1)
+    expect(edited[0]).toMatchObject({ id: "creatifs-pub", name: "Pub", model: "acme/large#high", permissions })
+
+    await Customize.removeAgent(r, { scope: "global", id: created.id })
+    expect((await Customize.snapshot(r, true)).agents).toHaveLength(0)
+  })
+
+  test("a new agent never takes an id in use", async () => {
+    const r = await roots()
+    await Customize.saveAgent(r, agent({ name: "Build" }), new Set(["build"]))
+    await Customize.saveAgent(r, agent({ name: "Build" }), new Set(["build"]))
+    expect((await Customize.snapshot(r, true)).agents.map((item) => item.id).toSorted()).toEqual(["build-2", "build-3"])
+  })
+
+  test("keeps what a hand-written agent file says beyond the form", async () => {
+    const r = await roots()
+    const file = path.join(r.project, ".opencode", "agent", "team", "review.md")
+    await mkdir(path.dirname(file), { recursive: true })
+    await writeFile(file, "---\nmodel: acme/large\nvariant: high\nsteps: 12\ncolor: '#112233'\n---\nReview only.\n")
+    const [found] = (await Customize.snapshot(r, true)).agents
+    expect(found).toMatchObject({ id: "team/review", replaces: true, model: "acme/large#high" })
+    await Customize.saveAgent(
+      r,
+      agent({ scope: "project", id: "team/review", name: "Review", brief: "Review.", model: "acme/large#high" }),
+      new Set(["team/review"]),
+    )
+    const text = await readFile(file, "utf8")
+    expect(text).toContain("steps: 12")
+    expect(text).toContain("#112233")
+    expect(text).not.toContain("body:")
+    expect((await Customize.snapshot(r, true)).agents[0]).toMatchObject({ replaces: true, brief: "Review." })
+  })
+
+  test("leaves OpenCode v1 agent files alone", async () => {
+    const r = await roots()
+    await mkdir(path.join(r.global, "agents"), { recursive: true })
+    await writeFile(path.join(r.global, "agents", "old.md"), "---\ntemperature: 0.2\n---\nOld.\n")
+    expect((await Customize.snapshot(r, true)).agents).toHaveLength(0)
+  })
+
+  test("notes: lists each one in its own folder's index and keeps projects apart", async () => {
+    const r = await roots()
+    await Customize.saveNote(r, { scope: "global", title: "Préférences", text: "Répondre en français." })
+    await Customize.saveNote(r, { scope: "project", title: "Offre", text: "# Offre\n\nLivraison en 48 h.\n" })
+    const memory = (await Customize.snapshot(r, true)).memory
+    expect(memory.map((item) => [item.scope, item.notes.map((note) => note.name)])).toEqual([
+      ["global", ["preferences.md"]],
+      ["project", ["offre.md"]],
+    ])
+    const index = path.join(r.memory.project, "MEMORY.md")
+    expect(await readFile(index, "utf8")).toBe("- [Offre](offre.md): Livraison en 48 h.\n")
+
+    await Customize.saveNote(r, {
+      scope: "project",
+      name: "offre.md",
+      title: "Notre offre",
+      text: "Livraison en 24 h.",
+    })
+    expect(await readFile(index, "utf8")).toStartWith("- [Notre offre](offre.md)")
+    await Customize.removeNote(r, { scope: "project", name: "offre.md" })
+    expect((await readFile(index, "utf8")).trim()).toBe("")
+    expect((await Customize.snapshot(r, true)).memory[1]!.notes).toHaveLength(0)
+  })
+
+  test("notes: refuses the index and paths outside the folder", async () => {
+    const r = await roots()
+    for (const name of ["MEMORY.md", "../secret.md", path.join(r.global, "x.md")])
+      expect(Customize.saveNote(r, { scope: "global", name, title: "x", text: "x" })).rejects.toThrow(
+        "Invalid note name",
+      )
   })
 
   test("without a project, only global settings are read", async () => {

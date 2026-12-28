@@ -12,7 +12,12 @@ export const Mode = Schema.Literals(["subagent", "primary", "all"])
 export class Info extends Schema.Class<Info>("Config.Agent")({
   model: ConfigModel.Selection.pipe(optional),
   request: ConfigProvider.Request.pipe(optional),
+  // The name people see; the agent's key stays what sessions and permission rules refer to.
+  title: Schema.String.pipe(optional),
+  // Replaces the default prompt.
   system: Schema.String.pipe(optional),
+  // Added to the default prompt, which keeps its guidance on tools and on how to work.
+  instructions: Schema.String.pipe(optional),
   description: Schema.String.pipe(optional),
   mode: Mode.pipe(optional),
   hidden: Schema.Boolean.pipe(optional),

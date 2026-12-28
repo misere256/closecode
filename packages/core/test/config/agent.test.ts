@@ -558,6 +558,10 @@ Use native v2 fields.`,
               path.join(tmp.path, "agents", "themed.md"),
               "---\ndescription: Themed\nmode: subagent\ncolor: accent\n---\nUse a theme color.",
             )
+            await fs.writeFile(
+              path.join(tmp.path, "agents", "briefed.md"),
+              "---\nbody: instructions\ntitle: Créatifs & pub\nmode: all\n---\nKnow the offer first.",
+            )
             await fs.writeFile(path.join(tmp.path, "agents", "disabled.md"), "---\ndisabled: true\n---\nDisabled")
             await fs.writeFile(path.join(tmp.path, "agents", "empty.md"), "")
             await fs.writeFile(path.join(tmp.path, "modes", "plan.md"), "Make a plan.")
@@ -583,6 +587,9 @@ Use native v2 fields.`,
             permissions: [...defaultPermissions, { action: "edit", resource: "*", effect: "deny" }],
           })
           expect(yield* agents.get(Agent.ID.make("team/helper"))).toMatchObject({ system: "Help the team." })
+          const briefed = yield* agents.get(Agent.ID.make("briefed"))
+          expect(briefed).toMatchObject({ name: "Créatifs & pub", mode: "all", instructions: "Know the offer first." })
+          expect(briefed?.system).toBeUndefined()
           expect(yield* agents.get(Agent.ID.make("native"))).toMatchObject({
             system: "Use native v2 fields.",
             request: { headers: { "x-agent": "native" }, body: { effort: "high" } },

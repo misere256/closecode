@@ -3587,6 +3587,24 @@ export type ExperimentalConfigExperimentalCustomizeGetOutput = {
     readonly body: string
     readonly path: string
   }>
+  readonly agents: ReadonlyArray<{
+    readonly scope: "global" | "project"
+    readonly id: string
+    readonly name: string
+    readonly description: string
+    readonly brief: string
+    readonly replaces: boolean
+    readonly mode: "subagent" | "primary" | "all"
+    readonly model: string | null
+    readonly disabled: boolean
+    readonly permissions: Permission.Ruleset
+    readonly path: string
+  }>
+  readonly memory: ReadonlyArray<{
+    readonly scope: "global" | "project"
+    readonly directory: string
+    readonly notes: ReadonlyArray<{ readonly name: string; readonly title: string; readonly text: string | null }>
+  }>
   readonly servers: ReadonlyArray<{
     readonly scope: "global" | "project"
     readonly name: string
@@ -3672,6 +3690,55 @@ export type ExperimentalConfigExperimentalCustomizePluginRemoveOperation<E = nev
   input: ExperimentalConfigExperimentalCustomizePluginRemoveInput,
 ) => Effect.Effect<ExperimentalConfigExperimentalCustomizePluginRemoveOutput, E>
 
+export type ExperimentalConfigExperimentalCustomizeAgentSaveInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly scope: "global" | "project"
+  readonly id?: string | undefined
+  readonly name: string
+  readonly description: string
+  readonly brief: string
+  readonly mode: "subagent" | "primary" | "all"
+  readonly model: string | null
+  readonly disabled: boolean
+  readonly permissions: Permission.Ruleset
+}
+export type ExperimentalConfigExperimentalCustomizeAgentSaveOutput = void
+export type ExperimentalConfigExperimentalCustomizeAgentSaveOperation<E = never> = (
+  input: ExperimentalConfigExperimentalCustomizeAgentSaveInput,
+) => Effect.Effect<ExperimentalConfigExperimentalCustomizeAgentSaveOutput, E>
+
+export type ExperimentalConfigExperimentalCustomizeAgentRemoveInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly scope: "global" | "project"
+  readonly id: string
+}
+export type ExperimentalConfigExperimentalCustomizeAgentRemoveOutput = void
+export type ExperimentalConfigExperimentalCustomizeAgentRemoveOperation<E = never> = (
+  input: ExperimentalConfigExperimentalCustomizeAgentRemoveInput,
+) => Effect.Effect<ExperimentalConfigExperimentalCustomizeAgentRemoveOutput, E>
+
+export type ExperimentalConfigExperimentalCustomizeMemorySaveInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly scope: "global" | "project"
+  readonly name?: string | undefined
+  readonly title: string
+  readonly text: string
+}
+export type ExperimentalConfigExperimentalCustomizeMemorySaveOutput = void
+export type ExperimentalConfigExperimentalCustomizeMemorySaveOperation<E = never> = (
+  input: ExperimentalConfigExperimentalCustomizeMemorySaveInput,
+) => Effect.Effect<ExperimentalConfigExperimentalCustomizeMemorySaveOutput, E>
+
+export type ExperimentalConfigExperimentalCustomizeMemoryRemoveInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly scope: "global" | "project"
+  readonly name: string
+}
+export type ExperimentalConfigExperimentalCustomizeMemoryRemoveOutput = void
+export type ExperimentalConfigExperimentalCustomizeMemoryRemoveOperation<E = never> = (
+  input: ExperimentalConfigExperimentalCustomizeMemoryRemoveInput,
+) => Effect.Effect<ExperimentalConfigExperimentalCustomizeMemoryRemoveOutput, E>
+
 export interface ExperimentalConfigApi<E = never> {
   readonly update: ExperimentalConfigUpdateOperation<E>
   readonly experimental: {
@@ -3689,6 +3756,14 @@ export interface ExperimentalConfigApi<E = never> {
       readonly plugin: {
         readonly add: ExperimentalConfigExperimentalCustomizePluginAddOperation<E>
         readonly remove: ExperimentalConfigExperimentalCustomizePluginRemoveOperation<E>
+      }
+      readonly agent: {
+        readonly save: ExperimentalConfigExperimentalCustomizeAgentSaveOperation<E>
+        readonly remove: ExperimentalConfigExperimentalCustomizeAgentRemoveOperation<E>
+      }
+      readonly memory: {
+        readonly save: ExperimentalConfigExperimentalCustomizeMemorySaveOperation<E>
+        readonly remove: ExperimentalConfigExperimentalCustomizeMemoryRemoveOperation<E>
       }
     }
   }

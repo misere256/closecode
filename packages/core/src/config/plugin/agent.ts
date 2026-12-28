@@ -29,7 +29,7 @@ const decodeAgent = SchemaParser.decodeUnknownResult(ConfigAgent.Info)
 const decodeLegacyAgent = SchemaParser.decodeUnknownResult(ConfigAgentV1.Info)
 const formatIssue = SchemaIssue.makeFormatterDefault()
 type PathAction = FileAccess.ExternalDirectoryAuthorization["action"] | typeof ReadTool.name | typeof EditTool.name
-const agentKeys = new Set(["name", "variant", ...Object.keys(ConfigAgent.Info.fields)])
+const agentKeys = new Set(["name", "variant", "body", ...Object.keys(ConfigAgent.Info.fields)])
 // Fields only V2 understands. A file that uses any of them is read as V2, whatever else it contains.
 const nativeKeys = ["permissions", "request", "system", "disabled"]
 
@@ -92,7 +92,9 @@ export const Plugin = define({
               Object.assign(agent.request.headers, item.request.headers ?? {})
               Object.assign(agent.request.body, item.request.body ?? {})
             }
+            if (item.title !== undefined) agent.name = Agent.Name.make(item.title)
             if (item.system !== undefined) agent.system = item.system
+            if (item.instructions !== undefined) agent.instructions = item.instructions
             if (item.description !== undefined) agent.description = item.description
             if (item.mode !== undefined) agent.mode = item.mode
             if (item.hidden !== undefined) agent.hidden = item.hidden
@@ -144,6 +146,27 @@ function discover(fs: FSUtil.Interface, directory: string) {
   )
 }
 
+/** The agent a Markdown file defines: its `name` field, else its path under the agents folder. */
+export function fileAgentID(directory: string, filepath: string, data: Record<string, unknown>) {
+  if (typeof data.name === "string") return data.name
+  return path
+    .relative(directory, filepath)
+    .replaceAll("\\", "/")
+    .replace(/^(agent|agents|mode|modes)\//, "")
+    .replace(/\.md$/, "")
+}
+
+/** Whether a file's front matter is read as OpenCode v1's. */
+export function isLegacyFile(data: Record<string, unknown>) {
+  const keys = Object.keys(data)
+  return keys.some((key) => !agentKeys.has(key)) && !keys.some((key) => nativeKeys.includes(key))
+}
+
+/** What a file's body is: the whole prompt, or with `body: instructions` an addition to the default one. */
+export function bodyField(data: Record<string, unknown>) {
+  return data.body === "instructions" ? "instructions" : "system"
+}
+
 const decode = Effect.fnUntraced(function* (
   file: { directory: string; filepath: string; primary: boolean },
   content: string,
@@ -153,18 +176,10 @@ const decode = Effect.fnUntraced(function* (
     yield* Effect.logWarning("agent file skipped", { filepath: file.filepath, reason: "markdown" })
     return
   }
-  const name =
-    typeof markdown.data.name === "string"
-      ? markdown.data.name
-      : path
-          .relative(file.directory, file.filepath)
-          .replaceAll("\\", "/")
-          .replace(/^(agent|agents|mode|modes)\//, "")
-          .replace(/\.md$/, "")
+  const name = fileAgentID(file.directory, file.filepath, markdown.data)
   const body = markdown.content.trim()
-  const keys = Object.keys(markdown.data)
-  const unsupported = keys.filter((key) => !agentKeys.has(key))
-  const legacy = unsupported.length > 0 && !keys.some((key) => nativeKeys.includes(key))
+  const unsupported = Object.keys(markdown.data).filter((key) => !agentKeys.has(key))
+  const legacy = isLegacyFile(markdown.data)
   if (!legacy && unsupported.length > 0)
     yield* Effect.logWarning("ignored unsupported agent fields", { path: file.filepath, fields: unsupported })
   // Native files join a legacy model + variant without sending request/permissions through migration.
@@ -173,7 +188,10 @@ const decode = Effect.fnUntraced(function* (
         decodeLegacyAgent({ name, ...markdown.data, prompt: body }, { errors: "all" }),
         ConfigMigrateV1.migrateAgent,
       )
-    : decodeAgent({ ...ConfigMarkdown.joinLegacyVariant(markdown.data), system: body }, { errors: "all" })
+    : decodeAgent(
+        { ...ConfigMarkdown.joinLegacyVariant(markdown.data), [bodyField(markdown.data)]: body },
+        { errors: "all" },
+      )
   if (Result.isFailure(decoded)) {
     yield* Effect.logWarning("agent file skipped", {
       filepath: file.filepath,

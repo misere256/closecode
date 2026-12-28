@@ -307,8 +307,8 @@ pub(crate) fn save(s: &App) {
         .agents
         .iter()
         .map(|id| match catalog.agent_models.get(id) {
-            Some(m) => json!({ "id": id, "model": { "id": m.id, "providerID": m.provider, "variant": m.variant } }),
-            None => json!({ "id": id }),
+            Some(m) => json!({ "id": id, "name": opencode_kit::model::agent_label(id), "model": { "id": m.id, "providerID": m.provider, "variant": m.variant } }),
+            None => json!({ "id": id, "name": opencode_kit::model::agent_label(id) }),
         })
         .collect();
     let config: Vec<Value> = catalog

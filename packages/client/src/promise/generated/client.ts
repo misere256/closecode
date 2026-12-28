@@ -442,6 +442,14 @@ import type {
   ExperimentalConfigExperimentalCustomizePluginAddOutput,
   ExperimentalConfigExperimentalCustomizePluginRemoveInput,
   ExperimentalConfigExperimentalCustomizePluginRemoveOutput,
+  ExperimentalConfigExperimentalCustomizeAgentSaveInput,
+  ExperimentalConfigExperimentalCustomizeAgentSaveOutput,
+  ExperimentalConfigExperimentalCustomizeAgentRemoveInput,
+  ExperimentalConfigExperimentalCustomizeAgentRemoveOutput,
+  ExperimentalConfigExperimentalCustomizeMemorySaveInput,
+  ExperimentalConfigExperimentalCustomizeMemorySaveOutput,
+  ExperimentalConfigExperimentalCustomizeMemoryRemoveInput,
+  ExperimentalConfigExperimentalCustomizeMemoryRemoveOutput,
 } from "./types.js"
 import { ClientError } from "./client-error.js"
 
@@ -2761,6 +2769,78 @@ export function make(options: ClientOptions) {
                     path: `/api/experimental/customize/plugin/remove`,
                     query: { location: input["location"] },
                     body: { scope: input["scope"], package: input["package"] },
+                    successStatus: 204,
+                    declaredStatuses: [400, 401, 404, 503],
+                    empty: true,
+                  },
+                  requestOptions,
+                ),
+            },
+            agent: {
+              save: (input: ExperimentalConfigExperimentalCustomizeAgentSaveInput, requestOptions?: RequestOptions) =>
+                request<ExperimentalConfigExperimentalCustomizeAgentSaveOutput>(
+                  {
+                    method: "PUT",
+                    path: `/api/experimental/customize/agent`,
+                    query: { location: input["location"] },
+                    body: {
+                      scope: input["scope"],
+                      id: input["id"],
+                      name: input["name"],
+                      description: input["description"],
+                      brief: input["brief"],
+                      mode: input["mode"],
+                      model: input["model"],
+                      disabled: input["disabled"],
+                      permissions: input["permissions"],
+                    },
+                    successStatus: 204,
+                    declaredStatuses: [400, 401, 404, 503],
+                    empty: true,
+                  },
+                  requestOptions,
+                ),
+              remove: (
+                input: ExperimentalConfigExperimentalCustomizeAgentRemoveInput,
+                requestOptions?: RequestOptions,
+              ) =>
+                request<ExperimentalConfigExperimentalCustomizeAgentRemoveOutput>(
+                  {
+                    method: "POST",
+                    path: `/api/experimental/customize/agent/remove`,
+                    query: { location: input["location"] },
+                    body: { scope: input["scope"], id: input["id"] },
+                    successStatus: 204,
+                    declaredStatuses: [400, 401, 404, 503],
+                    empty: true,
+                  },
+                  requestOptions,
+                ),
+            },
+            memory: {
+              save: (input: ExperimentalConfigExperimentalCustomizeMemorySaveInput, requestOptions?: RequestOptions) =>
+                request<ExperimentalConfigExperimentalCustomizeMemorySaveOutput>(
+                  {
+                    method: "PUT",
+                    path: `/api/experimental/customize/memory`,
+                    query: { location: input["location"] },
+                    body: { scope: input["scope"], name: input["name"], title: input["title"], text: input["text"] },
+                    successStatus: 204,
+                    declaredStatuses: [400, 401, 404, 503],
+                    empty: true,
+                  },
+                  requestOptions,
+                ),
+              remove: (
+                input: ExperimentalConfigExperimentalCustomizeMemoryRemoveInput,
+                requestOptions?: RequestOptions,
+              ) =>
+                request<ExperimentalConfigExperimentalCustomizeMemoryRemoveOutput>(
+                  {
+                    method: "POST",
+                    path: `/api/experimental/customize/memory/remove`,
+                    query: { location: input["location"] },
+                    body: { scope: input["scope"], name: input["name"] },
                     successStatus: 204,
                     declaredStatuses: [400, 401, 404, 503],
                     empty: true,

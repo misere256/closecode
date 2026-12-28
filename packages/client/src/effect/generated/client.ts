@@ -438,6 +438,14 @@ import type {
   ExperimentalConfigExperimentalCustomizePluginAddOutput,
   ExperimentalConfigExperimentalCustomizePluginRemoveInput,
   ExperimentalConfigExperimentalCustomizePluginRemoveOutput,
+  ExperimentalConfigExperimentalCustomizeAgentSaveInput,
+  ExperimentalConfigExperimentalCustomizeAgentSaveOutput,
+  ExperimentalConfigExperimentalCustomizeAgentRemoveInput,
+  ExperimentalConfigExperimentalCustomizeAgentRemoveOutput,
+  ExperimentalConfigExperimentalCustomizeMemorySaveInput,
+  ExperimentalConfigExperimentalCustomizeMemorySaveOutput,
+  ExperimentalConfigExperimentalCustomizeMemoryRemoveInput,
+  ExperimentalConfigExperimentalCustomizeMemoryRemoveOutput,
 } from "../api/api.js"
 import { ClientError } from "./client-error.js"
 
@@ -2762,6 +2770,52 @@ const EndpointExperimentalConfigExperimentalCustomizePluginRemove =
       }).pipe(Effect.mapError(mapClientError)),
     )
 
+const EndpointExperimentalConfigExperimentalCustomizeAgentSave =
+  (raw: RawClient["server.config"]) => (input: ExperimentalConfigExperimentalCustomizeAgentSaveInput) =>
+    preserveEffect<ExperimentalConfigExperimentalCustomizeAgentSaveOutput>()(
+      raw["customize.agent.save"]({
+        query: { location: input["location"] },
+        payload: {
+          scope: input["scope"],
+          id: input["id"],
+          name: input["name"],
+          description: input["description"],
+          brief: input["brief"],
+          mode: input["mode"],
+          model: input["model"],
+          disabled: input["disabled"],
+          permissions: input["permissions"],
+        },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const EndpointExperimentalConfigExperimentalCustomizeAgentRemove =
+  (raw: RawClient["server.config"]) => (input: ExperimentalConfigExperimentalCustomizeAgentRemoveInput) =>
+    preserveEffect<ExperimentalConfigExperimentalCustomizeAgentRemoveOutput>()(
+      raw["customize.agent.remove"]({
+        query: { location: input["location"] },
+        payload: { scope: input["scope"], id: input["id"] },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const EndpointExperimentalConfigExperimentalCustomizeMemorySave =
+  (raw: RawClient["server.config"]) => (input: ExperimentalConfigExperimentalCustomizeMemorySaveInput) =>
+    preserveEffect<ExperimentalConfigExperimentalCustomizeMemorySaveOutput>()(
+      raw["customize.memory.save"]({
+        query: { location: input["location"] },
+        payload: { scope: input["scope"], name: input["name"], title: input["title"], text: input["text"] },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const EndpointExperimentalConfigExperimentalCustomizeMemoryRemove =
+  (raw: RawClient["server.config"]) => (input: ExperimentalConfigExperimentalCustomizeMemoryRemoveInput) =>
+    preserveEffect<ExperimentalConfigExperimentalCustomizeMemoryRemoveOutput>()(
+      raw["customize.memory.remove"]({
+        query: { location: input["location"] },
+        payload: { scope: input["scope"], name: input["name"] },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
 const adaptGroupExperimentalConfig = (raw: RawClient["server.config"]) => ({
   update: EndpointExperimentalConfigUpdate(raw),
   experimental: {
@@ -2779,6 +2833,14 @@ const adaptGroupExperimentalConfig = (raw: RawClient["server.config"]) => ({
       plugin: {
         add: EndpointExperimentalConfigExperimentalCustomizePluginAdd(raw),
         remove: EndpointExperimentalConfigExperimentalCustomizePluginRemove(raw),
+      },
+      agent: {
+        save: EndpointExperimentalConfigExperimentalCustomizeAgentSave(raw),
+        remove: EndpointExperimentalConfigExperimentalCustomizeAgentRemove(raw),
+      },
+      memory: {
+        save: EndpointExperimentalConfigExperimentalCustomizeMemorySave(raw),
+        remove: EndpointExperimentalConfigExperimentalCustomizeMemoryRemove(raw),
       },
     },
   },

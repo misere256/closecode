@@ -1,7 +1,10 @@
+import { Agent } from "@opencode/core/agent"
 import { Config } from "@opencode/core/config"
 import { Customize } from "@opencode/core/customize"
 import { Environment } from "@opencode/core/environment/index"
+import { Flag } from "@opencode/core/flag"
 import { Location } from "@opencode/core/location"
+import { MemoryNotes } from "@opencode/core/memory-notes"
 import { ShellSelect } from "@opencode/core/shell/select"
 import { ServiceUnavailableError } from "@opencode/protocol/errors"
 import { Global } from "@opencode/util/global"
@@ -22,7 +25,17 @@ export const ConfigHandler = HttpApiBuilder.group(Api, "server.config", (handler
       const project = location.project.directory
       // The home folder is where sessions without a project start: it is no project of its own.
       const own = project && path.resolve(project) !== path.resolve(global.home) ? project : undefined
-      return { roots: { global: global.config, project: own }, editable: environment.local }
+      const memory = (yield* Flag.enabled("home_memory"))
+        ? {
+            global: MemoryNotes.general(global.data),
+            project: MemoryNotes.project({
+              data: global.data,
+              home: global.home,
+              canonical: location.project.canonical,
+            }),
+          }
+        : undefined
+      return { roots: { global: global.config, project: own, memory }, editable: environment.local }
     })
     const unavailable = (cause: unknown) =>
       new ServiceUnavailableError({
@@ -64,6 +77,17 @@ export const ConfigHandler = HttpApiBuilder.group(Api, "server.config", (handler
       .handle("customize.instructions", (ctx) => edit((r) => Customize.saveInstructions(r, ctx.payload)))
       .handle("customize.skill.save", (ctx) => edit((r) => Customize.saveSkill(r, ctx.payload)))
       .handle("customize.skill.remove", (ctx) => edit((r) => Customize.removeSkill(r, ctx.payload)))
+      .handle(
+        "customize.agent.save",
+        Effect.fnUntraced(function* (ctx) {
+          const agents = yield* Agent.Service
+          const taken = new Set((yield* agents.list()).map((agent) => String(agent.id)))
+          return yield* edit((r) => Customize.saveAgent(r, ctx.payload, taken))
+        }),
+      )
+      .handle("customize.agent.remove", (ctx) => edit((r) => Customize.removeAgent(r, ctx.payload)))
+      .handle("customize.memory.save", (ctx) => edit((r) => Customize.saveNote(r, ctx.payload)))
+      .handle("customize.memory.remove", (ctx) => edit((r) => Customize.removeNote(r, ctx.payload)))
       .handle("customize.mcp.save", (ctx) => edit((r) => Customize.saveServer(r, ctx.payload)))
       .handle("customize.mcp.remove", (ctx) => edit((r) => Customize.removeServer(r, ctx.payload)))
       .handle("customize.plugin.add", (ctx) => edit((r) => Customize.addPlugin(r, ctx.payload)))

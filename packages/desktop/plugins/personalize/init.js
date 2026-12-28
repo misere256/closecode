@@ -1,5 +1,5 @@
 // CloseCode (see FORK.md): what Claude Code and Codex let you set from their own settings, without editing
-// opencode.json by hand: instructions (AGENTS.md), skills, MCP servers and plugins, through the server's
+// opencode.json by hand: instructions (AGENTS.md), agents, skills, memory, MCP servers and plugins, through the server's
 // /api/experimental/customize routes. Settings › Personalization edits what every project and account shares; a
 // project's own settings have the same page for that project alone; a conversation's own instructions sit in a pill
 // above its composer, which also leads to its project's.
@@ -26,6 +26,9 @@ module.exports = plugin.defineWindow((ctx) => {
         allSkills: [],
         commands: [],
         sharedCommands: [],
+        // The agents and models of that folder (`GET /api/agent`, `/api/model`).
+        agents: [],
+        models: [],
         snapshot: null,
         statuses: [],
         loading: false,
@@ -71,11 +74,13 @@ module.exports = plugin.defineWindow((ctx) => {
         store.error = null;
         redraw();
         const q = query(directory);
-        const [snap, mcp, skills, commands, shared] = await Promise.all([
+        const [snap, mcp, skills, commands, agents, models, shared] = await Promise.all([
             Server.RequestAsync("GET", `${BASE}${q}`),
             Server.RequestAsync("GET", `/api/mcp${q}`),
             Server.RequestAsync("GET", `/api/skill${q}`),
             Server.RequestAsync("GET", `/api/command${q}`),
+            Server.RequestAsync("GET", `/api/agent${q}`),
+            Server.RequestAsync("GET", `/api/model${q}`),
             directory ? Server.RequestAsync("GET", "/api/command") : null,
         ]);
         if (disposed || store.directory !== directory) {
@@ -92,6 +97,8 @@ module.exports = plugin.defineWindow((ctx) => {
         store.allSkills = named(skills);
         store.commands = named(commands);
         store.sharedCommands = directory ? named(shared) : [];
+        store.agents = named(agents);
+        store.models = named(models).sort((a, b) => a.providerID.localeCompare(b.providerID) || a.name.localeCompare(b.name));
         redraw();
         if (store.outdated) {
             await load(directory);
@@ -117,7 +124,7 @@ module.exports = plugin.defineWindow((ctx) => {
 
     // A folder the server just opened loads its skills and commands little by little: read them as they arrive.
     // One that arrives during a read asks for another once it ends.
-    for (const event of ["skill.updated", "command.updated"]) {
+    for (const event of ["skill.updated", "command.updated", "agent.updated"]) {
         Server.OnEvent(event).Connect(() => {
             if (store.loading) {
                 store.outdated = true;
@@ -175,7 +182,9 @@ module.exports = plugin.defineWindow((ctx) => {
     // From the command palette, straight to the right tab, as Claude Code's /mcp or /memory do.
     const shortcuts = [
         ["instructions", "cmdInstructions"],
+        ["agents", "cmdAgents"],
         ["skills", "cmdSkills"],
+        ["memory", "cmdMemory"],
         ["mcp", "cmdMcp"],
         ["plugins", "cmdPlugins"],
     ];
@@ -183,7 +192,7 @@ module.exports = plugin.defineWindow((ctx) => {
         ctx.AddCommand({
             id: `personalize.${tab}`,
             title: I18n.T(title),
-            keywords: "personalization settings instructions agents.md memory skills mcp plugins personnalisation",
+            keywords: "personalization settings instructions agents.md agents memory mémoire skills mcp plugins personnalisation",
             group: I18n.T("title"),
             run: () => openAt(tab),
         });
@@ -197,7 +206,8 @@ module.exports = plugin.defineWindow((ctx) => {
         run: () => openProject("instructions"),
     });
 
-    // The composer's + menu, as Claude Code's: reach skills and MCP servers from the conversation.
+    // The composer's + menu, as Claude Code's: reach agents, skills and MCP servers from the conversation.
+    ctx.AddMenuItem({ menu: "composer.add", id: "add-agent", title: I18n.T("addAgents"), icon: "brain", order: 49, run: () => openAt("agents") });
     ctx.AddMenuItem({ menu: "composer.add", id: "add-skill", title: I18n.T("addSkills"), icon: "sliders", order: 50, run: () => openAt("skills") });
     ctx.AddMenuItem({ menu: "composer.add", id: "add-mcp", title: I18n.T("addMcp"), icon: "mcp", order: 51, run: () => openAt("mcp") });
     ctx.AddMenuItem({ menu: "composer.add", id: "project-instructions", title: I18n.T("addProject"), icon: "edit", order: 52, run: () => openProject("instructions") });

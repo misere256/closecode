@@ -174,6 +174,7 @@ impl<'de> Visitor<'de> for AgentsVisitor {
         match self.0 {
             AgentParseMode::Live => {
                 while let Some(a) = seq.next_element::<WireAgent>()? {
+                    if let (Some(id), Some(name)) = (&a.id, &a.name) { opencode_kit::model::learn_agent_name(id, name); }
                     if a.subagent || a.hidden { continue; }
                     let Some(id) = a.id.or(a.name) else { continue };
                     if let Some(model) = a.model { agent_models.insert(id.clone(), model); }

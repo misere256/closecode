@@ -20852,7 +20852,7 @@
             }
           }
         },
-        "description": "Return the global and open project's instructions, skills, MCP servers and plugins as their files hold them.",
+        "description": "Return the global and open project's instructions, skills, agents, notes, MCP servers and plugins as their files hold them.",
         "summary": "Get personalization"
       }
     },
@@ -21580,6 +21580,453 @@
                   }
                 },
                 "required": ["scope", "package"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/experimental/customize/agent": {
+      "put": {
+        "tags": ["config"],
+        "operationId": "experimental.customize.agent.save",
+        "parameters": [
+          {
+            "name": "location",
+            "in": "query",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "directory": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Absolute path of the directory."
+                }
+              },
+              "additionalProperties": false
+            },
+            "required": false,
+            "style": "deepObject",
+            "explode": true,
+            "description": "Location to run the request in, sent as location[directory]. Omit to use the server's default location."
+          }
+        ],
+        "security": [],
+        "responses": {
+          "204": {
+            "description": "<No Content>"
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "LocationNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Experimental: may change without compatibility guarantees. Create or change a global or project agent (agents/<id>.md), keeping the settings it doesn't send.",
+        "summary": "Save agent",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "scope": {
+                    "type": "string",
+                    "enum": ["global", "project"]
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string",
+                    "pattern": "\\S"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "brief": {
+                    "type": "string"
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": ["subagent", "primary", "all"]
+                  },
+                  "model": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "disabled": {
+                    "type": "boolean"
+                  },
+                  "permissions": {
+                    "$ref": "#/components/schemas/Permission.Ruleset"
+                  }
+                },
+                "required": ["scope", "name", "description", "brief", "mode", "model", "disabled", "permissions"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/experimental/customize/agent/remove": {
+      "post": {
+        "tags": ["config"],
+        "operationId": "experimental.customize.agent.remove",
+        "parameters": [
+          {
+            "name": "location",
+            "in": "query",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "directory": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Absolute path of the directory."
+                }
+              },
+              "additionalProperties": false
+            },
+            "required": false,
+            "style": "deepObject",
+            "explode": true,
+            "description": "Location to run the request in, sent as location[directory]. Omit to use the server's default location."
+          }
+        ],
+        "security": [],
+        "responses": {
+          "204": {
+            "description": "<No Content>"
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "LocationNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Experimental: may change without compatibility guarantees. Delete a global or project agent's file.",
+        "summary": "Remove agent",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "scope": {
+                    "type": "string",
+                    "enum": ["global", "project"]
+                  },
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": ["scope", "id"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/experimental/customize/memory": {
+      "put": {
+        "tags": ["config"],
+        "operationId": "experimental.customize.memory.save",
+        "parameters": [
+          {
+            "name": "location",
+            "in": "query",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "directory": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Absolute path of the directory."
+                }
+              },
+              "additionalProperties": false
+            },
+            "required": false,
+            "style": "deepObject",
+            "explode": true,
+            "description": "Location to run the request in, sent as location[directory]. Omit to use the server's default location."
+          }
+        ],
+        "security": [],
+        "responses": {
+          "204": {
+            "description": "<No Content>"
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "LocationNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Experimental: may change without compatibility guarantees. Create or change a note in the general or project memory, and list it in that memory's index.",
+        "summary": "Save note",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "scope": {
+                    "type": "string",
+                    "enum": ["global", "project"]
+                  },
+                  "name": {
+                    "type": "string",
+                    "pattern": "^(?!\\/)(?!.*(?:^|\\/)\\.{1,2}(?:\\/|$))[^\\\\:*?\"<>|\\u0000-\\u001f]{1,200}\\.md$"
+                  },
+                  "title": {
+                    "type": "string",
+                    "pattern": "\\S"
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "required": ["scope", "title", "text"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/experimental/customize/memory/remove": {
+      "post": {
+        "tags": ["config"],
+        "operationId": "experimental.customize.memory.remove",
+        "parameters": [
+          {
+            "name": "location",
+            "in": "query",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "directory": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Absolute path of the directory."
+                }
+              },
+              "additionalProperties": false
+            },
+            "required": false,
+            "style": "deepObject",
+            "explode": true,
+            "description": "Location to run the request in, sent as location[directory]. Omit to use the server's default location."
+          }
+        ],
+        "security": [],
+        "responses": {
+          "204": {
+            "description": "<No Content>"
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "LocationNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Experimental: may change without compatibility guarantees. Delete a note from the general or project memory, and from that memory's index.",
+        "summary": "Remove note",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "scope": {
+                    "type": "string",
+                    "enum": ["global", "project"]
+                  },
+                  "name": {
+                    "type": "string",
+                    "pattern": "^(?!\\/)(?!.*(?:^|\\/)\\.{1,2}(?:\\/|$))[^\\\\:*?\"<>|\\u0000-\\u001f]{1,200}\\.md$"
+                  }
+                },
+                "required": ["scope", "name"],
                 "additionalProperties": false
               }
             }
@@ -23023,7 +23470,13 @@
             },
             "additionalProperties": false
           },
+          "title": {
+            "type": "string"
+          },
           "system": {
+            "type": "string"
+          },
+          "instructions": {
             "type": "string"
           },
           "description": {
@@ -23836,6 +24289,13 @@
               "sandbox": {
                 "$ref": "#/components/schemas/ConfigExperimental.Sandbox"
               },
+              "computer": {
+                "type": "boolean"
+              },
+              "approvals": {
+                "type": "string",
+                "enum": ["rules", "auto"]
+              },
               "model_catalog": {
                 "type": "boolean"
               },
@@ -24261,6 +24721,27 @@
                 "anyOf": [
                   {
                     "$ref": "#/components/schemas/ConfigExperimental.Sandbox"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "computer": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "approvals": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": ["rules", "auto"]
                   },
                   {
                     "type": "null"
@@ -24777,6 +25258,67 @@
           }
         ]
       },
+      "Customize.AgentEncoded": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": ["global", "project"]
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "brief": {
+            "type": "string"
+          },
+          "replaces": {
+            "type": "boolean"
+          },
+          "mode": {
+            "type": "string",
+            "enum": ["subagent", "primary", "all"]
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "disabled": {
+            "type": "boolean"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/Permission.Ruleset"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope",
+          "id",
+          "name",
+          "description",
+          "brief",
+          "replaces",
+          "mode",
+          "model",
+          "disabled",
+          "permissions",
+          "path"
+        ],
+        "additionalProperties": false
+      },
       "Customize.InstructionsEncoded": {
         "type": "object",
         "properties": {
@@ -24792,6 +25334,49 @@
           }
         },
         "required": ["scope", "path", "text"],
+        "additionalProperties": false
+      },
+      "Customize.MemoryEncoded": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": ["global", "project"]
+          },
+          "directory": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Customize.NoteEncoded"
+            }
+          }
+        },
+        "required": ["scope", "directory", "notes"],
+        "additionalProperties": false
+      },
+      "Customize.NoteEncoded": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["name", "title", "text"],
         "additionalProperties": false
       },
       "Customize.PluginEncoded": {
@@ -24874,6 +25459,18 @@
               "$ref": "#/components/schemas/Customize.SkillEncoded"
             }
           },
+          "agents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Customize.AgentEncoded"
+            }
+          },
+          "memory": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Customize.MemoryEncoded"
+            }
+          },
           "servers": {
             "type": "array",
             "items": {
@@ -24907,7 +25504,17 @@
             "additionalProperties": false
           }
         },
-        "required": ["editable", "project", "instructions", "skills", "servers", "plugins", "configPaths"],
+        "required": [
+          "editable",
+          "project",
+          "instructions",
+          "skills",
+          "agents",
+          "memory",
+          "servers",
+          "plugins",
+          "configPaths"
+        ],
         "additionalProperties": false
       },
       "EnvSecret.ID": {

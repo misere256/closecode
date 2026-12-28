@@ -10,6 +10,9 @@ import { Cause, Clock, DateTime, Effect, Option, Schema, Semaphore } from "effec
 import path from "path"
 import { Environment } from "../environment/index.js"
 import { Flag } from "../flag.js"
+import { Location } from "../location.js"
+import { MemoryNotes } from "../memory-notes.js"
+import { Project } from "../project.js"
 import { Reference } from "../reference.js"
 
 const STATE = "state/global"
@@ -39,11 +42,16 @@ const lockFor = (directory: string) => {
   return created
 }
 
-const description = (directory: string, skills: string) =>
+const description = (directory: string, skills: string, project: string | undefined) =>
   [
-    "Your personal workspace for helping this user across all projects and sessions. It persists between conversations. Only memory/MEMORY.md, an index with one line per note, is loaded automatically; look here before asking the user something they may have told you before, and before redoing work.",
-    `- ${path.join(directory, "memory")}: what you know about the user and want to remember: preferences, people, accounts, decisions, corrections they gave you. Notes that only apply to one project go in a folder per project, ${path.join(directory, "memory", "projects", "<name>")}, named after the project. Rules every contributor should follow belong in the project's own AGENTS.md instead.`,
-    `- ${path.join(directory, "memory", "MEMORY.md")}: the index of your notes, one short line per note with its path and what it holds. Add a line when you save a note, and keep it under 200 lines.`,
+    "Your personal workspace for helping this user across all projects and sessions. It persists between conversations. Only the MEMORY.md indexes, with one line per note, are loaded automatically; look here before asking the user something they may have told you before, and before redoing work.",
+    `- ${path.join(directory, "memory")}: what you know about the user and that holds in every project: preferences, people, accounts, corrections they gave you. Its index ${path.join(directory, "memory", "MEMORY.md")} is loaded in every session, so nothing about a single project goes there: each project has its own folder in ${path.join(directory, "memory", "projects")}.`,
+    ...(project
+      ? [
+          `- ${project}: what you know about the current project: decisions and their reasons, what was tried, people, sources, where things stand. Its index ${path.join(project, "MEMORY.md")} is loaded in this project's sessions only, whichever agent runs them. Create the folder when you have a first note. Rules every contributor should follow belong in the project's own AGENTS.md instead.`,
+        ]
+      : []),
+    "- Each MEMORY.md has one short line per note of its folder, with the note's path and what it holds. Add a line when you save a note, and keep it under 200 lines.",
     `- ${path.join(directory, "docs")}: documents you write or manage for the user.`,
     `- ${path.join(directory, "scripts")}: reusable scripts you build for recurring tasks.`,
     `- ${skills}: skills you write for the user's recurring workflows, one per ${path.join(skills, "<name>", "SKILL.md")} in the standard SKILL.md format. They load automatically as available skills across sessions.`,
@@ -56,11 +64,11 @@ const maintenance = (
   transcripts: string,
 ) => `Daily maintenance of your personal workspace. Nobody is watching; don't ask questions.
 
-Your personal workspace is ${directory}, with memory/ (including memory/projects/<name>/ for notes that only apply to one project), docs/ and scripts/ folders, plus the skills you wrote for the user in ${skills}, one per <name>/SKILL.md, which load automatically. Below are the conversations the user had since the last run (user and assistant text only, long messages cut).
+Your personal workspace is ${directory}, with memory/ (including one folder per project in memory/projects/), docs/ and scripts/ folders, plus the skills you wrote for the user in ${skills}, one per <name>/SKILL.md, which load automatically. Below are the conversations the user had since the last run (user and assistant text only, long messages cut). A conversation about a project has a project_memory attribute: the folder of that project's notes.
 
-1. Pick up anything worth remembering that isn't saved yet: preferences, facts about the user and the people and things in their life, decisions, corrections, recurring tasks. Put details that only apply to one project in memory/projects/<name>/, a folder named after the project; each conversation's directory tells you which project it came from. Skip one-off details and anything already saved.
+1. Pick up anything worth remembering that isn't saved yet: preferences, facts about the user and the people and things in their life, decisions, corrections, recurring tasks. What only applies to one project goes in that project's project_memory folder, exactly as written in the attribute (create it if needed), with a line in that folder's own MEMORY.md, and never in another project's. Skip one-off details and anything already saved.
 2. Update what changed and delete what's stale or wrong.
-3. Reorganize: merge duplicates, split files that grew too big, rename unclear files, keep the layout easy to grep. Keep memory/MEMORY.md, the index loaded into every session, at one short line per note and under 200 lines.
+3. Reorganize: merge duplicates, split files that grew too big, rename unclear files, keep the layout easy to grep. memory/MEMORY.md is loaded into every session of every project: it only lists notes that hold everywhere. Each project folder has its own MEMORY.md, loaded in that project's sessions only; move lines and notes about a single project there, including from older folders named after the project alone. Keep every index at one short line per note and under 200 lines.
 4. Keep skills accurate and working: fix steps, paths and commands that changed, and turn recurring workflows into skills.
 
 Work only inside ${directory} and ${skills}. Finish with a short summary of what you added, changed and removed.
@@ -79,6 +87,9 @@ export const Plugin = define({
     const fs = yield* FSUtil.Service
     const directory = path.join(global.data, "files")
     const skills = path.join(global.config, "skills")
+    const location = yield* Location.Service
+    const projects = yield* Project.Service
+    const folder = (canonical: string) => MemoryNotes.project({ data: global.data, home: global.home, canonical })
 
     yield* Effect.forEach(
       [
@@ -98,7 +109,7 @@ export const Plugin = define({
         Reference.LocalSource.make({
           type: "local",
           path: AbsolutePath.make(directory),
-          description: description(directory, skills),
+          description: description(directory, skills, folder(location.project.canonical)),
         }),
       )
     })
@@ -110,6 +121,9 @@ export const Plugin = define({
       directory,
       skills,
       home: AbsolutePath.make(global.home),
+      // Worktrees keep their project's memory, so the conversation's own folder isn't enough.
+      projectMemory: (target) =>
+        projects.resolve(target, { persist: false }).pipe(Effect.map((project) => folder(project.canonical))),
       lock: lockFor(directory),
     }).pipe(
       Effect.catchCauseIf(
@@ -122,7 +136,12 @@ export const Plugin = define({
   }),
 })
 
-function transcript(title: string, directory: string, messages: readonly SessionMessage.Info[]) {
+function transcript(
+  title: string,
+  directory: string,
+  projectMemory: string | undefined,
+  messages: readonly SessionMessage.Info[],
+) {
   const lines = messages.flatMap((message) => {
     if (message.type === "user") return [`user: ${cut(message.text)}`]
     if (message.type !== "assistant") return []
@@ -131,7 +150,8 @@ function transcript(title: string, directory: string, messages: readonly Session
   })
   if (!lines.some((line) => line.startsWith("user: "))) return ""
   const body = lines.join("\n")
-  return `<conversation title="${title.replaceAll('"', "'")}" directory="${directory.replaceAll('"', "'")}">\n${body.length > SESSION_LIMIT ? body.slice(-SESSION_LIMIT) : body}\n</conversation>`
+  const memory = projectMemory ? ` project_memory="${projectMemory.replaceAll('"', "'")}"` : ""
+  return `<conversation title="${title.replaceAll('"', "'")}" directory="${directory.replaceAll('"', "'")}"${memory}>\n${body.length > SESSION_LIMIT ? body.slice(-SESSION_LIMIT) : body}\n</conversation>`
 }
 
 export type MaintenanceStorage = Pick<Context["storage"], "get" | "set">
@@ -143,6 +163,8 @@ export function runMaintenance(deps: {
   readonly directory: string
   readonly skills: string
   readonly home: AbsolutePath
+  /** The memory folder of the project a conversation's directory belongs to, if any. */
+  readonly projectMemory: (directory: AbsolutePath) => Effect.Effect<string | undefined>
   readonly lock?: Semaphore.Semaphore
 }) {
   const prepareMaintenanceSession = Effect.fnUntraced(function* (pending: SessionID | undefined) {
@@ -175,10 +197,11 @@ export function runMaintenance(deps: {
         DateTime.toEpochMillis(session.time.updated) > since,
     )
     const sections = yield* Effect.forEach(recent, (session) =>
-      deps.session.context({ sessionID: session.id }).pipe(
-        Effect.map((messages) => transcript(session.title ?? session.id, session.location.directory, messages)),
-        Effect.orElseSucceed(() => ""),
-      ),
+      Effect.gen(function* () {
+        const messages = yield* deps.session.context({ sessionID: session.id })
+        const memory = yield* deps.projectMemory(session.location.directory)
+        return transcript(session.title ?? session.id, session.location.directory, memory, messages)
+      }).pipe(Effect.orElseSucceed(() => "")),
     )
     return sections
       .filter((section) => section.length > 0)

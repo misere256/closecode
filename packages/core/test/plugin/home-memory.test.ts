@@ -120,6 +120,9 @@ describe("HomeMemoryPlugin", () => {
       expect(directory.endsWith(path.join("data", "files"))).toBe(true)
       expect(projectMemory?.path).toBe(homeMemory?.path)
       expect(homeMemory?.description).toContain(path.join(directory, "memory", "projects"))
+      // Only a project's sessions are given a folder for that project's notes.
+      expect(homeMemory?.description).not.toContain("the current project")
+      expect(projectMemory?.description).toContain("the current project")
       expect(homeMemory?.description).toContain(path.join(directory, "scripts"))
       expect(homeMemory?.description).toContain(path.join("config", "skills", "<name>", "SKILL.md"))
 
@@ -238,6 +241,7 @@ describe("HomeMemoryPlugin", () => {
         directory: "/tmp/memory",
         skills: "/tmp/skills",
         home: AbsolutePath.make("/tmp/home"),
+        projectMemory: () => Effect.succeed("/tmp/memory/projects/shop-1"),
       })
 
       // First failure keeps last at 0 and records pending session; second failure reuses it (no orphan).
@@ -264,6 +268,7 @@ describe("HomeMemoryPlugin", () => {
       expect((store.get("state/global") as { session?: string }).session).toBe("ses_maint_2")
       expect(promptedTexts[1]).toContain("Remember that I prefer concise replies.")
       expect(promptedTexts[1]).not.toContain("MAINTENANCE_SENTINEL_MUST_BE_EXCLUDED")
+      expect(promptedTexts[1]).toContain('project_memory="/tmp/memory/projects/shop-1"')
     }),
   )
 

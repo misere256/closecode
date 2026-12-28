@@ -1,6 +1,6 @@
 // CloseCode (see FORK.md): Settings › Personalization, for what every project shares, and the Personalization tab of
-// a project's own settings, for that project (`props.directory`). Four tabs (Instructions, Skills and commands, MCP
-// servers, Plugins) read from and written to the server's /api/experimental/customize routes.
+// a project's own settings, for that project (`props.directory`). Its tabs (Instructions, Agents, Skills and commands,
+// Memory, MCP servers, Plugins) read from and write to the server's /api/experimental/customize routes.
 
 const ui = require("@opencode/ui");
 const { CATALOG } = require("./catalog");
@@ -81,7 +81,7 @@ module.exports = function install(env) {
         plugin: ctx.CreateEditor(""),
     };
     // The open forms: null, or what they edit. `confirm` names the row whose removal waits for a second press.
-    const form = { skill: null, mcp: null, confirm: null };
+    const form = { skill: null, agent: null, note: null, mcp: null, confirm: null };
     // The instructions each editor was last filled with, so a reload never overwrites what the user is typing.
     const loaded = { global: null, project: null, directory: undefined };
 
@@ -95,6 +95,8 @@ module.exports = function install(env) {
             loaded.project = null;
             ed.project.SetText("");
             form.skill = null;
+            form.agent = null;
+            form.note = null;
             form.mcp = null;
             form.confirm = null;
             skills.reset();
@@ -112,7 +114,7 @@ module.exports = function install(env) {
     });
 
     function versions() {
-        return `${Object.values(ed).map((e) => e.Version()).join(".")}.${skills.version()}`;
+        return [Object.values(ed).map((e) => e.Version()).join("."), skills.version(), agents.version(), memory.version()].join(".");
     }
 
     // What the page edits: what every project shares, or the project whose settings show it.
@@ -161,7 +163,10 @@ module.exports = function install(env) {
         return ui.row({ key, w: "full", align: "center", gap: 8 }, [ui.text(title, Object.assign({ grow: 1 }, TITLE)), action || null]);
     }
 
-    const skills = require("./skills")(env, { TITLE, MUTED, card, ruled, sectionHead, confirmButton, sharedHint, scope, form });
+    const kit = { TITLE, MUTED, MONO, card, ruled, sectionHead, confirmButton, sharedHint, scope, form };
+    const skills = require("./skills")(env, kit);
+    const agents = require("./agents")(env, kit);
+    const memory = require("./memory")(env, kit);
 
     // ---- Instructions ----
     function instructionsCard(scope) {
@@ -420,7 +425,9 @@ module.exports = function install(env) {
             value: store.tab,
             items: [
                 { id: "instructions", label: I18n.T("tabInstructions") },
+                { id: "agents", label: I18n.T("tabAgents"), badge: mine(snap && snap.agents) },
                 { id: "skills", label: I18n.T("tabSkills"), badge: mine(snap && snap.skills) },
+                { id: "memory", label: I18n.T("tabMemory"), badge: mine(snap && snap.memory && snap.memory.flatMap((item) => item.notes.map(() => item))) },
                 { id: "mcp", label: I18n.T("tabMcp"), badge: mine(snap && snap.servers) },
                 { id: "plugins", label: I18n.T("tabPlugins"), badge: mine(snap && snap.plugins) },
             ],
@@ -440,6 +447,10 @@ module.exports = function install(env) {
                 : ui.text(I18n.T("loading"), MUTED);
         } else if (store.tab === "skills") {
             content = skills.tab();
+        } else if (store.tab === "agents") {
+            content = agents.tab();
+        } else if (store.tab === "memory") {
+            content = memory.tab();
         } else if (store.tab === "mcp") {
             content = mcpTab();
         } else if (store.tab === "plugins") {
@@ -461,7 +472,9 @@ module.exports = function install(env) {
         title: I18n.T("title"),
         description: I18n.T("description"),
         entries: [
-            { id: "personalize-instructions", title: I18n.T("tabInstructions"), keywords: "instructions agents.md claude.md memory mémoire consignes" },
+            { id: "personalize-instructions", title: I18n.T("tabInstructions"), keywords: "instructions agents.md claude.md consignes" },
+            { id: "personalize-agents", title: I18n.T("tabAgents"), keywords: "agents subagent sous-agent brief role rôle specialist spécialiste permissions" },
+            { id: "personalize-memory", title: I18n.T("tabMemory"), keywords: "memory mémoire notes project projet" },
             { id: "personalize-skills", title: I18n.T("tabSkills"), keywords: "skills compétences slash commands commandes review" },
             { id: "personalize-mcp", title: I18n.T("tabMcp"), keywords: "mcp server serveur connecteur connector tools outils" },
             { id: "personalize-plugins", title: I18n.T("tabPlugins"), keywords: "plugins npm extensions" },

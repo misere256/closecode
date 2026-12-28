@@ -6,6 +6,7 @@ import { Skill } from "@opencode/schema/skill"
 import { SessionMessage } from "./message.js"
 import { SessionSchema } from "./schema.js"
 import { SessionError } from "@opencode/schema/session-error"
+import { Locale } from "../util/locale.js"
 
 export class NotFoundError extends Schema.TaggedError<NotFoundError>()("Session.NotFoundError", {
   sessionID: SessionSchema.ID,
@@ -55,7 +56,10 @@ export class AgentNotFoundError extends Schema.TaggedError<AgentNotFoundError>()
   agent: Agent.ID,
 }) {
   override get message() {
-    return `Agent not found: "${this.agent}"`
+    // Fork (see FORK.md): agents are made and removed from the settings, so a conversation can outlive its agent.
+    if (Locale.french())
+      return `L'agent « ${this.agent} » n'existe plus ou est désactivé. Choisissez-en un autre sous la zone de saisie, puis renvoyez votre message.`
+    return `Agent not found: "${this.agent}". It was removed or turned off: pick another agent, then send your message again.`
   }
 }
 

@@ -57,7 +57,8 @@ export const ConfigGroup = HttpApiGroup.make("server.config")
         OpenApi.annotations({
           identifier: "experimental.customize.get",
           summary: "Get personalization",
-          description: "Return the global and open project's instructions, skills, MCP servers and plugins as their files hold them.",
+          description:
+            "Return the global and open project's instructions, skills, agents, notes, MCP servers and plugins as their files hold them.",
         }),
       ),
   )
@@ -170,6 +171,74 @@ export const ConfigGroup = HttpApiGroup.make("server.config")
           identifier: "experimental.customize.plugin.remove",
           summary: "Remove plugin",
           description: "Remove a plugin package from the global or project config file.",
+        }),
+      ),
+  )
+  .add(
+    HttpApiEndpoint.put("customize.agent.save", "/api/experimental/customize/agent", {
+      query: LocationQuery,
+      payload: Customize.AgentInput,
+      success: HttpApiSchema.NoContent,
+      error: ServiceUnavailableError,
+    })
+      .annotateMerge(locationQueryOpenApi)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "experimental.customize.agent.save",
+          summary: "Save agent",
+          description:
+            "Experimental: may change without compatibility guarantees. Create or change a global or project agent (agents/<id>.md), keeping the settings it doesn't send.",
+        }),
+      ),
+  )
+  .add(
+    HttpApiEndpoint.post("customize.agent.remove", "/api/experimental/customize/agent/remove", {
+      query: LocationQuery,
+      payload: Customize.AgentRef,
+      success: HttpApiSchema.NoContent,
+      error: ServiceUnavailableError,
+    })
+      .annotateMerge(locationQueryOpenApi)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "experimental.customize.agent.remove",
+          summary: "Remove agent",
+          description:
+            "Experimental: may change without compatibility guarantees. Delete a global or project agent's file.",
+        }),
+      ),
+  )
+  .add(
+    HttpApiEndpoint.put("customize.memory.save", "/api/experimental/customize/memory", {
+      query: LocationQuery,
+      payload: Customize.NoteInput,
+      success: HttpApiSchema.NoContent,
+      error: ServiceUnavailableError,
+    })
+      .annotateMerge(locationQueryOpenApi)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "experimental.customize.memory.save",
+          summary: "Save note",
+          description:
+            "Experimental: may change without compatibility guarantees. Create or change a note in the general or project memory, and list it in that memory's index.",
+        }),
+      ),
+  )
+  .add(
+    HttpApiEndpoint.post("customize.memory.remove", "/api/experimental/customize/memory/remove", {
+      query: LocationQuery,
+      payload: Customize.NoteRef,
+      success: HttpApiSchema.NoContent,
+      error: ServiceUnavailableError,
+    })
+      .annotateMerge(locationQueryOpenApi)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "experimental.customize.memory.remove",
+          summary: "Remove note",
+          description:
+            "Experimental: may change without compatibility guarantees. Delete a note from the general or project memory, and from that memory's index.",
         }),
       ),
   )

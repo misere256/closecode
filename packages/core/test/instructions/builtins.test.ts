@@ -10,6 +10,7 @@ import { FSUtil } from "@opencode/util/fs-util"
 import { Global } from "@opencode/util/global"
 import { AbsolutePath } from "@opencode/core/schema"
 import { InstructionBuiltIns } from "@opencode/core/instructions/builtins"
+import { MemoryNotes } from "@opencode/core/memory-notes"
 import { location } from "../fixture/location"
 import { testEffect } from "../lib/effect"
 import { readInitial, readUpdate } from "../lib/instructions"
@@ -72,10 +73,29 @@ describe("InstructionBuiltIns", () => {
 
       const loaded = yield* readInitial(yield* context.load())
       expect(loaded.text).toContain(`Your memory index (${index}), loaded automatically.`)
-      expect(loaded.text).toContain("<memory-index>\n- [Preferences](preferences.md): replies in French\n</memory-index>")
+      expect(loaded.text).toContain(
+        "<memory-index>\n- [Preferences](preferences.md): replies in French\n</memory-index>",
+      )
 
       const remote = yield* readInitial(yield* context.load({ cwd: { path: "gpu:/work/app", machine: "gpu" } }))
       expect(remote.values["core/memory-index"]).toBeUndefined()
+      rmSync(path.dirname(index), { recursive: true, force: true })
+    }),
+  )
+
+  it.effect("loads a project's own memory index besides the general one", () =>
+    Effect.gen(function* () {
+      const context = yield* InstructionBuiltIns.Service
+      const at = (canonical: string) => MemoryNotes.project({ data, home: os.homedir(), canonical })!
+      const own = path.join(at(projectDirectory), "MEMORY.md")
+      const other = path.join(at(path.join(projectDirectory, "other")), "MEMORY.md")
+      yield* Effect.promise(() => Bun.write(own, "- [Offer](offer.md): ships in 48 h\n"))
+      yield* Effect.promise(() => Bun.write(other, "- [Secret](secret.md): another project\n"))
+
+      const loaded = yield* readInitial(yield* context.load())
+      expect(loaded.text).toContain(`Your memory index for this project (${own}), loaded automatically.`)
+      expect(loaded.text).toContain("ships in 48 h")
+      expect(loaded.text).not.toContain("another project")
       rmSync(path.dirname(index), { recursive: true, force: true })
     }),
   )

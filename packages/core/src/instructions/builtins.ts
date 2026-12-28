@@ -6,6 +6,7 @@ import { Global } from "@opencode/util/global"
 import path from "path"
 import { Flag } from "../flag.js"
 import { Location } from "../location.js"
+import { MemoryNotes } from "../memory-notes.js"
 import { Instructions } from "./index.js"
 
 /** A session's working directory as the model writes it, when one is set. */
@@ -29,8 +30,31 @@ const layer = Layer.effect(
     const global = yield* Global.Service
     const location = yield* Location.Service
     const flag = yield* Flag.Service
-    // Fork (see FORK.md): the home memory's index, loaded into every session as Claude Code loads its MEMORY.md.
-    const index = path.join(global.data, "files", "memory", "MEMORY.md")
+    // Fork (see FORK.md): the home memory's index goes into every session, and a project's own into that project's
+    // sessions only, as Claude Code loads its MEMORY.md.
+    const index = path.join(MemoryNotes.general(global.data), MemoryNotes.INDEX)
+    const project = MemoryNotes.project({
+      data: global.data,
+      home: global.home,
+      canonical: location.project.canonical,
+    })
+    const memoryIndex = (key: string, file: string, label: string, cwd: Cwd | undefined) =>
+      Instructions.make({
+        key: Instructions.Key.make(key),
+        codec: Schema.toCodecJson(Schema.String),
+        read: flag
+          .enabled("home_memory")
+          .pipe(
+            Effect.flatMap((enabled) =>
+              enabled && !cwd?.machine ? readIndex(file) : Effect.succeed(Instructions.removed),
+            ),
+          ),
+        render: {
+          initial: (text) => memory(label, file, text),
+          changed: (_previous, text) => memory(label, file, text),
+          removed: () => `Your ${label} ${file} is no longer loaded.`,
+        },
+      })
     return Service.of({
       load: (input) =>
         Effect.succeed(
@@ -73,22 +97,17 @@ const layer = Layer.effect(
                   `The server temporary directory ${path} no longer applies while running on another machine.`,
               },
             }),
-            Instructions.make({
-              key: Instructions.Key.make("core/memory-index"),
-              codec: Schema.toCodecJson(Schema.String),
-              read: flag
-                .enabled("home_memory")
-                .pipe(
-                  Effect.flatMap((enabled) =>
-                    enabled && !input?.cwd?.machine ? readIndex(index) : Effect.succeed(Instructions.removed),
+            memoryIndex("core/memory-index", index, "memory index", input?.cwd),
+            ...(project
+              ? [
+                  memoryIndex(
+                    "core/project-memory-index",
+                    path.join(project, MemoryNotes.INDEX),
+                    "memory index for this project",
+                    input?.cwd,
                   ),
-                ),
-              render: {
-                initial: (text) => memory(index, text),
-                changed: (_previous, text) => memory(index, text),
-                removed: () => `Your memory index ${index} is no longer loaded.`,
-              },
-            }),
+                ]
+              : []),
           ]),
         ),
     })
@@ -144,9 +163,9 @@ const readIndex = (file: string) =>
     }),
   )
 
-const memory = (file: string, text: string) =>
+const memory = (label: string, file: string, text: string) =>
   [
-    `Your memory index (${file}), loaded automatically. Each line points to a note in the same folder; read a note when it is relevant, and keep this index current when you add, rename or delete one.`,
+    `Your ${label} (${file}), loaded automatically. Each line points to a note in the same folder; read a note when it is relevant, and keep this index current when you add, rename or delete one.`,
     "<memory-index>",
     text,
     "</memory-index>",

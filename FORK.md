@@ -153,16 +153,31 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
 ### Personnalisation (plugin `packages/desktop/plugins/personalize`, routes `/api/experimental/customize*`)
 
 Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `opencode.json` à la main :
-- Paramètres › Personnalisation règle ce qui est commun à tous les projets, en quatre onglets : instructions
-  personnelles (`<config>/AGENTS.md`), skills et commandes (`skills/<nom>/SKILL.md`, création, modification,
+- Paramètres › Personnalisation règle ce qui est commun à tous les projets, par onglets : instructions
+  personnelles (`<config>/AGENTS.md`), agents et mémoire (voir plus bas), skills et commandes (`skills/<nom>/SKILL.md`, création, modification,
   suppression), serveurs MCP (`mcp.servers`, local ou distant, variables d'environnement ou en-têtes, interrupteur
   `disabled`, état et erreur en direct ; les serveurs venus d'ailleurs sont listés à part) et plugins (`plugins`).
   Commandes « Personnalisation : … » dans la palette.
-- Ce qui est propre à un projet (son `AGENTS.md`, ses skills, ses serveurs MCP, ses plugins) se règle dans les
+- Ce qui est propre à un projet (son `AGENTS.md`, ses agents, ses skills, sa mémoire, ses serveurs MCP, ses plugins) se règle dans les
   réglages de ce projet, onglet Personnalisation : la même page, dessinée pour lui (`props.directory`,
   `project::PLUGIN_PAGE` dans `features/settings/src/pages/project.rs`). On y arrive par Projets, par « Instructions
   du projet… » dans le menu « + » d'une conversation, par sa pastille « Consignes » ou par la palette
   (« Personnalisation : ce projet »). `Layout.OpenSettings("project-extensions#<dossier>")` l'ouvre depuis un plugin.
+- Onglet Agents (`agents.js`, `packages/core/src/customize/agents.ts`) : créer, modifier, désactiver ou supprimer un
+  agent, commun (`<config>/agents/<id>.md`) ou propre au projet (`.opencode/agents/<id>.md`). Le formulaire règle son
+  nom, quand faire appel à lui (ce que lisent les autres agents pour lui déléguer), son brief, son modèle, où
+  l'utiliser (conversations, tâches déléguées ou les deux), ses permissions (fichiers, commandes, web, ordinateur,
+  délégation, chaque serveur MCP) et les skills qu'il connaît.
+  - L'identifiant vient du nom (« Créatifs & pub » donne `creatifs-pub`) et ne change plus ensuite ; il n'est jamais
+    celui d'un agent existant. L'app affiche le nom (champ `title`) partout (`model/agent_names.rs`).
+  - Le brief s'ajoute à la consigne de base (`body: instructions`, champ `instructions`) au lieu de la remplacer comme
+    le fait le corps d'un fichier d'agent d'OpenCode : l'agent garde le mode d'emploi des outils. Un fichier écrit à
+    la main garde son comportement et tous ses champs, y compris les règles que la page ne montre pas. Un fichier au
+    format OpenCode v1 n'est pas modifiable ici.
+  - Les permissions et le choix des skills sont des règles ordinaires (`permissions`) : elles valent aussi quand
+    l'agent travaille pour un autre.
+- Onglet Mémoire (`memory.js`, `packages/core/src/memory-notes.ts`) : lire, ajouter, corriger ou supprimer les notes
+  que les agents tiennent, générales ou du projet. La page tient l'index à jour.
 - Onglet Skills et commandes (`skills.js`) : une ligne par entrée, par sections, avec une recherche : vos skills, les
   commandes `/` de l'agent (`/api/command` : celles d'OpenCode, du fork et les vôtres), les commandes `/` de l'app
   (`Commands.Slash()`, ajouté au contrat des plugins) et les skills intégrés. Rien n'est écrit en dur : une commande
@@ -177,7 +192,7 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   Le code d'Extensions reste en place pour les fusions avec OpenCode.
 - Serveurs MCP recommandés (`catalog.js`) : un clic pré-remplit le formulaire ; l'enregistrement reste bloqué tant
   qu'un blanc `<...>` (jeton, dossier) n'est pas rempli. « Se connecter » ouvre la fenêtre de connexion.
-- Menu « + » de la zone de saisie : « Skills… », « Serveurs MCP… » et « Instructions du projet… » ouvrent l'onglet voulu.
+- Menu « + » de la zone de saisie : « Agents… », « Skills… », « Serveurs MCP… » et « Instructions du projet… » ouvrent l'onglet voulu.
 
 ### Interface centrée sur ChatGPT, Claude et DeepSeek
 
@@ -290,9 +305,16 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   toucher à des changements non commités, de changer de branche, de pousser ou de supprimer l'arbre.
 - Mémoire automatique : la « home memory » d'OpenCode (dossier `files/memory` dans le dossier de données de l'app,
   jamais Documents, et une session de maintenance quotidienne) est activée aussi dans les versions publiées
-  (`onInReleases` dans `packages/schema/src/config/flag.ts`). Son index `memory/MEMORY.md` (200 lignes au plus)
-  est chargé dans chaque session (`core/memory-index` dans `packages/core/src/instructions/builtins.ts`), comme le
-  `MEMORY.md` de Claude Code. Désactivation : `OPENCODE_FLAGS=-home_memory` ou `experimental.home_memory: false`.
+  (`onInReleases` dans `packages/schema/src/config/flag.ts`). Elle a deux niveaux, chacun avec un index `MEMORY.md` (200 lignes au
+  plus) chargé tout seul (`packages/core/src/instructions/builtins.ts`), comme celui de Claude Code :
+  - la mémoire générale (`files/memory`), pour ce qui vaut partout, chargée dans chaque session ;
+  - celle de chaque projet (`files/memory/projects/<dossier>-<empreinte>`), chargée seulement dans les sessions de ce
+    projet, quel que soit l'agent ou le compte. L'empreinte est celle du dossier principal : les arbres de travail
+    partagent la mémoire, deux dossiers du même nom ont chacun la leur, et passer un dossier sous Git ne la perd pas ;
+    déplacer ou renommer le dossier, si. Une session sans projet n'a que la mémoire générale.
+
+  La maintenance quotidienne range chaque conversation dans la mémoire de son projet et sort de l'index général ce
+  qui n'en concerne qu'un. Désactivation : `OPENCODE_FLAGS=-home_memory` ou `experimental.home_memory: false`.
 - Notifications sur iPhone (iOS 16.4 et plus, app ajoutée à l'écran d'accueil) et Android : Web Push standard
   (`packages/core/src/push/web.ts`, chiffrement RFC 8291 vérifié par l'exemple de la RFC dans
   `packages/core/test/push-web.test.ts`, clé VAPID gardée dans la base de l'app). L'app web propose une fois

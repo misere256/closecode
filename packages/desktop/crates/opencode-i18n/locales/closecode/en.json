@@ -131,5 +131,5 @@
   "dialog.provider.openai.note": "ChatGPT subscription or API key",
   "dialog.provider.anthropic.note": "Claude subscription or API key",
   "closecode.settings.project.personalize": "Personalization",
-  "closecode.settings.project.personalize.description": "The instructions, skills, MCP servers and plugins of {{project}} alone"
+  "closecode.settings.project.personalize.description": "The instructions, agents, skills, memory, MCP servers and plugins of {{project}} alone"
 }

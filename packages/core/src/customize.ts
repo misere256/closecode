@@ -2,7 +2,7 @@ export * as Customize from "./customize.js"
 
 // CloseCode (see FORK.md): reads and writes what Settings › Personalization edits, in the same files OpenCode
 // reads: AGENTS.md, skills/<name>/SKILL.md and the opencode.json(c) config, global (the config directory) or for the
-// open project (its root, and its .opencode directory for skills). Config edits go through jsonc-parser so comments
+// open project (its root, and its .opencode directory for skills and agents). Config edits go through jsonc-parser so comments
 // and unrelated keys stay as they were. The server watches these files, so nothing here needs a reload.
 
 import path from "node:path"
@@ -10,12 +10,16 @@ import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises"
 import { applyEdits, modify, parse } from "jsonc-parser"
 import { Customize as Schema } from "@opencode/schema/customize"
 import type { Mcp } from "@opencode/schema/mcp"
+import { CustomizeAgents } from "./customize/agents.js"
+import { MemoryNotes } from "./memory-notes.js"
 
 export interface Roots {
   /** The global config directory (`~/.config/opencode`). */
   readonly global: string
   /** The open project's root, or none. */
   readonly project: string | undefined
+  /** The folders agents keep notes in; none while memory is off. */
+  readonly memory?: { readonly global: string; readonly project: string | undefined }
 }
 
 const CONFIG_NAMES = ["opencode.json", "opencode.jsonc"]
@@ -54,12 +58,23 @@ export async function configPath(roots: Roots, scope: Schema.Scope) {
   return existing.at(-1) ?? path.join(base, "opencode.json")
 }
 
+/** The directory OpenCode reads a scope's skills and agents from. */
+function configDirectory(roots: Roots, scope: Schema.Scope) {
+  return scope === "global" ? roots.global : path.join(root(roots, scope), ".opencode")
+}
+
+function memoryDirectory(roots: Roots, scope: Schema.Scope) {
+  const directory = roots.memory?.[scope]
+  if (!directory) throw new Error("No memory is kept here")
+  return directory
+}
+
 function instructionsPath(roots: Roots, scope: Schema.Scope) {
   return path.join(root(roots, scope), "AGENTS.md")
 }
 
 function skillsDir(roots: Roots, scope: Schema.Scope) {
-  return scope === "global" ? path.join(roots.global, "skills") : path.join(root(roots, scope), ".opencode", "skills")
+  return path.join(configDirectory(roots, scope), "skills")
 }
 
 async function readConfig(file: string) {
@@ -141,6 +156,8 @@ async function readScope(roots: Roots, scope: Schema.Scope) {
     file,
     instructions: Schema.Instructions.make({ scope, path: instructions, text: (await readText(instructions)) ?? "" }),
     skills: await readSkills(roots, scope),
+    agents: await CustomizeAgents.read(scope, configDirectory(roots, scope)),
+    memory: roots.memory?.[scope] ? [await MemoryNotes.read(scope, roots.memory[scope])] : [],
     servers: Object.entries(servers).map(([name, config]) => Schema.Server.make({ scope, name, config })),
     plugins: plugins.flatMap((entry) => {
       const name = pluginName(entry)
@@ -157,6 +174,8 @@ export async function snapshot(roots: Roots, editable: boolean) {
     project: roots.project ?? null,
     instructions: read.map((item) => item.instructions),
     skills: read.flatMap((item) => item.skills),
+    agents: read.flatMap((item) => item.agents),
+    memory: read.flatMap((item) => item.memory),
     servers: read.flatMap((item) => item.servers),
     plugins: read.flatMap((item) => item.plugins),
     configPaths: { global: read[0]!.file, project: read[1]?.file ?? null },
@@ -188,6 +207,23 @@ export async function removeSkill(roots: Roots, input: typeof Schema.SkillRef.Ty
   // The name is checked against a plain folder-name pattern; this keeps the removal inside the skills folder anyway.
   if (path.dirname(target) !== directory) throw new Error("Invalid skill name")
   await rm(target, { recursive: true, force: true })
+}
+
+/** `taken` holds the ids agents already have, so a new one never changes a built-in agent or a plugin's. */
+export async function saveAgent(roots: Roots, input: typeof Schema.AgentInput.Type, taken: ReadonlySet<string>) {
+  await CustomizeAgents.save(configDirectory(roots, input.scope), input, taken)
+}
+
+export async function removeAgent(roots: Roots, input: typeof Schema.AgentRef.Type) {
+  await CustomizeAgents.remove(configDirectory(roots, input.scope), input.id)
+}
+
+export async function saveNote(roots: Roots, input: typeof Schema.NoteInput.Type) {
+  await MemoryNotes.save(memoryDirectory(roots, input.scope), input)
+}
+
+export async function removeNote(roots: Roots, input: typeof Schema.NoteRef.Type) {
+  await MemoryNotes.remove(memoryDirectory(roots, input.scope), input.name)
 }
 
 export async function saveServer(roots: Roots, input: { scope: Schema.Scope; name: string; config: Mcp.ServerConfig }) {
