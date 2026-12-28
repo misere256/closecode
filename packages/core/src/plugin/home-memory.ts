@@ -22,7 +22,6 @@ const MESSAGE_HEAD_LIMIT = 1_500
 const MESSAGE_TAIL_LIMIT = 2_500
 const SESSION_LIMIT = 40_000
 const TOTAL_LIMIT = 200_000
-export const MAINTENANCE_METADATA_KEY = "homeMemoryMaintenance"
 
 const State = Schema.Struct({
   session: Schema.optional(SessionID),
@@ -178,7 +177,7 @@ export function runMaintenance(deps: {
     const created = yield* deps.session.create({
       title: "Memory maintenance",
       location: { directory: deps.home },
-      metadata: { [MAINTENANCE_METADATA_KEY]: true },
+      metadata: { [MemoryNotes.MAINTENANCE_KEY]: true },
     })
     yield* deps.session.update({ sessionID: created.id, archived: true })
     return created.id
@@ -193,7 +192,7 @@ export function runMaintenance(deps: {
     const recent = page.data.filter(
       (session) =>
         session.id !== exclude &&
-        !isMaintenanceSession(session.metadata) &&
+        !MemoryNotes.isMaintenance(session.metadata) &&
         DateTime.toEpochMillis(session.time.updated) > since,
     )
     const sections = yield* Effect.forEach(recent, (session) =>
@@ -232,10 +231,6 @@ export function runMaintenance(deps: {
   })
 
   return deps.lock ? deps.lock.withPermit(body) : body
-}
-
-export function isMaintenanceSession(metadata: Readonly<Record<string, unknown>> | undefined): boolean {
-  return metadata?.[MAINTENANCE_METADATA_KEY] === true
 }
 
 export function cut(text: string) {

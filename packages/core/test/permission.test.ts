@@ -13,6 +13,7 @@ import { Environment } from "@opencode/core/environment/index"
 import { Location } from "@opencode/core/location"
 import { Machines } from "@opencode/core/machine/machines"
 import { Workspace } from "@opencode/core/workspace"
+import { MemoryNotes } from "@opencode/core/memory-notes"
 import { Permission } from "@opencode/core/permission"
 import { PermissionTable } from "@opencode/core/permission/sql"
 import { PermissionSaved } from "@opencode/core/permission/saved"
@@ -154,6 +155,17 @@ test("grants artifact_publish only through an allow that names it", () => {
   expect(publish(named, { action: "*", resource: "*", effect: "deny" })).toBe("deny")
   expect(publish(named, { action: "artifact_*", resource: "*", effect: "ask" })).toBe("ask")
   expect(Permission.evaluate("read", "src/index.ts", [all]).effect).toBe("allow")
+})
+
+// Fork (see FORK.md): computer use is approved one application at a time, whatever an agent's file allows.
+test("never grants every application of the computer at once", () => {
+  const evaluate = (resource: string) =>
+    Permission.evaluate("computer", "Calculator", [{ action: "computer", resource, effect: "allow" }]).effect
+  expect(evaluate("*")).toBe("ask")
+  expect(evaluate("Calculator")).toBe("allow")
+  expect(
+    Permission.evaluate("computer", "Calculator", [{ action: "computer", resource: "*", effect: "deny" }]).effect,
+  ).toBe("deny")
 })
 
 test("leaves artifact_publish out of the rules a blanket allow scopes", () => {
@@ -768,6 +780,21 @@ describe("Permission", () => {
         id: Permission.ID.create("per_test"),
         effect: "deny",
       })
+    }),
+  )
+
+  it.effect("refuses what the daily memory maintenance would have to ask, as nobody sees the question", () =>
+    Effect.gen(function* () {
+      yield* setup([{ action: "read", resource: "*", effect: "ask" }])
+      const { db } = yield* Database.Service
+      yield* db
+        .update(SessionTable)
+        .set({ metadata: { [MemoryNotes.MAINTENANCE_KEY]: true } })
+        .where(eq(SessionTable.id, Session.ID.make("ses_test")))
+        .run()
+      const permission = yield* Permission.Service
+      expect((yield* permission.assert(assertion()).pipe(Effect.flip))._tag).toBe("Permission.BlockedError")
+      expect(yield* permission.list()).toEqual([])
     }),
   )
 

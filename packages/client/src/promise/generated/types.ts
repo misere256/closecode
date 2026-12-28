@@ -6087,6 +6087,7 @@ export type ExperimentalUsageLimitsOutput = { location: LocationPublicRef; data:
 
 export type ExperimentalUsageAccountsInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly read?: string | undefined
 }
 
 export type ExperimentalUsageAccountsOutput = { location: LocationPublicRef; data: Array<AccountUsageEntry> }

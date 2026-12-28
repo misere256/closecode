@@ -335,7 +335,7 @@ pub(crate) fn first_launch(s: &mut App, tx: &mut Tx) {
 }
 
 /// CloseCode (see FORK.md): the default project lives with the app's own files
-/// (`%LOCALAPPDATA%\CloseCode\projects`), not in Documents as Desktop's does.
+/// (`%LOCALAPPDATA%\opencode-server\projects`), not in Documents as Desktop's does.
 fn default_projects_dir() -> Option<PathBuf> {
-    Some(crate::dirs::app()?.state().join("projects"))
+    Some(crate::dirs::server_home().or_else(|| Some(crate::dirs::app()?.state().to_owned()))?.join("projects"))
 }

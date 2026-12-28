@@ -177,6 +177,7 @@
   "agentRightShell": "Lancer des commandes",
   "agentRightWeb": "Chercher et lire sur le web",
   "agentRightComputer": "Utiliser les applications de l'ordinateur",
+  "agentRightComputerHelp": "Si le contrôle de l'ordinateur est activé. Chaque application vous est demandée.",
   "agentRightSubagent": "Confier des tâches à d'autres agents",
   "agentRightMcp": "Serveur MCP {{name}}",
   "agentLevelDefault": "Vos réglages",

@@ -15,6 +15,7 @@ import { CodeModeAgents } from "../../codemode/agents.js"
 import { CodeModeTool } from "../../codemode/tool.js"
 import { Environment } from "../../environment/index.js"
 import { Config } from "../../config.js"
+import { ConfigEntryObserver } from "../../config/plugin/entry-observer.js"
 import { Flag } from "../../flag.js"
 import { Sandbox } from "../../sandbox.js"
 import { waitOffered } from "../wait-guidance.js"
@@ -91,7 +92,7 @@ const description = (shell?: string, codeMode = false, codeModeTimeout = false, 
 const withPersistent = <Fields extends Schema.Struct.Fields>(base: Schema.Struct<Fields>) =>
   Schema.Struct({ ...base.fields, ...ShellPersistent.inputFields })
 
-const input = (wait: boolean, persistent = false) => {
+const input = (wait: boolean, persistent = false, sandboxed = true) => {
   const base = Schema.Struct({
     command: Schema.String.annotate({ description: "Shell command string to execute" }),
     workdir: Schema.optionalKey(Schema.String).annotate({
@@ -102,13 +103,16 @@ const input = (wait: boolean, persistent = false) => {
       description: `Optional timeout in milliseconds. The foreground wait defaults to ${DEFAULT_TIMEOUT_MS} and is capped at ${MAX_TIMEOUT_MS} (10 minutes). After that, the command moves to the background and you will be notified when it finishes. With background: true, an explicit timeout stops the command.`,
     }),
     background: Schema.optionalKey(Schema.Boolean).annotate({ description: backgroundParameter(wait) }),
-    // Fork (see FORK.md): asking to leave the Windows sandbox, as Codex's escalation request.
+    // Fork (see FORK.md): asking to leave the Windows sandbox, as Codex's escalation request. Only offered while the
+    // sandbox is on, so the tool otherwise reads as OpenCode's.
     unsandboxed: Schema.optionalKey(Schema.Boolean).annotate({
       description:
         "Only when the Windows sandbox blocked this command (writing outside the project or in .git, or reaching the network) and it must run as the user. The user is asked to approve it. Leave unset otherwise.",
     }),
   })
-  return persistent ? withPersistent(base) : base
+  // Typed as the full input either way: a call that sets the hidden parameter decodes without it.
+  const offered = sandboxed ? base : (Schema.Struct(Struct.omit(base.fields, ["unsandboxed"])) as typeof base)
+  return persistent ? withPersistent(offered) : offered
 }
 
 export const Input = input(false)
@@ -513,16 +517,14 @@ export const Plugin = {
         { discard: true },
       )
       // Fork (see FORK.md): leaving the Windows sandbox is the user's call, asked unless a rule settles it.
-      if (
-        unsandboxed &&
-        target.environment.local &&
-        Sandbox.active(Config.latest(yield* config.entries(), "experimental")?.sandbox)
-      )
+      if (unsandboxed && target.environment.local && Sandbox.active(Sandbox.settings(yield* config.entries())))
         yield* permission.assert({
           action: "unsandboxed",
           resources: [invocation.command],
           save: undefined,
           ...Permission.invocation(context),
+          // A client that accepts every request for the user must still show this one: it is what the sandbox stops.
+          metadata: { required: true },
         })
       // Local and workspace targets validate the directory upfront so a missing cwd fails before spawning.
       // Paired machines skip the upfront stat RPC (saving 1 full wire RTT per shell call) because the worker
@@ -949,6 +951,9 @@ export const Plugin = {
       Effect.forkScoped({ startImmediately: true }),
     )
     const runSync = Effect.runSyncWith(yield* Effect.context())
+    const settings = yield* ConfigEntryObserver.observe(config, ctx.event, ctx.tool.reload(), (entries) =>
+      Sandbox.active(Sandbox.settings(entries)),
+    )
     yield* ctx.tool
       .transform((editor) => {
         // Named in both the direct and the Code Mode description, so a model knows the shell either way.
@@ -976,7 +981,7 @@ export const Plugin = {
               }
             : { codemode: false },
           description: description(shellName, false, false, join),
-          input: input(waitOffered(flags), join),
+          input: input(waitOffered(flags), join, Sandbox.active(Sandbox.settings(settings.entries))),
           output: StructuredOutput,
           execute,
         })

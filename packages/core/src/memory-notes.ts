@@ -11,6 +11,12 @@ import { Customize } from "@opencode/schema/customize"
 import { Hash } from "@opencode/util/hash"
 import { Slug } from "./util/slug.js"
 
+/** Marks the daily maintenance session, which nobody sees, so nothing in it may wait for an answer. */
+export const MAINTENANCE_KEY = "homeMemoryMaintenance"
+
+export const isMaintenance = (metadata: Readonly<Record<string, unknown>> | undefined) =>
+  metadata?.[MAINTENANCE_KEY] === true
+
 export const INDEX = "MEMORY.md"
 const PROJECTS = "projects"
 /** Beyond this a note is listed but not sent to the settings page. */

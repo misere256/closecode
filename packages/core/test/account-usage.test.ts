@@ -1,5 +1,13 @@
 import { describe, expect, test } from "bun:test"
+import { Credential } from "@opencode/schema/credential"
+import { Integration } from "@opencode/core/integration"
+import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
+import { httpClient } from "@opencode/util/effect/app-node-platform"
+import { Effect, Layer } from "effect"
+import { HttpClient, HttpClientResponse } from "effect/http"
+import { TestClock } from "effect/testing"
 import { AccountUsage } from "../src/account-usage.js"
+import { testEffect } from "./lib/effect"
 
 const now = 1_000_000_000_000
 
@@ -47,7 +55,10 @@ describe("AccountUsage.parseHeaders", () => {
 
   test("reads Codex usage headers and ignores unrelated ones", () => {
     expect(
-      AccountUsage.parseHeaders({ "x-codex-primary-used-percent": "12", "x-codex-primary-window-minutes": "300", other: "1" }, now),
+      AccountUsage.parseHeaders(
+        { "x-codex-primary-used-percent": "12", "x-codex-primary-window-minutes": "300", other: "1" },
+        now,
+      ),
     ).toEqual([{ kind: "primary", usedPercent: 12, windowMinutes: 300 }])
     expect(AccountUsage.parseHeaders({ "content-type": "text/event-stream" }, now)).toEqual([])
   })
@@ -74,4 +85,110 @@ describe("AccountUsage.parseBalance", () => {
     expect(AccountUsage.parseBalance({ error: "unauthorized" })).toBeUndefined()
     expect(AccountUsage.parseBalance(null)).toBeUndefined()
   })
+})
+
+describe("AccountUsage.parseFrame", () => {
+  const frame = {
+    type: "codex.rate_limits",
+    plan_type: "plus",
+    rate_limits: {
+      primary: { used_percent: 12.5, window_minutes: 300, reset_at: 1_000_000_100 },
+      secondary: { used_percent: 40, window_minutes: 10080, reset_at: 1_000_600_000 },
+    },
+  }
+
+  test("reads the windows Codex reports over its WebSocket", () => {
+    expect(AccountUsage.parseFrame(JSON.stringify(frame))).toEqual({
+      plan: "plus",
+      windows: [
+        { kind: "primary", usedPercent: 12.5, windowMinutes: 300, resetsAt: 1_000_000_100_000 },
+        { kind: "secondary", usedPercent: 40, windowMinutes: 10080, resetsAt: 1_000_600_000_000 },
+      ],
+    })
+  })
+
+  test("ignores other frames, a model's own limit and text that names the frame", () => {
+    expect(AccountUsage.parseFrame(JSON.stringify({ type: "response.created" }))).toBeUndefined()
+    expect(AccountUsage.parseFrame(JSON.stringify({ ...frame, metered_limit_name: "codex_other" }))).toBeUndefined()
+    expect(
+      AccountUsage.parseFrame(JSON.stringify({ type: "response.output_text.delta", delta: '"codex.rate_limits"' })),
+    ).toBeUndefined()
+    expect(AccountUsage.parseFrame('{"codex.rate_limits"')).toBeUndefined()
+  })
+})
+
+describe("AccountUsage.Service", () => {
+  const chatgpt = Credential.ID.make("cred_chatgpt")
+  const deepseek = Credential.ID.make("cred_deepseek")
+  const unused = () => Effect.die("unused")
+  const asked: string[] = []
+  const http = HttpClient.make((request) =>
+    Effect.sync(() => {
+      asked.push(request.url)
+      return HttpClientResponse.fromWeb(
+        request,
+        Response.json({ balance_infos: [{ currency: "USD", total_balance: "2.5" }] }),
+      )
+    }),
+  )
+  const connection = (id: Credential.ID) => ({ type: "credential" as const, id, label: id })
+  const it = testEffect(
+    AppNodeBuilder.build(AccountUsage.node, [
+      httpClient.replace(Layer.succeed(HttpClient.HttpClient, http)),
+      Integration.node.replace(
+        Layer.mock(Integration.Service, {
+          list: () =>
+            Effect.succeed([
+              { id: Integration.ID.make("openai"), name: "OpenAI", methods: [], connections: [connection(chatgpt)] },
+              {
+                id: Integration.ID.make("deepseek"),
+                name: "DeepSeek",
+                methods: [],
+                connections: [connection(deepseek)],
+              },
+            ] as never),
+          revision: () => 0,
+          connection: {
+            active: unused,
+            resolve: () => Effect.succeed(Credential.Key.make({ type: "key", key: "test" })),
+            key: unused,
+            external: unused,
+            activate: unused,
+            remove: unused,
+            status: unused,
+          },
+          oauth: { connect: unused, status: unused, complete: unused, cancel: unused },
+          command: { connect: unused, status: unused, cancel: unused },
+        }),
+      ),
+    ]),
+  )
+
+  it.effect("asks a provider only when the user does", () =>
+    Effect.gen(function* () {
+      const usage = yield* AccountUsage.Service
+      expect(yield* usage.list()).toEqual([])
+      yield* usage.observe(chatgpt, { "x-codex-primary-used-percent": "12", "x-codex-primary-window-minutes": "300" })
+      expect(yield* usage.list()).toMatchObject([
+        { credentialID: chatgpt, source: "subscription", windows: [{ kind: "primary", usedPercent: 12 }] },
+      ])
+      expect(asked).toEqual([])
+
+      yield* usage.read(deepseek)
+      expect(asked).toEqual(["https://api.deepseek.com/user/balance"])
+      expect((yield* usage.list())[1]).toMatchObject({ source: "balance", balances: [{ currency: "USD", total: 2.5 }] })
+    }),
+  )
+
+  it.effect("shows a window that ended as empty", () =>
+    Effect.gen(function* () {
+      const usage = yield* AccountUsage.Service
+      yield* usage.observe(chatgpt, {
+        "x-codex-primary-used-percent": "90",
+        "x-codex-primary-reset-after-seconds": "60",
+      })
+      yield* TestClock.adjust("2 minutes")
+      expect((yield* usage.list())[0]?.windows).toEqual([{ kind: "primary", usedPercent: 0 }])
+    }),
+  )
 })

@@ -13,7 +13,9 @@ import {
 } from "@opencode/ai/effect"
 import { ChatCompletions } from "@opencode/ai/apis"
 import { TestAI, TestLLM } from "@opencode/ai/testing"
+import { AccountRotation } from "@opencode/core/account-rotation"
 import { Agent } from "@opencode/core/agent"
+import { Credential } from "@opencode/core/credential"
 import { Database } from "@opencode/core/database/database"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
 import { aiClient } from "@opencode/core/effect/app-node-platform"
@@ -65,6 +67,8 @@ import { languageModel } from "../../ai/test/lib/model"
 
 const requests: LLMRequest[] = []
 const options: Array<StreamOptions | undefined> = []
+let account = "account_1"
+let limited: string[] = []
 let instruction: string | Instructions.Unavailable = "Initial context"
 const sessionID = SessionSchema.ID.make("ses_generate_test")
 
@@ -76,10 +80,12 @@ const model = languageModel({
 const client = TestAI.layer({
   stream: () => Stream.die(new Error("unused")),
   generate: (request, requestOptions) =>
-    Effect.sync(() => {
+    Effect.suspend(() => {
       requests.push(request)
       options.push(requestOptions)
-      return {
+      if (limited.includes(account))
+        return Effect.fail(new AIError({ reason: new AIError.QuotaExceeded({ message: "used up" }) }))
+      return Effect.succeed({
         message: new AssistantMessage({ role: "assistant", content: [{ type: "text", text: "Transient answer" }] }),
         usage: new Usage({
           inputTokens: 100,
@@ -89,14 +95,15 @@ const client = TestAI.layer({
           cacheWriteInputTokens: 10,
         }),
         finish: { reason: "stop" as const },
-      }
+      })
     }),
 })
 const models = Layer.mock(SessionRunnerModel.Service)({
   select: (session) => Effect.fail(new SessionRunnerModel.ModelNotSelectedError({ sessionID: session.id })),
   resolve: () =>
-    Effect.succeed(
+    Effect.sync(() =>
       SessionRunnerModel.resolved(model, {
+        credentialID: Credential.ID.make(account),
         capabilities: { tools: true, input: ["text", "image"], output: ["text"] },
         cost: [
           {
@@ -278,6 +285,14 @@ const setup = Effect.gen(function* () {
             Layer.succeed(Image.Service, image),
             Layer.succeed(Skill.Service, skill),
             Layer.mock(Plugin.Service, { awaitActivation: Effect.void }),
+            Layer.mock(AccountRotation.Service, {
+              rotate: (credentialID) =>
+                Effect.sync(() => {
+                  if (credentialID !== "account_1") return false
+                  account = "account_2"
+                  return true
+                }),
+            }),
           ) as Layer.Layer<Instance.Services>,
         ),
     }),
@@ -495,6 +510,27 @@ it.effect("regenerates a failed partial answer without mutating Session history"
     // The retried attempt counts once.
     expect(recordedUsage(usageBefore, yield* usageState(db, sessionID))).toHaveLength(1)
   }).pipe(Effect.provide(TestLLM.layer())),
+)
+
+// Fork (see FORK.md): automatic approvals, /goal and /btw ask this way.
+it.effect("moves to the rotation's next account when the first one is out of quota, and gives up without another", () =>
+  Effect.gen(function* () {
+    requests.length = 0
+    instruction = "Initial context"
+    const { session, instances } = yield* setup
+    const ask = SessionGenerate.generate({ session, prompt: "Is it safe?", history: false }).pipe(
+      Effect.provideService(Instance.Service, instances),
+    )
+    limited = ["account_1"]
+    expect((yield* ask).text).toBe("Transient answer")
+    expect(requests).toHaveLength(2)
+
+    account = "account_1"
+    limited = ["account_1", "account_2"]
+    expect(yield* ask.pipe(Effect.flip)).toBeInstanceOf(AIError)
+    account = "account_1"
+    limited = []
+  }),
 )
 
 it.effect("includes the selected skill and rejects unknown skills before generation", () =>

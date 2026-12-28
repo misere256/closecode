@@ -18,6 +18,7 @@ import { SessionEvent } from "./session/event.js"
 import { InteractionSettlement } from "./session/interaction-settlement.js"
 import { SessionSchema } from "./session/schema.js"
 import { SessionStore } from "./session/store.js"
+import { MemoryNotes } from "./memory-notes.js"
 import { Locale } from "./util/locale.js"
 import { PermissionPolicy } from "./permission/policy.js"
 import { PermissionReview } from "./permission/review.js"
@@ -354,6 +355,18 @@ const layer = Layer.effect(
       }
     })
 
+    // Fork (see FORK.md): a request in the daily memory maintenance would wait forever, as nobody sees that session.
+    const attended = Effect.fnUntraced(function* (input: AssertInput) {
+      const result = yield* reviewed(input)
+      if (result.effect !== "ask") return result
+      if (!MemoryNotes.isMaintenance((yield* sessions.get(input.sessionID))?.metadata)) return result
+      return {
+        effect: "deny" as const,
+        message: `Permission ${input.action} needs approval, and nobody is present to give it`,
+        policy: result.policy,
+      }
+    })
+
     const blocked = (
       input: AssertInput,
       result: { readonly policy: PermissionPolicy.Policy; readonly message?: string },
@@ -412,7 +425,7 @@ const layer = Layer.effect(
     const assert = Effect.fn("Permission.assert")((input: AssertInput) =>
       Effect.gen(function* () {
         // A running step still borrows this Location after reload. Only creating a prompt needs an open Location.
-        const result = yield* reviewed(input)
+        const result = yield* attended(input)
         return yield* Effect.uninterruptibleMask((restore) =>
           Effect.gen(function* () {
             if (result.effect === "deny") return yield* blocked(input, result)

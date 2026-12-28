@@ -788,6 +788,7 @@ describe("Automation", () => {
           ...Model.Info.default(Provider.ID.make("test"), Model.ID.make("subagent")),
           variants: [{ id: Model.VariantID.make("low") }],
         },
+        Model.Info.default(Provider.ID.make("test"), Model.ID.make("agent-default")),
       ]
       const automation = yield* automations.create({
         sessionID,

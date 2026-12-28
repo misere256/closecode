@@ -1,7 +1,7 @@
 // Fork (see FORK.md): the Accounts section at the foot of the sidebar and each account's own
 // settings dialog. A row per stored account names it and its provider, with a meter per limit
 // window (ChatGPT: 5-hour and weekly; an API key: what its last call left of the per-minute
-// limit) and a button to the account's settings. Those settings hold only what belongs to the
+// limit), as the account's last answers reported them, and a button to the account's settings. Those settings hold only what belongs to the
 // account: its name, its connection, its usage, whether it is its provider's default, removing
 // it. Instructions, MCP servers and skills apply to every account: they stay in the app's
 // settings and the project's files.
@@ -76,10 +76,13 @@ module.exports = function install(env) {
         return I18n.T("balance", { amount: usage.balances.map((b) => `${b.total.toFixed(2)} ${b.currency}`).join(" · ") });
     }
 
-    function meter(w, now, key) {
-        const figure = [I18n.T("used", { percent: roundInt(w.usedPercent) })];
+    // In the sidebar's narrow column (`compact`), "42 % · 1 h 59 min": the full sentence would hide the window's name.
+    function meter(w, now, key, compact) {
+        const percent = roundInt(w.usedPercent);
+        const figure = [compact ? `${percent} %` : I18n.T("used", { percent })];
         if (w.resetsAt != null && w.resetsAt > now) {
-            figure.push(I18n.T("resets", { duration: durationText(w.resetsAt, now) }));
+            const duration = durationText(w.resetsAt, now);
+            figure.push(compact ? duration : I18n.T("resets", { duration }));
         }
         return ui.col({ key, w: "full", gap: 3 }, [
             ui.row({ w: "full", gap: 6, align: "center" }, [
@@ -150,8 +153,8 @@ module.exports = function install(env) {
             ]),
             balanceText(usage) != null ? ui.text(balanceText(usage), Object.assign({}, FIGURE, { pl: 20 })) : null,
             meters.length > 0
-                ? ui.col({ w: "full", gap: 6, pl: 20 }, meters.map((w, i) => meter(w, now, `accounts-side-${row.account.id}-m${i}`)))
-                : balanceText(usage) != null ? null : ui.text(I18n.T("usageUnknown"), Object.assign({}, SMALL, { pl: 20 })),
+                ? ui.col({ w: "full", gap: 6, pl: 20 }, meters.map((w, i) => meter(w, now, `accounts-side-${row.account.id}-m${i}`, true)))
+                : null,
         ]);
     }
 
@@ -275,8 +278,26 @@ module.exports = function install(env) {
         rows.push(env.privacyRow(d.integration, account, "account-privacy"));
 
         const meters = usage ? usage.windows : [];
+        const reading = machine.reading(state, d.server, d.directory) === account.id;
         const usageSection = ui.col({ key: "account-usage", w: "full", gap: 10 }, [
-            ui.text(I18n.T("usageTitle"), HEAD),
+            ui.row({ w: "full", gap: 8, align: "center" }, [
+                ui.text(I18n.T("usageTitle"), HEAD),
+                ui.spacer({ grow: 1 }),
+                usage && usage.updatedAt != null
+                    ? ui.text(I18n.T("usageAge", { duration: durationText(now, usage.updatedAt) }), FIGURE)
+                    : null,
+                machine.canRead(d.integration, account.method)
+                    ? ui.button({
+                        key: "account-usage-read",
+                        text: I18n.T(reading ? "usageReading" : "usageRead"),
+                        help: I18n.T("usageReadHelp", { provider: entry.name }),
+                        size: "small",
+                        variant: "ghost",
+                        disabled: reading,
+                        onPress: () => dispatch({ type: "usage.read", server: d.server, directory: d.directory, credential: account.id }),
+                    })
+                    : null,
+            ]),
             until != null ? ui.text(untilText(until), Object.assign({}, MUTED, { color: "status-warning" })) : null,
             balanceText(usage) != null ? ui.text(balanceText(usage), BODY) : null,
             meters.length > 0

@@ -927,10 +927,7 @@ const layer = () =>
             return outputError ? `\n\n[output file ${info.file} stopped early: ${outputError}]` : ""
           }
           const killed = run.killed ? { killed: run.killed } : {}
-          if (
-            whole &&
-            ToolOutput.newlinesIn(whole) + (whole.at(-1) === 10 || whole.length === 0 ? 0 : 1) <= maxLines
-          ) {
+          if (whole && ToolOutput.newlinesIn(whole) + (whole.at(-1) === 10 || whole.length === 0 ? 0 : 1) <= maxLines) {
             const stoppedEarly = formatStoppedEarly()
             const rawText = whole.toString("utf8")
             const text = redactor?.active ? redactor.text(rawText) : rawText
@@ -938,7 +935,8 @@ const layer = () =>
             const shown = stoppedEarly && text.endsWith("\n") ? text.slice(0, -1) : text
             return { output: shown ? `${shown}${stoppedEarly}` : stoppedEarly.trimStart(), truncated: false, ...killed }
           }
-          const newlines = store.newlines() ?? (whole ? ToolOutput.newlinesIn(whole) : yield* countNewlines(store, size))
+          const newlines =
+            store.newlines() ?? (whole ? ToolOutput.newlinesIn(whole) : yield* countNewlines(store, size))
           // Each end is read with up to 3 bytes more, to cut on whole characters and see the line breaks next to the cut.
           const tailFrom = Math.max(0, size - Math.floor(maxBytes / 2) - 3)
           const endsRead = whole
@@ -1042,7 +1040,7 @@ const layer = () =>
         yield* annotate(info)
 
         // Fork (see FORK.md): the agent's local commands go through the Windows sandbox when it is on.
-        const sandbox = Config.latest(yield* config.entries(), "experimental")?.sandbox
+        const sandbox = Sandbox.settings(yield* config.entries())
         const sandboxed = target.local && input.toolCall !== undefined && !input.unsandboxed && Sandbox.active(sandbox)
         const helper = sandboxed ? Sandbox.helper() : undefined
         if (sandboxed && (!helper || !sandbox))

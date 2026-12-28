@@ -33,8 +33,8 @@ use crate::App;
 const APP_ID: &str = "rune-opencode";
 const DEBUG_APP_ID: &str = "rune-opencode.debug";
 /// Fork (see FORK.md): an installed CloseCode's folders, `%APPDATA%\CloseCode` and
-/// `%LOCALAPPDATA%\CloseCode`, which also hold its server's files (`server\`) and its browser and
-/// office engines, so nothing is shared with an OpenCode on the same machine.
+/// `%LOCALAPPDATA%\CloseCode`, which also hold its browser and office engines; its server's files
+/// are in `server_home`. Nothing is shared with an OpenCode on the same machine.
 pub(crate) const CLOSECODE_APP_ID: &str = "CloseCode";
 const CLOSECODE_BUNDLE: &str = "dev.closecode.";
 
@@ -56,12 +56,50 @@ pub(crate) fn claim_own_home() {
     if !closecode() || std::env::var_os("CLOSECODE_HOME").is_some_and(|v| !v.is_empty()) {
         return;
     }
-    let Some(app) = app() else { return };
+    let Some(home) = server_home() else { return };
+    let home = match app().map(|app| app.state().join("server")) {
+        Some(old) if !home.exists() && old.is_dir() && !move_home(&old, &home) => old,
+        _ => home,
+    };
     // SAFETY: called at the top of `run_native`, before any other thread exists.
     #[allow(unsafe_code)]
     unsafe {
-        std::env::set_var("CLOSECODE_HOME", app.state().join("server"));
+        std::env::set_var("CLOSECODE_HOME", home);
     }
+}
+
+/// The installed CloseCode's server folder, `%LOCALAPPDATA%\opencode-server`. The AI providers read
+/// its path in the agent's instructions (its memory, its saved outputs), so it's named for OpenCode.
+/// None in a dev run.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn server_home() -> Option<PathBuf> {
+    closecode().then(app).flatten()?.state().parent().map(|local| local.join("opencode-server"))
+}
+
+/// Moves the folder up to 0.1.2 (`%LOCALAPPDATA%\CloseCode\server`) to its new place, and leaves a
+/// junction there for the paths conversations saved. Windows refuses the move while a server runs
+/// from the folder: it stays, and the next launch tries again.
+#[cfg(windows)]
+fn move_home(old: &std::path::Path, home: &std::path::Path) -> bool {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    if std::fs::rename(old, home).is_err() {
+        return false;
+    }
+    let linked = std::process::Command::new("cmd")
+        .args(["/c", "mklink", "/J"])
+        .arg(old)
+        .arg(home)
+        .creation_flags(CREATE_NO_WINDOW)
+        .stdout(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success());
+    linked || std::fs::rename(home, old).is_err()
+}
+
+#[cfg(not(any(windows, target_arch = "wasm32")))]
+fn move_home(old: &std::path::Path, home: &std::path::Path) -> bool {
+    std::fs::rename(old, home).is_ok()
 }
 
 /// The app's folders, for code that removes them (`install`).

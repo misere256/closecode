@@ -12,8 +12,9 @@
 # last one built, and -SkipServer packages the last server built. -Fast compiles the app with
 # thin LTO (cargo's release-thin): far quicker, for an app a little slower and larger. The in-app browser and Office engines ship in the installer when script/fork/engines.ps1 built them.
 #
-# An installed CloseCode keeps everything under %LOCALAPPDATA%\Programs\CloseCode (program), %LOCALAPPDATA%\CloseCode
-# (server, engines, caches, logs) and %APPDATA%\CloseCode (windows, tabs, drafts): apps/desktop/src/workspace/system/dirs.rs.
+# An installed CloseCode keeps everything under %LOCALAPPDATA%\Programs\CloseCode (program), %LOCALAPPDATA%\opencode-server
+# (sessions, accounts, settings), %LOCALAPPDATA%\CloseCode (engines, caches, logs) and %APPDATA%\CloseCode (windows, tabs,
+# drafts): apps/desktop/src/workspace/system/dirs.rs.
 #
 # Requires Bun, Rust (rustup, toolchain from packages/desktop/rust-toolchain.toml) and the Visual
 # Studio C++ build tools. Paths in this repository can exceed Windows' 260-character limit: build
@@ -51,7 +52,7 @@ if (-not $SkipWeb) {
 }
 
 $env:OPENCODE_VERSION = $Version
-# Otherwise the branch's name: another registration file than the app reads, and the flags off.
+# Otherwise the branch's name: another registration file and database than the app reads.
 $env:OPENCODE_CHANNEL = 'local'
 if (-not $SkipServer) {
     Write-Host "== Building the server ($(Get-Date -Format HH:mm))"

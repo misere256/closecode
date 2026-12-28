@@ -393,7 +393,9 @@ export const Plugin = {
           ...Permission.invocation(execution),
         })
         const model =
-          input.model === undefined ? (info.model ?? parent.model) : yield* resolveModelRef(models, input.model)
+          input.model === undefined
+            ? yield* Model.forAgent(models, info, parent.model)
+            : yield* resolveModelRef(models, input.model)
         return { parent, info, model }
       })
 
@@ -452,7 +454,10 @@ export const Plugin = {
       const retries = input.retries ?? 0
       const join = subagentJoin()
       const task = frame(input.prompt, output !== undefined, join)
-      const taskVariants = [frame(input.prompt, output !== undefined, false), frame(input.prompt, output !== undefined, true)]
+      const taskVariants = [
+        frame(input.prompt, output !== undefined, false),
+        frame(input.prompt, output !== undefined, true),
+      ]
       const isTaskPrompt = (text: string) => taskVariants.some((variant) => variant === text)
 
       // Resuming joins the child's active run. When something else interrupts the child (e.g.
@@ -685,7 +690,8 @@ export const Plugin = {
             Effect.gen(function* () {
               const output = askInput.output
               const join = subagentJoin()
-              const joinCursor = join && database && store ? yield* Bus.latestSequence(database.db, child.id) : undefined
+              const joinCursor =
+                join && database && store ? yield* Bus.latestSequence(database.db, child.id) : undefined
               const askAfterID = (yield* lastAssistant(child.id))?.id
               const firstTurn = (yield* sessions.messages({ sessionID: child.id, limit: 1, type: "user" })).length === 0
               const promptText = firstTurn

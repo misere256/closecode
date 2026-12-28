@@ -6,12 +6,19 @@ const ui = require("@opencode/ui");
 
 const NAME = Object.freeze({ size: 13, lineHeight: 18, color: "text-strong", truncate: true, shrink: true, minW: 0 });
 const DEFAULT = "default";
+const LEVELS = Object.freeze([
+    { value: DEFAULT, label: "agentLevelDefault" },
+    { value: "allow", label: "agentLevelAllow" },
+    { value: "ask", label: "agentLevelAsk" },
+    { value: "deny", label: "agentLevelDeny" },
+]);
 // What the page lets you allow or forbid, and the actions each covers.
 const RIGHTS = Object.freeze([
     { id: "edit", label: "agentRightEdit", actions: ["edit"] },
     { id: "shell", label: "agentRightShell", actions: ["shell"] },
     { id: "web", label: "agentRightWeb", actions: ["webfetch", "websearch"] },
-    { id: "computer", label: "agentRightComputer", actions: ["computer"] },
+    // Each application is approved on its own, whatever an agent's file says: only a refusal means something here.
+    { id: "computer", label: "agentRightComputer", actions: ["computer"], levels: [DEFAULT, "deny"], help: "agentRightComputerHelp" },
     { id: "subagent", label: "agentRightSubagent", actions: ["subagent"] },
 ]);
 // The built-in agents in the app's language: the server only describes them in English.
@@ -103,20 +110,18 @@ module.exports = function install(env, kit) {
         ]);
     }
 
-    function rightRow(f, id, label, actions) {
-        return setting(`agent-right-${id}`, label, ui.select({
-            key: `agent-right-${id}-select`,
+    function rightRow(f, right) {
+        const label = I18n.T(right.label, { name: right.name });
+        const options = LEVELS.filter((item) => !right.levels || right.levels.includes(item.value));
+        const value = level(f.rules, right.actions);
+        return setting(`agent-right-${right.id}`, label, ui.select({
+            key: `agent-right-${right.id}-select`,
             label,
-            value: level(f.rules, actions),
-            options: [
-                { value: DEFAULT, label: I18n.T("agentLevelDefault") },
-                { value: "allow", label: I18n.T("agentLevelAllow") },
-                { value: "ask", label: I18n.T("agentLevelAsk") },
-                { value: "deny", label: I18n.T("agentLevelDeny") },
-            ],
+            value: options.some((item) => item.value === value) ? value : DEFAULT,
+            options: options.map((item) => ({ value: item.value, label: I18n.T(item.label) })),
             disabled: store.busy,
-            onChange: (ev) => { f.rules = withLevel(f.rules, actions, ev.value); redraw(); },
-        }));
+            onChange: (ev) => { f.rules = withLevel(f.rules, right.actions, ev.value); redraw(); },
+        }), right.help ? I18n.T(right.help) : null);
     }
 
     function skillsPart(f) {
@@ -187,8 +192,8 @@ module.exports = function install(env, kit) {
                     onChange: (ev) => { f.mode = ev.value; redraw(); },
                 })),
             ]),
-            part("agent-rights", I18n.T("agentRights"), I18n.T("agentRightsDesc"), RIGHTS.map((right) => rightRow(f, right.id, I18n.T(right.label), right.actions))
-                .concat(servers.map((server) => rightRow(f, `mcp-${server.action}`, I18n.T("agentRightMcp", { name: server.name }), [server.action])))),
+            part("agent-rights", I18n.T("agentRights"), I18n.T("agentRightsDesc"), RIGHTS.map((right) => rightRow(f, right))
+                .concat(servers.map((server) => rightRow(f, { id: `mcp-${server.action}`, label: "agentRightMcp", name: server.name, actions: [server.action] })))),
             skillsPart(f),
             ui.row({ key: "agent-form-actions", w: "full", align: "center", justify: "end", gap: 8, pt: 4 }, [
                 ui.button({ key: "agent-cancel", text: I18n.T("cancel"), size: "small", variant: "ghost", onPress: () => { form.agent = null; redraw(); } }),

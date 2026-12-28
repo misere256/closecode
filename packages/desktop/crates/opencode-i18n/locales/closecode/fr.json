@@ -134,5 +134,6 @@
   "dialog.provider.openai.note": "Abonnement ChatGPT ou clé API",
   "dialog.provider.anthropic.note": "Abonnement Claude ou clé API",
   "closecode.settings.project.personalize": "Personnalisation",
-  "closecode.settings.project.personalize.description": "Les instructions, agents, skills, mémoire, serveurs MCP et plugins propres à {{project}}"
+  "closecode.settings.project.personalize.description": "Les instructions, agents, skills, mémoire, serveurs MCP et plugins propres à {{project}}",
+  "settings.permissions.autoAccept.default.description": "Approuver les demandes de permission sans confirmation, sauf pour contrôler une application, sortir du bac à sable ou une action que les approbations automatiques jugent risquée. Les projets peuvent remplacer ce réglage dans leurs paramètres."
 }

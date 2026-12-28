@@ -89,7 +89,7 @@ const it = testEffect(
 )
 
 describe("PluginInternal flags", () => {
-  it.live("turns flagged built-in tools on for a dev-channel server with no config while keeping todo off", () =>
+  it.live("gives a dev-channel server with no config the tools of an OpenCode release (see FORK.md)", () =>
     Effect.gen(function* () {
       const directory = yield* tmpdirScoped()
       const locations = yield* LocationServiceMap.Service
@@ -106,11 +106,11 @@ describe("PluginInternal flags", () => {
         Effect.provide(locations.get(Location.Ref.make({ directory: AbsolutePath.make(directory.path) }))),
       )
 
-      expect(registered).toContain("opencode_artifact_create")
+      expect(registered).not.toContain("opencode_artifact_create")
       expect(registered).toContain("shell")
       expect(registered).toContain("opencode_session_interrupt")
       expect(registered).not.toContain(TodoTool.name)
-      expect(direct).not.toContain("shell")
+      expect(direct).toContain("shell")
     }).pipe(Effect.provideService(Flag.Overrides, undefined)),
   )
 })

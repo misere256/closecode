@@ -4,6 +4,8 @@ import { isDeepStrictEqual } from "node:util"
 import { AI, Message, SystemPart } from "@opencode/ai/effect"
 import type { Agent } from "@opencode/schema/agent"
 import { Context, Data, DateTime, Effect, Layer, Stream } from "effect"
+import { AccountLimits } from "../account-limits.js"
+import { AccountRotation } from "../account-rotation.js"
 import { Database } from "../database/database.js"
 import { Bus } from "../bus.js"
 import { makeLocationNode } from "@opencode/util/effect/app-node"
@@ -21,6 +23,8 @@ import { SessionStore } from "./store.js"
 const MAX_LENGTH = 100
 const MAX_CONTEXT_LENGTH = 8_000
 const MAX_FIRST_MESSAGE_LENGTH = 2_000
+/** Another account takes over, so the title is asked again. */
+const MOVED = Symbol("SessionTitle.Moved")
 // The title moved on while the model was naming it; the newer title wins.
 class TitleChanged extends Data.TaggedError("SessionTitle.TitleChanged") {}
 
@@ -56,6 +60,7 @@ export const layer = Layer.effect(
     const context = yield* SessionContext.Service
     const store = yield* SessionStore.Service
     const db = (yield* Database.Service).db
+    const rotation = yield* AccountRotation.Service
     // Generations in flight per session; a rename committed meanwhile marks them stale, even when it keeps the same text.
     const inFlight = new Map<SessionSchema.ID, Set<{ renamed: boolean }>>()
     // Location layers are rebuilt; remove the projector with this layer so it does not outlive it.
@@ -73,10 +78,12 @@ export const layer = Layer.effect(
       readonly agent: Agent.Info
       readonly text: string
       readonly model: SessionRunnerModel.Resolved
+      readonly refused: Set<string>
     }) {
       const chunks: Array<{ id: string; text: string }> = []
       const commentary = new Set<string>()
       let failed = false
+      let moved = false
       let usage: SessionUsage.Recorded | undefined
       const recordUsage = Effect.suspend(() =>
         usage
@@ -111,14 +118,21 @@ export const layer = Layer.effect(
           }
           return Effect.void
         }),
-        Effect.catchTag("AI.Error", () =>
-          Effect.sync(() => {
+        Effect.catchTag("AI.Error", (error) =>
+          Effect.gen(function* () {
             failed = true
+            // Fork (see FORK.md): a limit moves the title to the rotation's next account, as it moves the step.
+            const credentialID = input.model.credentialID
+            if (!credentialID || !AccountLimits.isLimit(error.reason)) return
+            if (input.refused.has(credentialID)) return
+            input.refused.add(credentialID)
+            moved = yield* rotation.rotate(credentialID, error.reason)
           }),
         ),
         Effect.onInterrupt(() => recordUsage.pipe(Effect.asVoid)),
       )
       yield* recordUsage
+      if (moved) return MOVED
       if (failed) return
       return chunks
         .filter((chunk) => !commentary.has(chunk.id))
@@ -171,13 +185,19 @@ export const layer = Layer.effect(
             Effect.orElseSucceed(() => messagePrompt(firstUser.text, currentTitle)),
           )
         : messagePrompt(firstUser.text)
-      const selection = yield* context.selectTitle(session)
-      if (!selection) return
-      const title =
-        (yield* attempt({ session, agent: selection.agent, text, model: selection.selected })) ??
-        (selection.primary && !isDeepStrictEqual(selection.selected.ref, selection.primary.ref)
-          ? yield* attempt({ session, agent: selection.agent, text, model: selection.primary })
-          : undefined)
+      const refused = new Set<string>()
+      const name = Effect.gen(function* () {
+        const selection = yield* context.selectTitle(session)
+        if (!selection) return
+        const input = { session, agent: selection.agent, text, refused }
+        return (
+          (yield* attempt({ ...input, model: selection.selected })) ??
+          (selection.primary && !isDeepStrictEqual(selection.selected.ref, selection.primary.ref)
+            ? yield* attempt({ ...input, model: selection.primary })
+            : undefined)
+        )
+      })
+      const title = yield* name.pipe(Effect.repeat({ until: (result) => result !== MOVED }))
       if (!title) return
       const expectedSequence = (yield* Bus.latestSequence(db, sessionID)) + 1
       const current = yield* store.get(sessionID)
@@ -200,5 +220,5 @@ export const layer = Layer.effect(
 export const node = makeLocationNode({
   service: Service,
   layer,
-  deps: [Bus.node, aiClient, SessionContext.node, SessionStore.node, Database.node],
+  deps: [Bus.node, aiClient, SessionContext.node, SessionStore.node, Database.node, AccountRotation.node],
 })

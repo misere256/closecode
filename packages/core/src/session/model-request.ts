@@ -622,7 +622,8 @@ export const layer = Layer.effect(
               return yield* reply(sent, response)
             })
         : undefined
-      // Fork (see FORK.md): the rate-limit headers of a call tell the sidebar what its account has left.
+      // Fork (see FORK.md): the rate limits a call reports, in its headers or a WebSocket frame, tell the sidebar what
+      // its account has left.
       const credentialID = model.credentialID
       const http: StreamOptions["http"] =
         accountUsage === undefined || credentialID === undefined
@@ -651,7 +652,14 @@ export const layer = Layer.effect(
               receive: (frame) =>
                 hooks
                   .trigger("session", "experimental.ws.receive", { ...scope, frame })
-                  .pipe(Effect.map((event) => event.frame)),
+                  .pipe(
+                    Effect.map((event) => event.frame),
+                    Effect.tap((received) =>
+                      accountUsage === undefined || credentialID === undefined
+                        ? Effect.void
+                        : accountUsage.observeFrame(credentialID, received),
+                    ),
+                  ),
             }
           : undefined
 

@@ -185,7 +185,7 @@ const layer = Layer.effect(
           )
         // Same provider only: the model may be hidden from the picker, and its credentials and hooks stay the selection's.
         const resolved = model.providerID === ref.providerID ? yield* resolver.resolve(model, accounts) : undefined
-        if (resolved) return resolved
+        if (resolved) return yield* takeOver(resolved, selected, accounts, session.id)
         return yield* new ModelUnavailableError({ providerID: model.providerID, modelID: model.id })
       }),
     })

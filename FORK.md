@@ -67,13 +67,13 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
   plus celui du compte actif (`accountHeaders` dans `model-resolver.ts`). Limite connue : si le compte actif
   d'OpenAI est une clé API et le compte épinglé une connexion ChatGPT, l'adresse du service et la liste des
   modèles suivent encore le compte actif.
-- Usage par compte (`packages/core/src/account-usage.ts`, route `GET /api/experimental/usage/accounts`) :
-  - compte ChatGPT : fenêtres de 5 heures et hebdomadaire lues sur le service d'usage de ChatGPT (même source
-    que Codex), avec un cache d'une minute par compte ;
-  - clé API (Anthropic, OpenAI) : ce que le dernier appel a laissé des limites par minute, lu dans les en-têtes
-    de réponse (`anthropic-ratelimit-*`, `x-codex-*`) ;
-  - clé API DeepSeek : son solde prépayé, par devise, lu sur la route officielle `GET /user/balance` ;
-  - un compte sans donnée n'apparaît pas encore dans la liste.
+- Usage par compte (`packages/core/src/account-usage.ts`, route `GET /api/experimental/usage/accounts`). L'app ne demande
+  rien aux fournisseurs d'elle-même : un OpenCode ne le fait pas. Elle garde ce que chaque compte apprend avec ses réponses :
+  - compte ChatGPT : fenêtres de 5 heures et hebdomadaire, dans les en-têtes `x-codex-*` ou le message
+    `codex.rate_limits` de sa connexion WebSocket ; une fenêtre terminée depuis repart de zéro ;
+  - clé API Anthropic : ce que le dernier appel a laissé des limites par minute (`anthropic-ratelimit-*`) ;
+  - « Actualiser », dans les paramètres d'un compte ChatGPT ou DeepSeek (`?read=<compte>`), interroge son fournisseur
+    une fois : le service d'usage de ChatGPT, ou la route officielle `GET /user/balance` pour le solde DeepSeek.
   Tests : `account-usage.test.ts`, `model-resolver-account.test.ts`.
 - Rotation automatique des comptes (`account-limits.ts`, `account-rotation.ts`) :
   - quand le fournisseur refuse une étape pour une limite (`RateLimit` ou `QuotaExceeded` : HTTP 429, quota ou
@@ -108,7 +108,10 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
     prochain refus remet le compte de côté ;
   - en changeant de fournisseur, le raisonnement chiffré et les signatures d'un fournisseur ne sont pas rejoués à
     l'autre, et le cache de prompt repart de zéro ; l'historique et le contexte sont conservés ;
-  - un titre de session généré pendant le refus n'est pas relancé : il manque pour cette session.
+  - les appels isolés (titre de session, génération de texte) passent aussi au compte suivant, une fois par compte ;
+  - un agent dont le modèle n'a plus de compte travaille avec le modèle de la session qui l'appelle (`Model.forAgent`) ;
+  - la maintenance quotidienne de la mémoire, que personne ne voit, ne pose aucune question : une action qui demanderait
+    un accord y est refusée, et elle s'arrête si aucun compte n'est libre.
   Tests : `account-rotation.test.ts`, `model-resolver.test.ts` (« AccountLimits.limitEnd »),
   `session-runner-retry.test.ts`. Vérifié de bout en bout contre un serveur isolé et deux faux fournisseurs :
   une session Claude limitée continue sur ChatGPT avec son modèle choisi, et plus aucune bascule n'a lieu une fois
@@ -305,7 +308,9 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   toucher à des changements non commités, de changer de branche, de pousser ou de supprimer l'arbre.
 - Mémoire automatique : la « home memory » d'OpenCode (dossier `files/memory` dans le dossier de données de l'app,
   jamais Documents, et une session de maintenance quotidienne) est activée aussi dans les versions publiées
-  (`onInReleases` dans `packages/schema/src/config/flag.ts`). Elle a deux niveaux, chacun avec un index `MEMORY.md` (200 lignes au
+  (`onInReleases` dans `packages/schema/src/config/flag.ts` : les options activées par défaut, les mêmes dans tous les
+  builds, pour que l'app propose au modèle les outils d'un OpenCode publié ; `OPENCODE_FLAGS=all` pour tout essayer en
+  développement). Elle a deux niveaux, chacun avec un index `MEMORY.md` (200 lignes au
   plus) chargé tout seul (`packages/core/src/instructions/builtins.ts`), comme celui de Claude Code :
   - la mémoire générale (`files/memory`), pour ce qui vaut partout, chargée dans chaque session ;
   - celle de chaque projet (`files/memory/projects/<dossier>-<empreinte>`), chargée seulement dans les sessions de ce
@@ -338,7 +343,7 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   (`packages/desktop/plugins/computer`) écrit `experimental.computer`, lu dans la configuration de l'utilisateur seulement :
   un projet ne peut pas l'activer. Deux outils (`packages/core/src/plugin/computer.ts`) : `computer_access` demande votre
   accord application par application (permission `computer`, jamais couverte par la règle générale ni par « accepter
-  automatiquement »), valable pour la session ou, avec « Toujours », pour le projet ; `computer` enchaîne des actions et
+  automatiquement », même dans le fichier d'un agent ou d'un projet, qui peut seulement l'interdire), valable pour la session ou, avec « Toujours », pour le projet ; `computer` enchaîne des actions et
   rend une capture. Niveaux de Claude Code (`packages/core/src/computer/apps.ts`) : navigateurs et trading à regarder
   seulement, terminaux et éditeurs au clic gauche seulement, le reste en entier ; gestionnaires de mots de passe, écrans
   de sécurité de Windows et applications d'agents toujours refusés. Une règle `deny` sur `computer` et une application
@@ -365,7 +370,8 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   (`packages/core/src/shell.ts`, `packages/core/src/sandbox.ts`) n'enveloppe que les commandes locales de
   l'agent, pas les terminaux de l'utilisateur. Quand le bac à sable bloque une commande légitime, l'agent peut la
   relancer avec `unsandboxed: true`, ce qui demande la permission `unsandboxed` (règles de permission
-  habituelles). Sans `closecode-sandbox.exe` (posé à côté de l'app par l'installateur, et nommé au
+  habituelles, et jamais « accepter automatiquement »). Ce paramètre n'est décrit au modèle que si le bac à sable est actif.
+  Un projet peut activer le bac à sable, jamais couper ni élargir celui de l'utilisateur (`Sandbox.settings`). Sans `closecode-sandbox.exe` (posé à côté de l'app par l'installateur, et nommé au
   serveur par `OPENCODE_SANDBOX_BIN`, comme le fait `script/fork/dev.ps1`), une commande à mettre en bac à sable échoue au lieu de
   tourner sans. Vérifié par `packages/core/test/sandbox.test.ts`, sous Windows avec `OPENCODE_SANDBOX_BIN`.
   Pas fait : le mode « élevé » de Codex (comptes Windows dédiés, pare-feu bloquant vraiment le réseau), qui demande
@@ -383,12 +389,19 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   - recherche de mises à jour de la CLI (`OPENCODE_DISABLE_AUTOUPDATE` vaut `1` par défaut), notes de version
     d'`opencode.ai` (`plugins/updater/init.js`) et nombre de contributeurs demandé à GitHub par la page À propos ;
   - icônes des sites à côté des liens, demandées à Google ou au site (`ASKS_FOR_SITE_ICONS` dans
-    `crates/session-view/src/images/markdown.rs`).
+    `crates/session-view/src/images/markdown.rs`) ;
+  - le skill `report`, qui publiait un diagnostic de la machine sur le GitHub d'OpenCode, et les liens « Partager un avis »
+    et « Signaler un bug » de l'app, qui menaient chez OpenCode.
 - Catalogue des modèles (`models.opencode.ai`) : une fois par jour au lieu de toutes les cinq minutes, et jamais avec
   `experimental.model_catalog: false` dans la configuration globale (`packages/core/src/models-dev.ts`).
 - Identité : les services distants voient `opencode/latest/<version d'OpenCode>/<client>` (`App.useragent`), jamais la
   version ni le canal du fork, qui n'existent chez aucun OpenCode. **Après une fusion d'OpenCode, reporter la version
   de `packages/core/package.json` dans `UPSTREAM_VERSION`** (`packages/core/src/app.ts`) : `app.test.ts` échoue sinon.
+  Les serveurs MCP reçoivent la même version. Le nom CloseCode reste partout dans l'app, et hors de ce qui part chez un
+  fournisseur : le modèle lit les chemins cités dans ses consignes, d'où `%LOCALAPPDATA%\opencode-server` et
+  `%TEMP%\opencode`. Il reste visible de lui : vos propres chemins et textes, la mémoire et ses dossiers, les outils de
+  contrôle de l'ordinateur et `unsandboxed` quand vous les activez. **À vérifier après une fusion** : comparer les
+  requêtes de cet arbre et de l'OpenCode de même version, avec un faux fournisseur qui les enregistre.
   L'identifiant du projet, tiré de son historique Git, n'est envoyé qu'aux serveurs d'OpenCode ; les autres
   fournisseurs reçoivent celui qu'OpenCode envoie hors de tout projet.
 - Non retenu : se faire passer pour l'app officielle Codex ou Claude Code. L'app se présente comme OpenCode, dont
@@ -413,8 +426,11 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   | --- | --- |
   | Programme | `%LOCALAPPDATA%\Programs\CloseCode` |
   | Fenêtres, onglets, brouillons, copie du serveur en cours | `%APPDATA%\CloseCode` |
-  | Conversations, comptes, réglages, journaux du serveur | `%LOCALAPPDATA%\CloseCode\server\{data,config,state,cache}` |
+  | Conversations, comptes, réglages, journaux du serveur | `%LOCALAPPDATA%\opencode-server\{data,config,state,cache}` |
   | Moteurs navigateur et Office, caches et journaux de l'app | `%LOCALAPPDATA%\CloseCode` |
+
+  Jusqu'à la 0.1.2, les données du serveur étaient dans `%LOCALAPPDATA%\CloseCode\server` : la première ouverture les déplace
+  (`dirs::move_home`) et laisse un lien à l'ancienne adresse ; si le serveur tourne encore, ce sera à l'ouverture suivante.
 
   L'app fixe `CLOSECODE_HOME` au lancement (`dirs::claim_own_home`) ; le serveur
   (`packages/util/src/global-roots.ts`) et l'app (`local_service::own_home`) en déduisent les mêmes dossiers. Pas de
@@ -518,8 +534,3 @@ Les mentions « à construire » désignent les features qui restent à impléme
 
 - Les marques « OpenCode », « Claude » et « ChatGPT » appartiennent à leurs détenteurs : l'application dérivée
   doit porter son propre nom et sa propre icône. Conserver le fichier `LICENSE` (MIT) d'OpenCode.
-
-## Limites techniques connues
-
-- Générateurs `packages/cli-rs` : leurs scripts ne tournent pas sous Windows (chemins `/C:/…`) ; les types du
-  client Rust en ligne de commande n'ont pas été régénérés pour la route d'usage (l'app de bureau ne s'en sert pas).

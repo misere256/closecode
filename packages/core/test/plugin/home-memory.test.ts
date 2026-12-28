@@ -12,6 +12,7 @@ import { LocationServiceMap } from "@opencode/core/location-services"
 import { KV } from "@opencode/core/kv"
 import { Plugin } from "@opencode/core/plugin"
 import { PluginHost } from "@opencode/core/plugin/host"
+import { MemoryNotes } from "@opencode/core/memory-notes"
 import { HomeMemoryPlugin } from "@opencode/core/plugin/home-memory"
 import { SessionMessage } from "@opencode/core/session/message"
 import { SessionMessageTable, SessionTable } from "@opencode/core/session/sql"
@@ -158,9 +159,9 @@ describe("HomeMemoryPlugin", () => {
 
   it.live("identifies tagged maintenance sessions for exclusion from future transcripts", () =>
     Effect.sync(() => {
-      expect(HomeMemoryPlugin.isMaintenanceSession({ [HomeMemoryPlugin.MAINTENANCE_METADATA_KEY]: true })).toBe(true)
-      expect(HomeMemoryPlugin.isMaintenanceSession({ [HomeMemoryPlugin.MAINTENANCE_METADATA_KEY]: false })).toBe(false)
-      expect(HomeMemoryPlugin.isMaintenanceSession(undefined)).toBe(false)
+      expect(MemoryNotes.isMaintenance({ [MemoryNotes.MAINTENANCE_KEY]: true })).toBe(true)
+      expect(MemoryNotes.isMaintenance({ [MemoryNotes.MAINTENANCE_KEY]: false })).toBe(false)
+      expect(MemoryNotes.isMaintenance(undefined)).toBe(false)
     }),
   )
 
@@ -344,7 +345,7 @@ describe("HomeMemoryPlugin", () => {
 
       const session = yield* sessionStore.get(maintenanceID)
       expect(session?.time.archived).toBeDefined()
-      expect(HomeMemoryPlugin.isMaintenanceSession(session?.metadata)).toBe(true)
+      expect(MemoryNotes.isMaintenance(session?.metadata)).toBe(true)
       const inbox = yield* SessionInbox.list(database.db, maintenanceID)
       expect(JSON.stringify(inbox)).toContain("Please remember my preferred test command.")
     }).pipe(Effect.provideService(Flag.Overrides, undefined)),

@@ -140,7 +140,9 @@ export const Plugin = {
               // where an explicit model wins over the agent's configured model, which wins over the inherited one.
               if (existing !== undefined) {
                 const switched = existing.agent !== agent.id
-                const model = override ?? (switched ? agent.model : undefined)
+                const model =
+                  override ??
+                  (switched && agent.model ? yield* Model.forAgent(models, agent, existing.model) : undefined)
                 yield* Effect.all([
                   switched ? sessions.switchAgent({ sessionID: existing.id, agent: agent.id }) : Effect.void,
                   model === undefined ? Effect.void : sessions.switchModel({ sessionID: existing.id, model }),
@@ -156,7 +158,7 @@ export const Plugin = {
                 parent.model?.providerID === "openai" && parent.model.variant === "persistent"
                   ? Model.Ref.make({ id: parent.model.id, providerID: parent.model.providerID })
                   : parent.model
-              const model = override ?? agent.model ?? inherited
+              const model = override ?? (yield* Model.forAgent(models, agent, inherited))
               const child =
                 existing ??
                 (yield* sessions

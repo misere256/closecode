@@ -1,3 +1,4 @@
+import { Credential } from "@opencode/schema/credential"
 import { Location } from "@opencode/schema/location"
 import { AccountUsage } from "@opencode/schema/account-usage"
 import { UsageLimits } from "@opencode/schema/usage-limits"
@@ -26,7 +27,12 @@ export const UsageGroup = HttpApiGroup.make("server.usage")
   // Fork (see FORK.md): each stored account's limits, for the sidebar's account meters.
   .add(
     HttpApiEndpoint.get("usage.accounts", "/api/experimental/usage/accounts", {
-      query: LocationQuery,
+      query: Schema.Struct({
+        ...LocationQuery.fields,
+        read: Schema.optional(Credential.ID).annotate({
+          description: "Ask this account's provider for its usage first. Without it, no provider is asked anything.",
+        }),
+      }),
       success: Location.response(Schema.Array(AccountUsage.Entry)),
     })
       .annotateMerge(locationQueryOpenApi)
@@ -35,7 +41,7 @@ export const UsageGroup = HttpApiGroup.make("server.usage")
           identifier: "experimental.usage.accounts",
           summary: "Get account usage",
           description:
-            "Return what each stored account has used of its provider's limits: ChatGPT accounts from their usage endpoint, other accounts from the rate-limit headers of their last call. Accounts nothing is known of are left out.",
+            "Return what each stored account has used of its provider's limits: as its last answers reported it, or as read from the provider for the account named in `read`. Accounts nothing is known of are left out.",
         }),
       ),
   )

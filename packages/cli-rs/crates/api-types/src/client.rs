@@ -2623,6 +2623,9 @@ pub fn experimental_usage_accounts(input: &ExperimentalUsageAccountsInput) -> Ca
     if let Some(value) = &input.location {
         call.query("location", value);
     }
+    if let Some(value) = &input.read {
+        call.query("read", value);
+    }
     call
 }
 
@@ -4233,8 +4236,11 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
             Ok(experimental_usage_limits(&ExperimentalUsageLimitsInput { location: field(input, "location")? }).cast())
         })()),
         "experimental.usage.accounts" => Some((|| {
-            Ok(experimental_usage_accounts(&ExperimentalUsageAccountsInput { location: field(input, "location")? })
-                .cast())
+            Ok(experimental_usage_accounts(&ExperimentalUsageAccountsInput {
+                location: field(input, "location")?,
+                read: field(input, "read")?,
+            })
+            .cast())
         })()),
         "experimental.rotation.get" => Some((|| {
             Ok(experimental_rotation_get(&ExperimentalRotationGetInput { location: field(input, "location")? }).cast())

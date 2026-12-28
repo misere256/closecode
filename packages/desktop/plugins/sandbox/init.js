@@ -179,7 +179,6 @@ module.exports = plugin.defineWindow((ctx) => {
                         value: store.auto ? "auto" : "rules",
                         options: ["rules", "auto"].map((value) => ({ value, label: I18n.T(`approvals.${value}`) })),
                         disabled: store.saving,
-                        w: 220,
                         onChange: (event) => {
                             if (event && typeof event.value === "string" && (event.value === "auto") !== store.auto) {
                                 task.spawn(() => saveApprovals(event.value === "auto"));
@@ -198,7 +197,6 @@ module.exports = plugin.defineWindow((ctx) => {
                         value: mode,
                         options: MODES.map((value) => ({ value, label: I18n.T(`mode.${value}`) })),
                         disabled: store.saving,
-                        w: 220,
                         onChange: (event) => {
                             if (event && typeof event.value === "string" && event.value !== mode) {
                                 update({ mode: event.value });

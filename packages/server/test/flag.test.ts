@@ -30,14 +30,15 @@ const request = (input: { channel: "dev" | "latest"; overrides?: string; project
     return { status: response.status, body: yield* Effect.promise(() => response.json()), project }
   })
 
-it.live("reports full_codemode on by default in dev builds", () =>
+// Fork (see FORK.md): dev builds have the defaults of releases.
+it.live("reports full_codemode off by default in dev builds", () =>
   Effect.gen(function* () {
     const result = yield* request({ channel: "dev" })
     expect(result.status).toBe(200)
     expect(result.body).toEqual({
       location: expect.objectContaining({ directory: result.project }),
       data: {
-        full_codemode: true,
+        full_codemode: false,
         mcp_apps: true,
         env_secrets: false,
         sidebar_multi_select: true,
@@ -52,10 +53,10 @@ it.live("reports full_codemode off by default in releases", () =>
     const result = yield* request({ channel: "latest" })
     expect(result.body.data).toEqual({
       full_codemode: false,
-      mcp_apps: false,
+      mcp_apps: true,
       env_secrets: false,
-      sidebar_multi_select: false,
-      no_project: false,
+      sidebar_multi_select: true,
+      no_project: true,
     })
   }),
 )
@@ -66,10 +67,10 @@ it.live("follows the project's opencode.json", () =>
     const off = yield* request({ channel: "dev", project: { experimental: { full_codemode: false } } })
     expect(on.body.data).toEqual({
       full_codemode: true,
-      mcp_apps: false,
+      mcp_apps: true,
       env_secrets: false,
-      sidebar_multi_select: false,
-      no_project: false,
+      sidebar_multi_select: true,
+      no_project: true,
     })
     expect(off.body.data).toEqual({
       full_codemode: false,
@@ -91,10 +92,10 @@ it.live("lets OPENCODE_FLAGS override config", () =>
     const off = yield* request({ channel: "dev", overrides: "-full_codemode" })
     expect(on.body.data).toEqual({
       full_codemode: true,
-      mcp_apps: false,
+      mcp_apps: true,
       env_secrets: false,
-      sidebar_multi_select: false,
-      no_project: false,
+      sidebar_multi_select: true,
+      no_project: true,
     })
     expect(off.body.data).toEqual({
       full_codemode: false,

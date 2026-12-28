@@ -2647,7 +2647,9 @@ const EndpointExperimentalUsageLimits = (raw: RawClient["server.usage"]) => (inp
 const EndpointExperimentalUsageAccounts =
   (raw: RawClient["server.usage"]) => (input?: ExperimentalUsageAccountsInput) =>
     preserveEffect<ExperimentalUsageAccountsOutput>()(
-      raw["usage.accounts"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError)),
+      raw["usage.accounts"]({ query: { location: input?.["location"], read: input?.["read"] } }).pipe(
+        Effect.mapError(mapClientError),
+      ),
     )
 
 const adaptGroupExperimentalUsage = (raw: RawClient["server.usage"]) => ({

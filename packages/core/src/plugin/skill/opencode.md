@@ -84,8 +84,7 @@ V1 config files and `.opencode/` definitions remain compatible; only the
 server API and plugin API have breaking changes. Converting to native V2 config
 is optional. When asked to migrate, inspect the full config, preserve behavior
 and unrelated settings, and for plugins also follow the
-[plugins guide](https://opencode.ai/docs/build/plugins). If non-API V1
-functionality fails in V2, use the `report` skill to file a compatibility bug.
+[plugins guide](https://opencode.ai/docs/build/plugins).
 
 ## [Plugins](https://opencode.ai/docs/build/plugins)
 

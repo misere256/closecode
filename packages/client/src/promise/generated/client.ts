@@ -2589,7 +2589,7 @@ export function make(options: ClientOptions) {
             {
               method: "GET",
               path: `/api/experimental/usage/accounts`,
-              query: { location: input?.["location"] },
+              query: { location: input?.["location"], read: input?.["read"] },
               successStatus: 200,
               declaredStatuses: [400, 401, 404],
               empty: false,

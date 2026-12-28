@@ -28,7 +28,8 @@ machine.MOVE_WINDOW_MS = 5000;
 machine.MISSING_RETRY_MS = 3000;
 machine.MISSING_RETRIES = 10;
 
-// The sidebar reads every account's usage again this often while the window is open.
+// The sidebar asks the server what it knows of every account's usage this often while the window is open. The server
+// asks no provider for it.
 machine.USAGE_REFRESH_MS = 60 * 1000;
 
 machine.new = function () {
@@ -402,12 +403,36 @@ function stepUsage(state, event, effects) {
             state.usage[key] = event.list
                 ? Object.assign({ kind: "ready", entries: machine.parseUsage(event.list) }, where)
                 : Object.assign({ kind: "failed", entries: entry.entries }, where);
+            if (entry.reading) {
+                const before = entry.entries[entry.reading];
+                const after = state.usage[key].entries[entry.reading];
+                if (!after || (before && before.updatedAt === after.updatedAt)) {
+                    effects.push({ type: "toast-usage-failed" });
+                }
+            }
             effects.push({
                 type: "schedule",
                 ms: machine.USAGE_REFRESH_MS,
                 event: { type: "usage.fetch", server: entry.server, directory: entry.directory, gen },
             });
             effects.push({ type: "redraw" });
+            break;
+        }
+        case "usage.read": {
+            // The user asked for one account's figures: the server asks its provider.
+            const key = machine.key(event.server, event.directory);
+            const entry = state.usage[key];
+            const attempt = ++state.attempt;
+            state.usage[key] = {
+                kind: "loading",
+                attempt,
+                reading: event.credential,
+                entries: entry ? entry.entries : {},
+                gen: entry ? entry.gen : 0,
+                server: event.server,
+                directory: event.directory,
+            };
+            effects.push({ type: "fetch-usage", attempt, server: event.server, directory: event.directory, read: event.credential }, { type: "redraw" });
             break;
         }
         case "usage.stale": {
@@ -455,6 +480,7 @@ machine.parseUsage = function (raw) {
                 (b) => b && typeof b.currency === "string" && typeof b.total === "number"
             ),
             windows,
+            updatedAt: typeof item.updatedAt === "number" ? item.updatedAt : null,
         };
     }
     return out;
@@ -463,6 +489,17 @@ machine.parseUsage = function (raw) {
 machine.usage = function (state, server, directory) {
     const entry = state.usage[machine.key(server, directory)];
     return entry ? entry.entries : null;
+};
+
+// The account whose provider is being asked, if any.
+machine.reading = function (state, server, directory) {
+    const entry = state.usage[machine.key(server, directory)];
+    return (entry && entry.kind === "loading" && entry.reading) || null;
+};
+
+// The accounts whose provider says what they used when asked: a ChatGPT subscription and a DeepSeek key.
+machine.canRead = function (integration, method) {
+    return (integration === "openai" && method === "oauth") || (integration === "deepseek" && method === "key");
 };
 
 // The meters a row shows: a subscription's windows as they are; for per-minute limits, the one

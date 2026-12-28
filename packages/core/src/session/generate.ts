@@ -1,8 +1,10 @@
 export * as SessionGenerate from "./generate.js"
 
 import type { FileSystem } from "../filesystem.js"
-import { AI, AIError, Message, SystemPart } from "@opencode/ai/effect"
-import { Effect, type JsonSchema } from "effect"
+import { AI, AIError, Message, SystemPart, type LLMRequest } from "@opencode/ai/effect"
+import { Effect, Option, type JsonSchema } from "effect"
+import { AccountLimits } from "../account-limits.js"
+import { AccountRotation } from "../account-rotation.js"
 import { Agent } from "../agent.js"
 import { Bus } from "../bus.js"
 import { Database } from "../database/database.js"
@@ -92,86 +94,107 @@ export const generate = Effect.fn("SessionGenerate.generate")(function* (input: 
     const message = yield* userMessage(input)
     // Without history, skip context.select() (MCP flush, tool snapshot, and instruction loading) so parallel llm() calls
     // don't pay full session-preflight overhead only to discard the result.
-    const prepared = yield* input.history === false
-      ? Effect.gen(function* () {
-          const agent = input.session.agent ?? Agent.defaultID
-          const model = yield* context.resolveModel(
-            input.model === undefined ? input.session : { ...input.session, model: input.model },
-            { kind: "generate", agent },
-          )
-          const req = yield* context.request.generate({
-            session: input.session,
-            agent,
-            model,
-            tools: input.output === undefined ? undefined : outputTools(input.output),
-            system: input.system === undefined ? [] : [SystemPart.make(input.system)],
-            messages: [message],
-            ...(input.output === undefined ? {} : { toolChoice: { type: "tool", name: OUTPUT_TOOL } }),
+    const prepare =
+      input.history === false
+        ? Effect.gen(function* () {
+            const agent = input.session.agent ?? Agent.defaultID
+            const model = yield* context.resolveModel(
+              input.model === undefined ? input.session : { ...input.session, model: input.model },
+              { kind: "generate", agent },
+            )
+            const req = yield* context.request.generate({
+              session: input.session,
+              agent,
+              model,
+              tools: input.output === undefined ? undefined : outputTools(input.output),
+              system: input.system === undefined ? [] : [SystemPart.make(input.system)],
+              messages: [message],
+              ...(input.output === undefined ? {} : { toolChoice: { type: "tool", name: OUTPUT_TOOL } }),
+            })
+            return { session: input.session, model, prepared: req }
           })
-          return { session: input.session, model, prepared: req }
-        })
-      : Effect.gen(function* () {
-          const selection = yield* context.select(input.session.id)
-          const model = yield* context.resolveModel(
-            input.model === undefined ? selection.session : { ...selection.session, model: input.model },
-            { kind: "generate", agent: selection.agent.id },
-          )
-          const history = yield* SessionHistory.preview(
-            database.db,
-            selection.session.id,
-            selection.instructions,
-            model,
-          )
-          const transcript = SessionModelRequest.baseTranscript({
-            agent: selection.agent.info,
-            model,
-            tools: selection.tools,
-            initial: history.initial,
-            messages: history.messages,
-            attachmentPaths: yield* context.attachmentPaths(history.messages),
+        : Effect.gen(function* () {
+            const selection = yield* context.select(input.session.id)
+            const model = yield* context.resolveModel(
+              input.model === undefined ? selection.session : { ...selection.session, model: input.model },
+              { kind: "generate", agent: selection.agent.id },
+            )
+            const history = yield* SessionHistory.preview(
+              database.db,
+              selection.session.id,
+              selection.instructions,
+              model,
+            )
+            const transcript = SessionModelRequest.baseTranscript({
+              agent: selection.agent.info,
+              model,
+              tools: selection.tools,
+              initial: history.initial,
+              messages: history.messages,
+              attachmentPaths: yield* context.attachmentPaths(history.messages),
+            })
+            const req = yield* context.request.generate({
+              session: selection.session,
+              agent: selection.agent.id,
+              model,
+              tools: input.output === undefined ? selection.tools : outputTools(input.output),
+              system: [...transcript.system, ...(input.system === undefined ? [] : [SystemPart.make(input.system)])],
+              messages: [
+                ...transcript.messages,
+                ...(history.instructionUpdate ? [Message.system(history.instructionUpdate)] : []),
+                message,
+              ],
+              ...(input.output === undefined ? {} : { toolChoice: { type: "tool", name: OUTPUT_TOOL } }),
+            })
+            return { session: selection.session, model, prepared: req }
           })
-          const req = yield* context.request.generate({
-            session: selection.session,
-            agent: selection.agent.id,
-            model,
-            tools: input.output === undefined ? selection.tools : outputTools(input.output),
-            system: [...transcript.system, ...(input.system === undefined ? [] : [SystemPart.make(input.system)])],
-            messages: [
-              ...transcript.messages,
-              ...(history.instructionUpdate ? [Message.system(history.instructionUpdate)] : []),
-              message,
-            ],
-            ...(input.output === undefined ? {} : { toolChoice: { type: "tool", name: OUTPUT_TOOL } }),
-          })
-          return { session: selection.session, model, prepared: req }
-        })
-    yield* Effect.logInfo("sending session generation request", {
-      sessionID: prepared.session.id,
-      providerID: prepared.model.ref.providerID,
-      modelID: prepared.model.ref.id,
-    })
-    const send = llm.generate(prepared.prepared.request, prepared.prepared.options).pipe(ModelRetry.retry)
-    // Providers or gateways that only accept tool_choice: "auto" reject named toolChoice (#45953). Fall back once to
-    // "auto" with only the output tool offered, nudging the model to call it.
-    const response = yield* input.output === undefined
-      ? send
-      : send.pipe(
-          Effect.catchIf(isToolChoiceRejected, () =>
-            llm
-              .generate(
-                {
-                  ...prepared.prepared.request,
-                  toolChoice: { type: "auto" },
-                  system: [
-                    ...prepared.prepared.request.system,
-                    SystemPart.make(`Return your answer by calling the \`${OUTPUT_TOOL}\` tool.`),
-                  ],
-                },
-                prepared.prepared.options,
-              )
-              .pipe(ModelRetry.retry),
+    const rotation = Option.getOrUndefined(yield* Effect.serviceOption(AccountRotation.Service))
+    const refused = new Set<string>()
+    const attempt = Effect.gen(function* () {
+      const prepared = yield* prepare
+      yield* Effect.logInfo("sending session generation request", {
+        sessionID: prepared.session.id,
+        providerID: prepared.model.ref.providerID,
+        modelID: prepared.model.ref.id,
+      })
+      const credentialID = prepared.model.credentialID
+      // Fork (see FORK.md): a limit moves the request to the rotation's next account, as it moves a step. Undefined
+      // asks for that; an account refused twice has nobody to take over from it.
+      const send = (request: LLMRequest) =>
+        llm.generate(request, prepared.prepared.options).pipe(
+          Effect.catchIf(
+            (error) => rotation !== undefined && credentialID !== undefined && AccountLimits.isLimit(error.reason),
+            (error) =>
+              Effect.gen(function* () {
+                if (!rotation || !credentialID || refused.has(credentialID)) return yield* error
+                refused.add(credentialID)
+                if (yield* rotation.rotate(credentialID, error.reason)) return undefined
+                return yield* error
+              }),
           ),
+          ModelRetry.retry,
         )
+      // Providers or gateways that only accept tool_choice: "auto" reject named toolChoice (#45953). Fall back once to
+      // "auto" with only the output tool offered, nudging the model to call it.
+      const response = yield* input.output === undefined
+        ? send(prepared.prepared.request)
+        : send(prepared.prepared.request).pipe(
+            Effect.catchIf(isToolChoiceRejected, () =>
+              send({
+                ...prepared.prepared.request,
+                toolChoice: { type: "auto" },
+                system: [
+                  ...prepared.prepared.request.system,
+                  SystemPart.make(`Return your answer by calling the \`${OUTPUT_TOOL}\` tool.`),
+                ],
+              }),
+            ),
+          )
+      return response && { prepared, response }
+    })
+    const served = yield* attempt.pipe(Effect.repeat({ until: (result) => result !== undefined }))
+    if (!served) return yield* Effect.die(new Error("The generation ended without an answer"))
+    const { prepared, response } = served
     const usage = SessionUsage.record(response.usage, prepared.model.cost)
     yield* bus.publish(SessionEvent.UsageRecorded, { sessionID: prepared.session.id, source: "generate", ...usage })
     const call =

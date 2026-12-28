@@ -13,6 +13,7 @@ import { AccountRotation } from "../../account-rotation.js"
 import { Bus } from "../../bus.js"
 import { KeyedMutex } from "../../effect/keyed-mutex.js"
 import { Form } from "../../form.js"
+import { MemoryNotes } from "../../memory-notes.js"
 import { Model } from "../../model.js"
 import { Locale } from "../../util/locale.js"
 import { SessionAccount } from "../account.js"
@@ -105,6 +106,7 @@ export const layer = Layer.effect(
       reason: AIError["reason"],
     ): Effect.fn.Return<Answer | undefined> {
       if ((yield* limits.settings()).enabled) return undefined
+      if (MemoryNotes.isMaintenance((yield* store.get(sessionID))?.metadata)) return undefined
       const key = `${yield* rootOf(sessionID)}\n${from}`
       const arrived = count.value
       // Subagents run at once and are refused together: they share one question and its answer.

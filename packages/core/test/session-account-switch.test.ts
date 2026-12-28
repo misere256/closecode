@@ -6,6 +6,7 @@ import { Bus } from "@opencode/core/bus"
 import { Credential } from "@opencode/core/credential"
 import { Form } from "@opencode/core/form"
 import { Integration } from "@opencode/core/integration"
+import { MemoryNotes } from "@opencode/core/memory-notes"
 import { Model } from "@opencode/core/model"
 import { Provider } from "@opencode/core/provider"
 import { SessionAccount } from "@opencode/core/session/account"
@@ -70,7 +71,11 @@ const setup = (enabled = false) => {
             Effect.succeed({
               id: sessionID,
               parentID: parents[sessionID],
-              metadata: { note: "kept", [SessionAccount.METADATA_KEY]: { deepseek: "deepseek_key" } },
+              metadata: {
+                ...(sessionID === ses("maintenance") ? { [MemoryNotes.MAINTENANCE_KEY]: true } : {}),
+                note: "kept",
+                [SessionAccount.METADATA_KEY]: { deepseek: "deepseek_key" },
+              },
             } as never),
         }),
         Layer.mock(Bus.Service, {
@@ -158,6 +163,14 @@ describe("SessionAccountSwitch", () => {
       ])
       yield* test.refuse(ses("root"))
       expect(test.state.asked).toHaveLength(2)
+    }).pipe(Effect.provide(test.layer))
+  })
+
+  it.effect("never asks in the daily memory maintenance, which nobody watches", () => {
+    const test = setup()
+    return Effect.gen(function* () {
+      expect(yield* test.refuse(ses("maintenance"))).toBeUndefined()
+      expect(test.state.asked).toEqual([])
     }).pipe(Effect.provide(test.layer))
   })
 

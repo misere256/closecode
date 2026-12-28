@@ -391,7 +391,7 @@ const layer = Layer.effect(
               ),
             )
         }
-        return { agent, model: resolved }
+        return { agent, model: resolved, served: resolved ?? (yield* Model.forAgent(models, agent, owner.model)) }
       }).pipe(instances.provide(owner))
 
     /** Runs `effect` in the Location of `directory`; fails with DirectoryNotFoundError when the folder is gone. */
@@ -576,7 +576,7 @@ const layer = Layer.effect(
           id: runSessionID(record.id, run.runCount + 1),
           parentID: owner.id,
           agent: target.agent.id,
-          model: target.model ?? target.agent.model ?? owner.model,
+          model: target.served,
           title: record.name,
         })
         .pipe(Effect.catchTag("Session.FolderNotFoundError", (error) => new InvalidError({ reason: error.message })))

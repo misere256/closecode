@@ -22,7 +22,8 @@ export const Sandbox = Schema.Struct({
   }),
 }).annotate({
   identifier: "ConfigExperimental.Sandbox",
-  description: "The Windows sandbox for the agent's shell commands.",
+  description:
+    "The Windows sandbox for the agent's shell commands. A project's config can turn it on, but never turn off or loosen the one the user's own config sets.",
 })
 
 export class Info extends Schema.Class<Info>("ConfigExperimental.Info")({

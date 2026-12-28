@@ -8,7 +8,7 @@ const config = process.env.XDG_CONFIG_HOME || (home ? path.join(home, ".config")
 const state = process.env.XDG_STATE_HOME || (home ? path.join(home, ".local", "state") : undefined)
 
 // Fork (see FORK.md): an installed CloseCode keeps its server's files in a folder of its own
-// (%LOCALAPPDATA%\CloseCode\server), apart from an OpenCode on the same machine and from this repository's dev runs. The
+// (%LOCALAPPDATA%\opencode-server), apart from an OpenCode on the same machine and from this repository's dev runs. The
 // desktop app sets it; an XDG variable instead would reach git and the agent's commands, which read those too.
 const own = process.env.CLOSECODE_HOME
 
@@ -20,7 +20,7 @@ export function roots(app: string) {
       cache: path.join(own, "cache"),
       config: path.join(own, "config"),
       state: path.join(own, "state"),
-      tmp: path.join(os.tmpdir(), "closecode"),
+      tmp: path.join(os.tmpdir(), app),
     }
   return {
     data: path.join(data!, app),

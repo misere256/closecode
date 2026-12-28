@@ -230,7 +230,8 @@ function makeRoutes(
       Mcp.configured({
         clientInfo: {
           name: "opencode",
-          version: options.app?.version ?? "unknown",
+          // Fork (see FORK.md): MCP servers see the OpenCode release, as every other service.
+          version: App.UPSTREAM_VERSION,
         },
       }),
     ),

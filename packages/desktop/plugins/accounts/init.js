@@ -100,6 +100,12 @@ module.exports = plugin.defineWindow((ctx) => {
         return data.metadata && typeof data.metadata === "object" ? data.metadata : {};
     }
 
+    function usagePath(effect) {
+        const query = locationQuery(effect.directory);
+        const read = effect.read ? `${query ? "&" : "?"}read=${Server.EncodeUri(effect.read)}` : "";
+        return `/api/experimental/usage/accounts${query}${read}`;
+    }
+
     function run(effects) {
         for (const effect of effects) {
             if (effect.type === "redraw") {
@@ -107,7 +113,7 @@ module.exports = plugin.defineWindow((ctx) => {
             } else if (effect.type === "schedule") {
                 setTimeout(() => dispatch(effect.event), effect.ms);
             } else if (effect.type === "fetch-usage") {
-                request(effect.attempt, () => Server.RequestAsync("GET", `/api/experimental/usage/accounts${locationQuery(effect.directory)}`), (res) => ({
+                request(effect.attempt, () => Server.RequestAsync("GET", usagePath(effect)), (res) => ({
                     type: "usage.loaded",
                     attempt: effect.attempt,
                     server: effect.server,
@@ -182,6 +188,8 @@ module.exports = plugin.defineWindow((ctx) => {
                     variant: "default",
                     icon: "warning",
                 });
+            } else if (effect.type === "toast-usage-failed") {
+                Toast.Error(I18n.T("usageFailed"), I18n.T("usageFailedDescription"));
             } else if (effect.type === "toast-moved") {
                 Toast.Show({
                     title: I18n.T("movedTitle", { account: accountLabel(effect.server, effect.to) }),

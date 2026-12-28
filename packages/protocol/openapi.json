@@ -20240,6 +20240,19 @@
             "style": "deepObject",
             "explode": true,
             "description": "Location to run the request in, sent as location[directory]. Omit to use the server's default location."
+          },
+          {
+            "name": "read",
+            "in": "query",
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Credential.ID"
+                }
+              ]
+            },
+            "required": false,
+            "description": "Ask this account's provider for its usage first. Without it, no provider is asked anything."
           }
         ],
         "security": [],
@@ -20298,7 +20311,7 @@
             }
           }
         },
-        "description": "Return what each stored account has used of its provider's limits: ChatGPT accounts from their usage endpoint, other accounts from the rate-limit headers of their last call. Accounts nothing is known of are left out.",
+        "description": "Return what each stored account has used of its provider's limits: as its last answers reported it, or as read from the provider for the account named in `read`. Accounts nothing is known of are left out.",
         "summary": "Get account usage"
       }
     },
@@ -24994,7 +25007,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "The Windows sandbox for the agent's shell commands."
+        "description": "The Windows sandbox for the agent's shell commands. A project's config can turn it on, but never turn off or loosen the one the user's own config sets."
       },
       "ConfigShell.Option": {
         "type": "object",

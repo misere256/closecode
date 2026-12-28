@@ -42,20 +42,16 @@ const every = (
   model_speeds: { enabled: false, source: "default" },
   idle_compaction: { enabled: false, source: "default" },
   opencode_api: local,
-  // Fork (see FORK.md): on in releases too, so a state that turns flags off leaves it on by default.
-  home_memory: state.enabled ? state : { enabled: true, source: "default" },
+  // Fork (see FORK.md): on in every build, so a state that turns flags off leaves them on by default.
+  ...Object.fromEntries(
+    [...ConfigFlag.onInReleases].map((key) => [key, state.enabled ? state : { enabled: true, source: "default" }]),
+  ),
 })
 
 describe("Flag.resolve", () => {
-  test.each([
-    ["local", true],
-    ["dev", true],
-    ["latest", false],
-    ["unknown", false],
-  ] as const)("applies %s build defaults", (channel, enabled) => {
-    expect(Flag.resolve({ entries: [], channel })).toEqual(
-      every({ enabled, source: "default" }, { enabled, source: "default" }),
-    )
+  // Fork (see FORK.md): CloseCode is a local build, and its agent must work as a release's.
+  test.each(["local", "dev", "latest", "unknown"])("applies a release's defaults to %s builds", (channel) => {
+    expect(Flag.resolve({ entries: [], channel })).toEqual(every({ enabled: false, source: "default" }))
   })
 
   test("home_memory is on in releases too, and still turns off", () => {
@@ -89,11 +85,11 @@ describe("Flag.resolve", () => {
     },
   )
 
-  test("opencode_api defaults to on in local and dev builds and stays unavailable in releases", () => {
+  test("opencode_api is available to local and dev builds and stays unavailable in releases", () => {
     const resolve = (channel: string, overrides?: string, experimental?: { opencode_api?: boolean }) =>
       Flag.resolve({ entries: experimental ? [document(experimental)] : [], channel, overrides }).opencode_api
-    expect(resolve("local")).toEqual({ enabled: true, source: "default" })
-    expect(resolve("dev")).toEqual({ enabled: true, source: "default" })
+    expect(resolve("local")).toEqual({ enabled: false, source: "default" })
+    expect(resolve("dev")).toEqual({ enabled: false, source: "default" })
     expect(resolve("dev", "all")).toEqual({ enabled: true, source: "env" })
     expect(resolve("dev", "-opencode_api")).toEqual({ enabled: false, source: "env" })
     expect(resolve("dev", undefined, { opencode_api: false })).toEqual({ enabled: false, source: "config" })
@@ -109,15 +105,11 @@ describe("Flag.resolve", () => {
       ])
   })
 
-  test.each(["full_codemode", "codemode_repl", "sqlite_fts", "mcp_apps", "subagent_join"] as const)(
-    "%s defaults to on in local and dev builds, off in releases, and follows overrides and wildcards",
+  test.each(["full_codemode", "codemode_repl", "sqlite_fts", "subagent_join"] as const)(
+    "%s defaults to off in every build, and follows overrides and wildcards",
     (key) => {
       expect(Flag.resolve({ entries: [], channel: "local" })[key]).toEqual({
-        enabled: true,
-        source: "default",
-      })
-      expect(Flag.resolve({ entries: [], channel: "dev" })[key]).toEqual({
-        enabled: true,
+        enabled: false,
         source: "default",
       })
       expect(Flag.resolve({ entries: [], channel: "latest" })[key]).toEqual({
@@ -162,7 +154,7 @@ describe("Flag.resolve", () => {
       [false, "env"],
       [false, "config"],
       [true, "env"],
-      [true, "default"],
+      [false, "default"],
     ])
   })
 
@@ -199,7 +191,7 @@ describe("Flag.resolve", () => {
 
   test("experimental.all_flags: false is not a kill switch, and all_flags in OPENCODE_FLAGS does nothing", () => {
     expect(Flag.resolve({ entries: [document({ all_flags: false })], channel: "dev" })).toEqual(
-      every({ enabled: true, source: "default" }, { enabled: true, source: "default" }),
+      every({ enabled: false, source: "default" }),
     )
     expect(Flag.resolve({ entries: [], channel: "latest", overrides: "all_flags" })).toEqual(
       Flag.resolve({ entries: [], channel: "latest" }),

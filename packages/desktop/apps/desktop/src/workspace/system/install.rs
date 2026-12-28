@@ -277,6 +277,7 @@ fn data_targets(caches: bool, delete_data: bool, exe: &Path) -> Result<Vec<PathB
     let mut targets: Vec<(PathBuf, &Path)> = Vec::new();
     if caches {
         targets.extend([app.state(), app.cache(), app.logs()].map(|t| (t.to_owned(), local.as_path())));
+        targets.extend(crate::dirs::server_home().map(|t| (t, local.as_path())));
     }
     if delete_data {
         targets.extend([app.data(), app.config()].map(|t| (t.to_owned(), roaming.as_path())));

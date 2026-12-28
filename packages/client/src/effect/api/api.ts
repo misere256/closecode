@@ -3423,6 +3423,7 @@ export type ExperimentalUsageLimitsOperation<E = never> = (
 
 export type ExperimentalUsageAccountsInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly read?: Credential.ID | undefined
 }
 export type ExperimentalUsageAccountsOutput = {
   readonly location: Location.PublicRef

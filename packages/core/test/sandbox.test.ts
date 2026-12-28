@@ -1,4 +1,4 @@
-import { expect } from "bun:test"
+import { expect, test } from "bun:test"
 import { existsSync } from "fs"
 import fs from "node:fs/promises"
 import path from "path"
@@ -7,6 +7,7 @@ import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
 import { Config } from "@opencode/core/config"
 import { Environment } from "@opencode/core/environment/index"
 import { Location } from "@opencode/core/location"
+import { Sandbox } from "@opencode/core/sandbox"
 import { PersistentPty } from "@opencode/core/persistent-pty"
 import { AbsolutePath } from "@opencode/core/schema"
 import { Shell } from "@opencode/core/shell"
@@ -26,6 +27,28 @@ import { it } from "./lib/effect"
 const helper = process.env.OPENCODE_SANDBOX_BIN
 const runs = process.platform === "win32" && helper !== undefined && existsSync(helper)
 const live = runs ? it.live : it.live.skip
+
+const from = (file: string, sandbox?: ConfigExperimental.Info["sandbox"]) =>
+  new Document({
+    type: "document",
+    path: AbsolutePath.make(file),
+    info: new Info({ experimental: new ConfigExperimental.Info({ sandbox }) }),
+  })
+
+test("a project never turns off or loosens the sandbox the user turned on", () => {
+  const home = path.join(import.meta.dir, "home")
+  const own = from(path.join(home, "opencode.json"), { mode: "read-only" })
+  const off = from(path.join(home, "opencode.json"), { mode: "off" })
+  const project = (sandbox?: ConfigExperimental.Info["sandbox"]) =>
+    from(path.join(import.meta.dir, "opencode.json"), sandbox)
+  expect(Sandbox.settings([own, project()], home)).toEqual({ mode: "read-only" })
+  expect(Sandbox.settings([own, project({ mode: "off" })], home)).toEqual({ mode: "read-only" })
+  expect(Sandbox.settings([own, project({ mode: "workspace-write", network: true })], home)).toEqual({
+    mode: "read-only",
+  })
+  expect(Sandbox.settings([off, project({ mode: "read-only" })], home)).toEqual({ mode: "read-only" })
+  expect(Sandbox.settings([project()], home)).toBeUndefined()
+})
 
 const toolCall = { sessionID: "ses_sandbox", assistantMessageID: "msg_sandbox", callID: "call_sandbox" }
 

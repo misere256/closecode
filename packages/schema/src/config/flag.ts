@@ -75,10 +75,21 @@ export const optInOnly: ReadonlySet<Key> = new Set([
 ])
 
 /**
- * Fork (see FORK.md): flags CloseCode turns on in its releases as well, still overridable with `OPENCODE_FLAGS` or
- * `experimental.<key>`. `home_memory` is CloseCode's automatic memory, as in Claude Code.
+ * Fork (see FORK.md): the only flags on by default in CloseCode, in every build, still overridable with
+ * `OPENCODE_FLAGS` or `experimental.<key>`. `home_memory` is CloseCode's automatic memory, as in Claude Code. The
+ * others only change the app and how sessions are stored, never what a provider receives.
  */
-export const onInReleases: ReadonlySet<Key> = new Set(["home_memory"])
+export const onInReleases: ReadonlySet<Key> = new Set([
+  "home_memory",
+  "media_blob",
+  "session_asset",
+  "model_promotions",
+  "project_overlay",
+  "rich_media",
+  "mcp_apps",
+  "no_project",
+  "sidebar_multi_select",
+])
 
 /** Flags that stay off outside local and dev builds, whatever `OPENCODE_FLAGS` or config say. */
 export const localOnly: ReadonlySet<Key> = new Set(["opencode_api"])

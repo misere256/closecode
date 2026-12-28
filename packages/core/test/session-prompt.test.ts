@@ -88,6 +88,14 @@ const mediaBlob = Flag.testLayer([
     info: new Info({ experimental: new ConfigExperimental.Info({ media_blob: true }) }),
   }),
 ])
+// Fork (see FORK.md): media_blob is on by default, so a location without it turns it off.
+const inlineDirectory = "/inline"
+const inlineMedia = Config.testLayer([
+  new Document({
+    type: "document",
+    info: new Info({ experimental: new ConfigExperimental.Info({ media_blob: false }) }),
+  }),
+])
 const locations = makeGlobalNode({
   service: LocationServiceMap.Service,
   layer: Layer.effect(
@@ -105,7 +113,13 @@ const locations = makeGlobalNode({
               replacements: [
                 App.node.replace(Layer.succeed(App.Service, app)),
                 Bus.node.replace(Layer.succeed(Bus.Service, bus)),
-                Config.node.replace(ref.directory === mediaDirectory ? mediaBlob : Config.testLayer([])),
+                Config.node.replace(
+                  ref.directory === mediaDirectory
+                    ? mediaBlob
+                    : ref.directory === inlineDirectory
+                      ? inlineMedia
+                      : Config.testLayer([]),
+                ),
               ],
             }),
             Layer.mock(Image.Service, {
@@ -635,7 +649,7 @@ describe("Session.prompt", () => {
       Effect.gen(function* () {
         yield* setup
         const { db } = yield* Database.Service
-        const child = yield* forkInlineParent("ses_fork_plain", "/project").pipe(Effect.provide(mediaBlob))
+        const child = yield* forkInlineParent("ses_fork_plain", inlineDirectory).pipe(Effect.provide(mediaBlob))
 
         expect(child.data).toMatchObject({ files: [{ data: pngBase64, mime: "image/png" }] })
         expect(yield* db.select().from(BlobV2Table).all().pipe(Effect.orDie)).toEqual([])
@@ -769,7 +783,7 @@ describe("Session.prompt", () => {
           .pipe(Effect.orDie)
 
       const media = yield* imported("ses_import_media", mediaDirectory)
-      const plain = yield* imported("ses_import_plain", "/project")
+      const plain = yield* imported("ses_import_plain", inlineDirectory)
 
       const hash = BlobStore.Bytes.of(Buffer.from(pngBase64, "base64")).hash
       const uri = SessionStored.ref(hash)

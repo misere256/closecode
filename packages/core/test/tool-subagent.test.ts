@@ -200,6 +200,7 @@ const withSubagent = (location: Location.Ref) =>
         editor.models.update(overrideModel.providerID, overrideModel.id, (model) => {
           model.variants = [{ id: Model.VariantID.make("fast") }]
         })
+        editor.models.update(childModel.providerID, childModel.id, () => {})
         editor.models.update(Provider.ID.make("test"), Model.ID.make("plain"), () => {})
         editor.models.update(Provider.ID.make("test"), Model.ID.make("painter"), (model) => {
           model.type = "image"

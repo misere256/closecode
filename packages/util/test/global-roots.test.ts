@@ -32,7 +32,7 @@ describe("global roots", () => {
       cache: path.join(home, "cache"),
       config: path.join(home, "config"),
       state: path.join(home, "state"),
-      tmp: path.join(os.tmpdir(), "closecode"),
+      tmp: path.join(os.tmpdir(), "opencode"),
     })
   })
 

@@ -33,8 +33,8 @@ export const Entry = Schema.Struct({
   credentialID: Credential.ID,
   integrationID: Schema.String,
   /**
-   * `subscription`: read from the provider's usage endpoint; `observed`: from the headers of the account's last call;
-   * `balance`: a prepaid account's balance, read from the provider's balance endpoint.
+   * `subscription`: the 5-hour and weekly windows of a ChatGPT account; `observed`: the per-minute limits of an API key;
+   * `balance`: a prepaid account's balance.
    */
   source: Schema.Literals(["subscription", "observed", "balance"]),
   /** The subscription plan, when the provider names it. */

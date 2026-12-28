@@ -96,7 +96,7 @@ export const Plugin = define({
         details: input.metadata === undefined ? undefined : clipped(input.metadata),
         tool_call: yield* call(input),
         directory: location.directory,
-        sandboxed: Sandbox.active(Config.latest(yield* config.entries(), "experimental")?.sandbox),
+        sandboxed: Sandbox.active(Sandbox.settings(yield* config.entries())),
       }
       const key = Bun.hash(JSON.stringify([input.sessionID, messages.at(-1)?.id, request])).toString(36)
       if (cleared.has(key)) return { allow: true } as const

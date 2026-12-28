@@ -104,7 +104,6 @@ pub const CLOSECODE_ACCOUNTS_CONNECT: u16 = 511;
 pub const SECRET_SET: u16 = 515;
 #[cfg(not(target_arch = "wasm32"))]
 pub const EGG_PLAY: u16 = 520;
-pub const FEEDBACK: u16 = 525;
 #[cfg(not(target_arch = "wasm32"))]
 pub const LOGS_EXPORT: u16 = 530;
 #[cfg(not(target_arch = "wasm32"))]

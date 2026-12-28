@@ -14110,6 +14110,7 @@ pub struct ExperimentalUsageLimitsOutput {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ExperimentalUsageAccountsInput {
     pub location: Option<LocationQueryInput>,
+    pub read: Option<CredentialID>,
 }
 
 literal_enum! {

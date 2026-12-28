@@ -1424,7 +1424,7 @@ declare module "opencode:plugin" {
 
   export type ConfigEntry = ConfigDocumentEncoded | ConfigDirectoryEncoded
 
-  /** The Windows sandbox for the agent's shell commands. */
+  /** The Windows sandbox for the agent's shell commands. A project's config can turn it on, but never turn off or loosen the one the user's own config sets. */
   export type ConfigExperimentalSandbox = {
     mode?: "off" | "read-only" | "workspace-write"
     network?: boolean
@@ -5849,6 +5849,7 @@ declare module "opencode:plugin" {
       usage: {
         accounts: (input?: {
           location?: { directory?: string }
+          read?: string
         }) => Promise<{
           location: LocationPublicRef
           data: AccountUsageEntry[]

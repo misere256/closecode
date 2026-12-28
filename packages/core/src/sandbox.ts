@@ -2,7 +2,9 @@ export * as Sandbox from "./sandbox.js"
 
 import { existsSync } from "fs"
 import path from "path"
+import type { Entry } from "@opencode/schema/config"
 import { ConfigExperimental } from "@opencode/schema/config/experimental"
+import { Global } from "@opencode/util/global"
 
 // Fork (see FORK.md): the agent's shell commands run through closecode-sandbox.exe
 // (packages/desktop/apps/sandbox), CloseCode's version of Codex's unelevated Windows sandbox: a write-restricted
@@ -18,6 +20,26 @@ const EXE = "closecode-sandbox.exe"
 /** Whether these settings sandbox commands on this platform. */
 export const active = (settings: Settings | undefined) =>
   process.platform === "win32" && settings?.mode !== undefined && settings.mode !== "off"
+
+/**
+ * The settings that apply: the user's own (the global config, or one with no file) once they turn the sandbox on.
+ * Otherwise a project may turn it on for itself, but no project can turn off or loosen the one the user chose.
+ */
+export function settings(
+  entries: readonly Entry[],
+  globalConfig = process.env.OPENCODE_CONFIG_DIR ?? Global.Path.config,
+): Settings | undefined {
+  const documents = entries.flatMap((entry) =>
+    entry.type === "document" && entry.info.experimental?.sandbox !== undefined
+      ? [{ path: entry.path, sandbox: entry.info.experimental.sandbox }]
+      : [],
+  )
+  const own = documents.findLast(
+    (document) => document.path === undefined || path.relative(globalConfig, path.dirname(document.path)) === "",
+  )?.sandbox
+  if (own?.mode !== undefined && own.mode !== "off") return own
+  return documents.at(-1)?.sandbox
+}
 
 /** The helper: `OPENCODE_SANDBOX_BIN`, else beside the server's executable, where the installer puts it. */
 export function helper() {

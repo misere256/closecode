@@ -24,8 +24,9 @@ export const UsageHandler = HttpApiBuilder.group(Api, "server.usage", (handlers)
       .handle(
         "usage.accounts",
         // Fork (see FORK.md): each stored account's limits, for the sidebar's account meters.
-        Effect.fn("server.usage.accounts")(function* () {
+        Effect.fn("server.usage.accounts")(function* (ctx) {
           const usage = yield* AccountUsage.Service
+          if (ctx.query.read) yield* usage.read(ctx.query.read)
           return yield* response(usage.list())
         }),
       )

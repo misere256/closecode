@@ -108,20 +108,16 @@ const runChannel = (channel: "dev" | "latest") =>
     }
   }).pipe(Effect.provideService(Flag.Overrides, undefined), Effect.scoped)
 
-it.live("enables media_blob by default on dev builds", () =>
+// Fork (see FORK.md): releases have media_blob on too.
+it.live("enables media_blob by default on every build", () =>
   Effect.gen(function* () {
-    expect(yield* runChannel("dev")).toEqual({
+    const stored = {
       blobs: [{ hash: pngHash }],
-      userFiles: [{ uri: SessionStored.ref(pngHash), mime: "image/png", name: "shot.png", source: { type: "inline" } }],
-    })
-  }),
-)
-
-it.live("keeps media_blob off by default on latest builds", () =>
-  Effect.gen(function* () {
-    expect(yield* runChannel("latest")).toEqual({
-      blobs: [],
-      userFiles: [{ data: pngBase64, mime: "image/png", name: "shot.png", source: { type: "inline" } }],
-    })
+      userFiles: [
+        { uri: SessionStored.ref(pngHash), mime: "image/png", name: "shot.png", source: { type: "inline" as const } },
+      ],
+    }
+    expect(yield* runChannel("dev")).toEqual(stored)
+    expect(yield* runChannel("latest")).toEqual(stored)
   }),
 )

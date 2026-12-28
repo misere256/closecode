@@ -25,6 +25,8 @@ import { ProjectTable } from "@opencode/core/project/sql"
 import { App } from "@opencode/core/app"
 import { Model } from "@opencode/core/model"
 import { Provider } from "@opencode/core/provider"
+import { AccountRotation } from "@opencode/core/account-rotation"
+import { Credential } from "@opencode/core/credential"
 import { AbsolutePath } from "@opencode/core/schema"
 import { Money } from "@opencode/schema/money"
 import { Deferred, Effect, Fiber, Layer, Stream } from "effect"
@@ -36,6 +38,7 @@ let requests: LLMRequest[] = []
 let selectedSmall: Model.Info | undefined
 let selectedPrimary: Model.Info | undefined
 let selections: Array<Session.Info["model"]> = []
+let account = "account_1"
 const model = languageModel({
   id: "title-model",
   provider: "test",
@@ -90,6 +93,7 @@ const models = Layer.mock(SessionRunnerModel.Service)({
         capabilities: { tools: true, input: ["text", "image"], output: ["text"] },
         cost,
         limit: { context: 200_000, output: 32_000 },
+        credentialID: Credential.ID.make(account),
         variant: session.model?.variant,
       }),
     )
@@ -98,6 +102,15 @@ const models = Layer.mock(SessionRunnerModel.Service)({
 const smallModels = Layer.mock(Model.Service, {
   small: () => Effect.succeed(selectedSmall),
   get: (_providerID, modelID) => Effect.succeed(modelID === selectedPrimary?.id ? selectedPrimary : undefined),
+})
+const rotated: string[] = []
+const rotation = Layer.mock(AccountRotation.Service, {
+  rotate: (credentialID) =>
+    Effect.sync(() => {
+      rotated.push(credentialID ?? "")
+      account = "account_2"
+      return true
+    }),
 })
 const it = testEffect(
   AppNodeBuilder.build(
@@ -113,6 +126,7 @@ const it = testEffect(
     [
       aiClient.replace(client),
       Model.node.replace(smallModels),
+      AccountRotation.node.replace(rotation),
       SessionRunnerModel.node.replace(models),
       Location.node.replace(Location.boundNode({ directory: AbsolutePath.make("/project") })),
       PluginSupervisor.node.replace(Layer.empty),
@@ -181,6 +195,8 @@ beforeEach(() => {
   selectedSmall = undefined
   selectedPrimary = undefined
   selections = []
+  account = "account_1"
+  rotated.length = 0
   titleStream = successfulTitle
 })
 
@@ -712,6 +728,30 @@ it.effect("retries after a failed title request", () =>
     const store = yield* SessionStore.Service
     expect(requests).toHaveLength(2)
     expect((yield* store.get(sessionID))?.title).toBe("Generated Title")
+  }),
+)
+
+// Fork (see FORK.md)
+it.effect("asks the rotation's next account when the first one is out of quota, once per account", () =>
+  Effect.gen(function* () {
+    yield* enableTitleAgent
+    const sessionID = Session.ID.make("ses_title_rotation")
+    yield* insertSession(sessionID)
+    yield* prompt(sessionID, "Name this")
+    const title = yield* SessionTitle.Service
+    const quota = new AIError({ reason: new AIError.QuotaExceeded({ message: "used up" }) })
+    titleStream = () => (account === "account_1" ? Stream.fail(quota) : successfulTitle())
+    yield* title.generate(sessionID)
+    expect(rotated).toEqual(["account_1"])
+    expect((yield* (yield* SessionStore.Service).get(sessionID))?.title).toBe("Generated Title")
+
+    requests = []
+    rotated.length = 0
+    account = "account_1"
+    titleStream = () => Stream.fail(quota)
+    yield* title.generate(sessionID)
+    expect(rotated).toEqual(["account_1", "account_2"])
+    expect(requests).toHaveLength(3)
   }),
 )
 

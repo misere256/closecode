@@ -105,6 +105,21 @@ export class ResolveRefError extends Schema.TaggedError<ResolveRefError>()("Mode
   }
 }
 
+/**
+ * Fork (see FORK.md): the model an agent works with when another session starts it: its own while an account serves it,
+ * else that session's. An agent outlives the accounts it was set up with.
+ */
+export const forAgent = Effect.fnUntraced(function* (
+  models: Interface,
+  agent: { readonly model?: Ref },
+  parent: Ref | undefined,
+) {
+  const own = agent.model
+  if (own === undefined) return parent
+  const served = (yield* models.available()).some((model) => model.providerID === own.providerID && model.id === own.id)
+  return served ? own : (parent ?? own)
+})
+
 /** A model a caller named as "providerID/modelID" or "providerID/modelID#variant", checked to be an available chat model. */
 export const resolveRef = Effect.fn("Model.resolveRef")(function* (models: Interface, input: string) {
   const ref = yield* Effect.try({
@@ -405,11 +420,7 @@ export const node = makeLocationNode({
 
 // Signed out, only free OpenCode models are enabled. Clients default to the first available model, so keep
 // these free models ahead of each new free launch instead of letting release order pick the default.
-const PREFERRED_FREE = [
-  "big-pickle",
-  "deepseek-v4.1-flash-free",
-  "muse-spark-1.3-contributor-free",
-]
+const PREFERRED_FREE = ["big-pickle", "deepseek-v4.1-flash-free", "muse-spark-1.3-contributor-free"]
 
 function preferFree(models: Info[]) {
   const freeOnly = models.every(
