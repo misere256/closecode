@@ -335,14 +335,24 @@ describe("Integration", () => {
               callback: (code: string) => Effect.succeed(token(code)),
             }),
           renews: () => Effect.succeed(work.id),
+          label: () => "Signed-in name",
         }),
       )
-      const attempt = yield* integrations.oauth.connect({ integrationID, methodID })
-      yield* integrations.oauth.complete({ integrationID, attemptID: attempt.attemptID, code: "new" })
+      const signIn = Effect.fn(function* (code: string) {
+        const attempt = yield* integrations.oauth.connect({ integrationID, methodID })
+        yield* integrations.oauth.complete({ integrationID, attemptID: attempt.attemptID, code })
+      })
+      yield* signIn("new")
 
       const saved = yield* credentials.list(integrationID)
       expect(saved).toHaveLength(2)
       expect(saved.at(-1)).toEqual(expect.objectContaining({ id: work.id, label: "Work", value: token("new") }))
+
+      // The name an account gets when nothing better is known is nobody's choice.
+      const name = (yield* integrations.get(integrationID))!.name
+      yield* credentials.update(work.id, { label: name })
+      yield* signIn("newer")
+      expect((yield* credentials.get(work.id))?.label).toBe("Signed-in name")
     }),
   )
 

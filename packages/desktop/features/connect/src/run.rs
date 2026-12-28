@@ -436,12 +436,6 @@ pub(crate) fn run_effect(host: &mut dyn ConnectHost, server: &ServerKey, dir: Op
             run_account_op(host, server, dir, session, attempt, &provider, account, Some(last));
         }
         Effect::ClaudeReplace(ids) => remove_accounts(host, server, ids),
-        Effect::ClaudeForgetSession => {
-            let ids = catalog::dialog_integration_of(host, CLAUDE)
-                .map(|i| i.accounts().iter().filter(|a| a.method == "external").map(|a| a.id.clone()).collect())
-                .unwrap_or_default();
-            remove_accounts(host, server, ids);
-        }
         Effect::ClaudeTimer { session, check } => {
             host.spawn_job_on(server, ConnectJob::Timer {
                 delay: Duration::from_secs_f64(CLAUDE_CHECK_TIMEOUT_S),

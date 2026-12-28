@@ -5,6 +5,7 @@ import { ClaudeIO } from "./claude/io.js"
 import { ClaudeSessions } from "./claude/sessions.js"
 import { ClaudeStatus } from "./claude/status.js"
 import { ClaudeAISDK } from "./aisdk.js"
+import { ClaudeComputer } from "./computer.js"
 import { ClaudeInstructions } from "./instructions.js"
 import { ClaudeIntegration } from "./integration.js"
 import { ClaudeProvider } from "./provider.js"
@@ -62,9 +63,10 @@ export const make = (io: ClaudeIO.Interface, registry = ClaudeSessions.registry(
         }),
       )
       yield* ClaudeProvider.register(ctx, status, io)
-      // The subscription sign-in registers first so the apps list it first (fork, see FORK.md).
-      yield* ClaudeSubscription.register(ctx, status, io)
-      yield* ClaudeIntegration.register(ctx, status, io)
+      // The order the apps list the sign-ins in (fork, see FORK.md): this computer's session, then the browser.
+      const computer = yield* ClaudeComputer.make(ctx, status, io)
+      yield* ClaudeIntegration.register(ctx, status, io, computer)
+      yield* ClaudeSubscription.register(ctx, status, io, computer)
       yield* ClaudeAISDK.register(ctx, sessions)
       yield* ClaudeSessionHooks.register(ctx)
       yield* ClaudeInstructions.register(ctx)

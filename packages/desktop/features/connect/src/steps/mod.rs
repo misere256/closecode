@@ -189,7 +189,7 @@ fn method_icon(kind: MethodKind) -> &'static rune::Icon {
 }
 
 #[inline(never)]
-fn method_row_face(p: &Pal, at: usize, title: String, description: Option<&'static str>, kind: MethodKind) -> El {
+fn method_row_face(p: &Pal, at: usize, title: String, description: Option<String>, kind: MethodKind) -> El {
     // `MethodSelection` (`dialog.tsx:844-859`, `#63829`): 32 pt row, method icon, bold label,
     // trailing chevron revealed on hover/focus, inset focus ring.
     row().key(format!("connect-method-{at}")).role("button").label(title.clone())

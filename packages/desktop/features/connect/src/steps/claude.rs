@@ -1,6 +1,7 @@
-//! CloseCode (see FORK.md): the screens of Claude's two sign-ins, the browser one (a Claude subscription) and the
-//! reuse of the session of the Claude Code installed on the computer. Both run through Claude Code, which the server
-//! asks to install first where it is missing (`packages/core/src/plugin/provider/claude-agent/claude/install.ts`).
+//! CloseCode (see FORK.md): the screens of Claude sign-ins: a Claude subscription through the browser, the same for the
+//! account the computer already uses Claude with, and the session of its Claude Code. The server offers the last two
+//! only where they can work. All of them run through Claude Code, which the server asks to install first where it is
+//! missing (`packages/core/src/plugin/provider/claude-agent/claude/install.ts`).
 
 use opencode_kit::integration::Method;
 use opencode_ui::palette::{Pal, kit};
@@ -15,20 +16,26 @@ use crate::ui::{self, BODY, BODY_MED};
 use crate::ConnectHost;
 
 const SUBSCRIPTION: &str = "claude-subscription";
+/// The browser sign-in with the computer's own account filled in: its label ends on the address, after a dot.
+const COMPUTER: &str = "claude-computer";
 const SESSION: &str = "claude-login";
 /// The question both sign-ins ask while Claude Code is missing.
 const INSTALL_FIELD: &str = "installClaudeCode";
 
 /// `claude auth login` opens the browser itself, on the computer the server runs on.
 pub(crate) fn opens_browser(method_id: &str) -> bool {
-    method_id == SUBSCRIPTION
+    matches!(method_id, SUBSCRIPTION | COMPUTER)
 }
 
 /// A Claude sign-in's name and what it does, in the app's language.
-pub(super) fn method_words(m: &Method) -> Option<(&'static str, &'static str)> {
+pub(super) fn method_words(m: &Method) -> Option<(&'static str, String)> {
     match m.id.as_deref()? {
-        SUBSCRIPTION => Some((opencode_i18n::t!("closecode.connect.claude.subscription"), opencode_i18n::t!("closecode.connect.claude.subscription.description"))),
-        SESSION => Some((opencode_i18n::t!("closecode.connect.claude.session"), opencode_i18n::t!("closecode.connect.claude.session.description"))),
+        SUBSCRIPTION => Some((opencode_i18n::t!("closecode.connect.claude.subscription"), opencode_i18n::t!("closecode.connect.claude.subscription.description").to_owned())),
+        SESSION => Some((opencode_i18n::t!("closecode.connect.claude.session"), opencode_i18n::t!("closecode.connect.claude.session.description").to_owned())),
+        COMPUTER => {
+            let email = m.title().rsplit_once(" · ")?.1.to_owned();
+            Some((opencode_i18n::t!("closecode.connect.claude.computer"), opencode_i18n::t!("closecode.connect.claude.computer.description", email = email)))
+        }
         _ => None,
     }
 }

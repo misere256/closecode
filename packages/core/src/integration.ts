@@ -589,7 +589,11 @@ const layer = Layer.effect(
           const shared = implementation?.identity?.integrationID
           const renewed = yield* implementation?.renews?.(exit.value) ?? Effect.succeed(undefined)
           if (renewed) {
-            yield* credentials.update(renewed, { value: exit.value })
+            // A name the user chose stays; the integration's own gives way to the account's.
+            const saved = yield* credentials.get(renewed)
+            const own = saved?.label === state.get().integrations.get(attempt.integrationID)?.ref.name
+            const label = attempt.label ?? (own ? implementation?.label?.(exit.value) : undefined)
+            yield* credentials.update(renewed, { value: exit.value, ...(label === undefined ? {} : { label }) })
             return yield* reselect(attempt.integrationID, renewed)
           }
           // A shared sign-in has one account: signing in again replaces it.

@@ -13,6 +13,7 @@ import { ClaudeInstall } from "./claude/install.js"
 import type { ClaudeIO } from "./claude/io.js"
 import { ClaudeQueryOptions } from "./claude/query-options.js"
 import type { ClaudeStatus } from "./claude/status.js"
+import type { ClaudeComputer } from "./computer.js"
 import { ClaudeProvider } from "./provider.js"
 
 // Fork (see FORK.md): one Claude subscription (Pro, Max, Team) per account. Each account gets its own Claude Code
@@ -21,6 +22,8 @@ import { ClaudeProvider } from "./provider.js"
 // folder of the account serving a call to Claude Code as `CLAUDE_CONFIG_DIR`, so every account is an ordinary
 // credential that the session pill pins and `AccountRotation` moves between.
 export const METHOD_ID = Integration.MethodID.make("claude-subscription")
+// The same sign-in for the account this computer already uses Claude with: its address is filled in on Claude's page.
+const COMPUTER_METHOD_ID = Integration.MethodID.make("claude-computer")
 
 // Where account folders live. Only folders under it are ever deleted.
 export const root = () => path.join(Global.Path.data, "claude-accounts")
@@ -43,28 +46,42 @@ export const register = Effect.fn("ClaudeSubscription.register")(function* (
   ctx: Context,
   status: ClaudeStatus.Interface,
   io: ClaudeIO.Interface,
+  computer: ClaudeComputer.Interface,
 ) {
   yield* ctx.integration.transform((editor) => {
-    editor.method.update(signIn(ctx, status, io))
+    const email = computer.found().email
+    // The desktop app reads the address after the dot.
+    if (email)
+      editor.method.update(
+        signIn(ctx, status, io, computer, {
+          id: COMPUTER_METHOD_ID,
+          label: `Claude account of this computer · ${email}`,
+          email,
+        }),
+      )
+    editor.method.update(signIn(ctx, status, io, computer, { id: METHOD_ID, label: "Claude subscription (Pro / Max)" }))
   })
 })
 
-const signIn = (ctx: Context, status: ClaudeStatus.Interface, io: ClaudeIO.Interface) =>
+const signIn = (
+  ctx: Context,
+  status: ClaudeStatus.Interface,
+  io: ClaudeIO.Interface,
+  computer: ClaudeComputer.Interface,
+  method: { readonly id: Integration.MethodID; readonly label: string; readonly email?: string },
+) =>
   ({
     integrationID: ClaudeProvider.ID,
-    method: {
-      id: METHOD_ID,
-      type: "oauth",
-      label: "Claude subscription (Pro / Max)",
-      form: ClaudeInstall.form(io),
-    },
+    method: { id: method.id, type: "oauth", label: method.label, form: ClaudeInstall.form(io) },
     authorize: (answer) =>
       Effect.gen(function* () {
         const executable = yield* ClaudeInstall.ensure(ctx, status, io, answer)
         const dir = path.join(root(), crypto.randomUUID())
         yield* Effect.promise(() => mkdir(dir, { recursive: true }))
-        const login = yield* start(executable, dir, io)
+        const login = yield* start(executable, dir, io, method.email)
+        // A command that fails before it has an address says why at once.
         const url = yield* Deferred.await(login.url).pipe(
+          Effect.raceFirst(Deferred.await(login.exited).pipe(Effect.as(FALLBACK_URL))),
           Effect.timeoutOrElse({ duration: URL_WAIT_MS, orElse: () => Effect.succeed(FALLBACK_URL) }),
         )
         return {
@@ -98,6 +115,8 @@ const signIn = (ctx: Context, status: ClaudeStatus.Interface, io: ClaudeIO.Inter
         if (!dir || path.relative(root(), dir).startsWith("..")) return
         await rm(dir, { recursive: true, force: true })
       }),
+    // The account that stood for this computer's session becomes this one once that session has ended.
+    renews: () => computer.emptySession(),
     label: (credential) => {
       const metadata = decodeMetadata(credential.metadata)
       return metadata._tag === "Some" && metadata.value.email ? `Claude · ${metadata.value.email}` : undefined
@@ -111,12 +130,13 @@ const start = Effect.fn("ClaudeSubscription.start")(function* (
   executable: string,
   dir: string,
   io: ClaudeIO.Interface,
+  email: string | undefined,
 ) {
   const url = yield* Deferred.make<string>()
   const exited = yield* Deferred.make<void, Error>()
   const child = yield* Effect.acquireRelease(
     Effect.sync(() =>
-      spawn(executable, ["auth", "login"], {
+      spawn(executable, ["auth", "login", ...(email ? [`--email=${email}`] : [])], {
         env: { ...io.env(), ...ClaudeQueryOptions.PRIVACY_ENV, CLAUDE_CONFIG_DIR: dir },
         stdio: ["pipe", "pipe", "pipe"],
         windowsHide: true,

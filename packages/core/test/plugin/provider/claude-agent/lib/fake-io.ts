@@ -13,6 +13,8 @@ export function make(input: {
     spawn: input.claude.spawn,
     which: () => EXECUTABLE,
     install: async () => {},
+    computer: async () => ({ signedIn: undefined }),
+    watch: () => () => {},
     env: () => input.env ?? {},
     sessionExists: async () => true,
     fork: input.claude.fork,

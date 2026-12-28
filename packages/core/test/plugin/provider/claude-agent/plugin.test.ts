@@ -7,10 +7,12 @@ import { Bus } from "@opencode/core/bus"
 import type { ClaudeIO } from "@opencode/core/plugin/provider/claude-agent/claude/io"
 import { ClaudeInstall } from "@opencode/core/plugin/provider/claude-agent/claude/install"
 import { ClaudeSessions } from "@opencode/core/plugin/provider/claude-agent/claude/sessions"
+import { ClaudeStatus } from "@opencode/core/plugin/provider/claude-agent/claude/status"
 import { RequestKind } from "@opencode/core/plugin/provider/claude-agent/language-model/request-kind"
 import { ClaudeSystemPrompt } from "@opencode/core/plugin/provider/claude-agent/language-model/system-prompt"
-import { ClaudeIntegration } from "@opencode/core/plugin/provider/claude-agent/integration"
+import { ClaudeComputer } from "@opencode/core/plugin/provider/claude-agent/computer"
 import { ClaudeProvider } from "@opencode/core/plugin/provider/claude-agent/provider"
+import { ClaudeSubscription } from "@opencode/core/plugin/provider/claude-agent/subscription"
 import { ClaudeContextCapsPlugin } from "@opencode/core/plugin/provider/claude-context-caps"
 import { Config } from "@opencode/core/config"
 import { Credential } from "@opencode/core/credential"
@@ -62,7 +64,7 @@ const connect = Effect.gen(function* () {
     integrationID,
     value: Credential.External.make({
       type: "external",
-      methodID: Integration.MethodID.make(ClaudeIntegration.METHOD_ID),
+      methodID: ClaudeComputer.SESSION_METHOD_ID,
     }),
   })
 })
@@ -74,6 +76,38 @@ const claudeModels = Effect.gen(function* () {
     if (model.providerID === ClaudeProvider.ID) result.push(model)
   }
   return result
+})
+
+// The ways to sign in the apps are offered, in their order.
+const offered = Effect.gen(function* () {
+  const integration = yield* (yield* Integration.Service).get(integrationID)
+  return integration?.methods.flatMap((method) => ("id" in method ? [method.id] : [])) ?? []
+})
+
+// This computer's own Claude Code, which somebody may sign in to or out of during a test.
+const computer = (signedIn: boolean | undefined, email?: string) => {
+  const listeners = new Set<() => void>()
+  const seen: { now: ClaudeIO.Computer } = { now: { signedIn, ...(email ? { email } : {}) } }
+  return {
+    io: {
+      computer: async () => seen.now,
+      watch: (_, changed) => {
+        listeners.add(changed)
+        return () => listeners.delete(changed)
+      },
+    } satisfies Partial<ClaudeIO.Interface>,
+    becomes: (signedIn: boolean | undefined) =>
+      Effect.sync(() => {
+        seen.now = { signedIn }
+        listeners.forEach((changed) => changed())
+      }),
+  }
+}
+
+const reuse = Effect.gen(function* () {
+  yield* eventually(offered, (methods) => methods.includes(ClaudeComputer.SESSION_METHOD_ID))
+  const integrations = yield* Integration.Service
+  return yield* integrations.connection.external({ integrationID, methodID: ClaudeComputer.SESSION_METHOD_ID })
 })
 
 const connectionStatus = Effect.gen(function* () {
@@ -558,27 +592,24 @@ describe("ClaudeAgentPlugin connection", () => {
     Effect.gen(function* () {
       const signedOut = () => FakeClaude.expectStartup({ recording: "startup-logged-out" })
       const signedIn = () => FakeClaude.expectStartup()
-      // One check for the sign-in itself, then one per project.
-      const claude = FakeClaude.make([signedOut(), signedOut(), signedIn(), signedIn(), signedIn()])
+      const claude = FakeClaude.make([signedOut(), signedOut(), signedIn(), signedIn()])
+      const pc = computer(undefined)
+      const io = { ...FakeIO.make({ claude }), ...pc.io }
       yield* connect
-      yield* addPlugin(FakeIO.make({ claude }))
+      yield* addPlugin(io)
       yield* eventually(connectionStatus, (status) => status !== undefined)
       // The logged-out list was saved, so another project has models and would not look at the account by itself.
       const store = yield* storage
       yield* eventually(store.get("models"), (saved) => saved !== undefined)
-      yield* addPlugin(FakeIO.make({ claude }))
+      yield* addPlugin(io)
       yield* eventually(
         Effect.sync(() => claude.runs.length),
         (runs) => runs === 2,
       )
 
-      const integrations = yield* Integration.Service
-      yield* integrations.connection.external({
-        integrationID,
-        methodID: Integration.MethodID.make(ClaudeIntegration.METHOD_ID),
-      })
+      yield* pc.becomes(true)
+      yield* eventually(connectionStatus, (status) => status === undefined)
       yield* eventually(store.get("needs-auth"), (known) => known === undefined)
-      expect(yield* connectionStatus).toBeUndefined()
     }),
   )
 
@@ -598,14 +629,6 @@ describe("ClaudeAgentPlugin connection", () => {
 
 // Fork (see FORK.md): what the app's "Claude Code (its current sign-in)" does, unlike `connect`, which only saves.
 describe("ClaudeAgentPlugin current sign-in", () => {
-  const signIn = Effect.fn(function* (answer?: Record<string, boolean>) {
-    const integrations = yield* Integration.Service
-    return yield* integrations.connection.external({
-      integrationID,
-      methodID: Integration.MethodID.make(ClaudeIntegration.METHOD_ID),
-      ...(answer ? { answer } : {}),
-    })
-  })
   const saved = Effect.gen(function* () {
     return yield* (yield* Credential.Service).list(integrationID)
   })
@@ -619,13 +642,13 @@ describe("ClaudeAgentPlugin current sign-in", () => {
         FakeClaude.expectStartup({ account }),
         FakeClaude.expectStartup({ account }),
       ])
-      yield* addPlugin(FakeIO.make({ claude }))
-      yield* signIn()
+      yield* addPlugin({ ...FakeIO.make({ claude }), ...computer(true).io })
+      yield* reuse
       const [first] = yield* saved
       expect(first?.label).toBe("Claude Code · me@example.com")
       yield* eventually(claudeModels, (models) => models.length > 0)
 
-      yield* signIn()
+      yield* reuse
       expect((yield* saved).map((item) => item.id)).toEqual([first!.id])
       yield* eventually(
         Effect.sync(() => claude.runs.length),
@@ -635,40 +658,107 @@ describe("ClaudeAgentPlugin current sign-in", () => {
     }),
   )
 
-  it.live("repairs an account saved while Claude Code was signed out", () =>
+  it.live("the account says when its session ends, and works again once somebody signs in", () =>
     Effect.gen(function* () {
       const claude = FakeClaude.make([
+        FakeClaude.expectStartup(),
         FakeClaude.expectStartup({ recording: "startup-logged-out" }),
         FakeClaude.expectStartup(),
-        FakeClaude.expectStartup(),
       ])
-      yield* addPlugin(FakeIO.make({ claude }))
-      const before = yield* connect
-      yield* eventually(connectionStatus, (status) => status !== undefined)
-      yield* signIn()
-      expect(yield* connectionStatus).toBeUndefined()
-      expect((yield* saved).map((item) => item.id)).toEqual([before.id])
+      const pc = computer(true)
+      yield* connect
+      yield* addPlugin({ ...FakeIO.make({ claude }), ...pc.io })
       yield* eventually(claudeModels, (models) => models.length > 0)
+      expect(yield* connectionStatus).toBeUndefined()
+      yield* pc.becomes(false)
+      yield* eventually(connectionStatus, (status) => status?.status === "needs_auth")
+      yield* pc.becomes(true)
+      yield* eventually(connectionStatus, (status) => status === undefined)
+      expect(yield* saved).toHaveLength(1)
+      claude.check()
     }),
   )
 
   it.live("saves nothing while Claude Code is signed out", () =>
     Effect.gen(function* () {
       const claude = FakeClaude.make([FakeClaude.expectStartup({ recording: "startup-logged-out" })])
-      yield* addPlugin(FakeIO.make({ claude }))
-      const error = yield* signIn().pipe(Effect.flip)
+      yield* addPlugin({ ...FakeIO.make({ claude }), ...computer(true).io })
+      const error = yield* reuse.pipe(Effect.flip)
       expect(error.message).toContain("not signed in")
       expect(yield* saved).toEqual([])
       claude.check()
     }),
   )
 
-  it.live("offers to install Claude Code where it is missing, and signs in once it is there", () =>
+  it.live("offers this computer's session only while somebody is signed in to it", () =>
     Effect.gen(function* () {
-      const claude = FakeClaude.make([FakeClaude.expectStartup(), FakeClaude.expectStartup()])
-      const state = { installed: false }
+      const pc = computer(false)
+      yield* addPlugin({ ...FakeIO.make({ claude: FakeClaude.make([]) }), ...pc.io })
+      const offers = (...methods: readonly string[]) => eventually(offered, (now) => now.join() === methods.join())
+      expect(yield* offered).toEqual([ClaudeSubscription.METHOD_ID])
+      yield* pc.becomes(true)
+      yield* offers(ClaudeComputer.SESSION_METHOD_ID, ClaudeSubscription.METHOD_ID)
+      yield* pc.becomes(undefined)
+      yield* offers(ClaudeSubscription.METHOD_ID)
+    }),
+  )
+
+  it.live("offers the account this computer knows by its address, until it is added", () =>
+    Effect.gen(function* () {
       yield* addPlugin({
-        ...FakeIO.make({ claude }),
+        ...FakeIO.make({ claude: FakeClaude.make([], { probes: true }) }),
+        ...computer(false, "me@example.com").io,
+      })
+      yield* eventually(offered, (methods) => methods.length === 2)
+      const integration = yield* (yield* Integration.Service).get(integrationID)
+      expect(integration?.methods[0]).toMatchObject({ label: "Claude account of this computer · me@example.com" })
+
+      // Signing in to an account already there says no more than a switch to it.
+      const credentials = yield* Credential.Service
+      const session = yield* connect
+      yield* credentials.update(session.id, {
+        value: Credential.OAuth.make({
+          type: "oauth",
+          methodID: ClaudeSubscription.METHOD_ID,
+          access: "",
+          refresh: "",
+          expires: 0,
+          metadata: { email: "me@example.com" },
+        }),
+      })
+      yield* (yield* Bus.Service).publish(
+        Credential.Event.Switched,
+        { integrationID, credentialID: session.id },
+        { global: true },
+      )
+      yield* eventually(offered, (methods) => methods.join() === ClaudeSubscription.METHOD_ID)
+    }),
+  )
+
+  it.live("a browser sign-in takes the place of the session's account only once nobody is signed in to it", () =>
+    Effect.gen(function* () {
+      const pc = computer(false)
+      const io = { ...FakeIO.make({ claude: FakeClaude.make([], { probes: true }) }), ...pc.io }
+      const host = yield* PluginHost.make(yield* Plugin.Service, ID)
+      const pcAccount = yield* ClaudeComputer.make(host, yield* ClaudeStatus.make(io, () => Effect.succeed({})), io)
+      expect(yield* pcAccount.emptySession()).toBeUndefined()
+      const session = yield* connect
+      expect(yield* pcAccount.emptySession()).toBe(session.id)
+      yield* pc.becomes(undefined)
+      expect(yield* pcAccount.emptySession()).toBeUndefined()
+      yield* pc.becomes(true)
+      expect(yield* pcAccount.emptySession()).toBeUndefined()
+    }),
+  )
+
+  it.live("offers to install Claude Code where it is missing, and stops once it is there", () =>
+    Effect.gen(function* () {
+      const signedOut = () => FakeClaude.expectStartup({ recording: "startup-logged-out" })
+      const state = { installed: false }
+      yield* connect
+      yield* addPlugin({
+        ...FakeIO.make({ claude: FakeClaude.make([signedOut()]) }),
+        computer: async () => ({ signedIn: state.installed ? false : undefined }),
         which: () => (state.installed ? FakeIO.EXECUTABLE : undefined),
         install: async () => {
           state.installed = true
@@ -678,32 +768,21 @@ describe("ClaudeAgentPlugin current sign-in", () => {
       const asked = integrations
         .get(integrationID)
         .pipe(Effect.map((item) => item?.methods.map((method) => "form" in method && method.form?.[0]?.key)))
-      expect(yield* asked).toEqual([ClaudeInstall.FIELD, ClaudeInstall.FIELD])
-
-      expect((yield* signIn().pipe(Effect.flip)).message).toContain("not installed")
-      expect(state.installed).toBe(false)
-      yield* signIn({ [ClaudeInstall.FIELD]: true })
-      expect(yield* saved).toHaveLength(1)
-      expect(yield* asked).toEqual([undefined, undefined])
-    }),
-  )
-
-  it.live("an account saved without Claude Code says to sign in once it is installed", () =>
-    Effect.gen(function* () {
-      const signedOut = () => FakeClaude.expectStartup({ recording: "startup-logged-out" })
-      const state = { installed: false }
-      yield* connect
-      yield* addPlugin({
-        ...FakeIO.make({ claude: FakeClaude.make([signedOut(), signedOut()]) }),
-        which: () => (state.installed ? FakeIO.EXECUTABLE : undefined),
-        install: async () => {
-          state.installed = true
-        },
-      })
       const says = (text: string) =>
         eventually(connectionStatus, (status) => status?.status === "needs_auth" && status.message.includes(text))
+      // The stand-in cannot run `claude auth login`, so the sign-in goes no further than the install.
+      const signIn = (answer?: Record<string, boolean>) =>
+        integrations.oauth
+          .connect({ integrationID, methodID: ClaudeSubscription.METHOD_ID, ...(answer ? { answer } : {}) })
+          .pipe(Effect.exit)
+      expect(yield* asked).toEqual([ClaudeInstall.FIELD])
       yield* says("not installed")
-      expect((yield* signIn({ [ClaudeInstall.FIELD]: true }).pipe(Effect.flip)).message).toContain("not signed in")
+
+      yield* signIn()
+      expect(state.installed).toBe(false)
+      yield* signIn({ [ClaudeInstall.FIELD]: true })
+      expect(state.installed).toBe(true)
+      expect(yield* asked).toEqual([undefined])
       yield* says("not logged in")
     }),
   )

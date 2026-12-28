@@ -7,8 +7,8 @@ import { ClaudeProvider } from "../provider.js"
 import type { ClaudeIO } from "./io.js"
 import type { ClaudeStatus } from "./status.js"
 
-// Fork (see FORK.md): both Claude sign-ins run through the `claude` binary, so on a computer without it they first ask
-// to install it, with Anthropic's own installer. The desktop app draws this field as a page of its own (`steps/claude.rs`).
+// Fork (see FORK.md): a Claude sign-in runs through the `claude` binary, so on a computer without it, it first asks to
+// install it, with Anthropic's own installer. The desktop app draws this field as a page of its own (`steps/claude.rs`).
 export const FIELD = "installClaudeCode"
 
 /** What a sign-in asks before it starts: nothing once Claude Code is installed. */

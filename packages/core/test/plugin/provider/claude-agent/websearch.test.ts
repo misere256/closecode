@@ -7,7 +7,7 @@ import { ClaudeAccounts } from "@opencode/core/plugin/provider/claude-agent/clau
 import type { ClaudeIO } from "@opencode/core/plugin/provider/claude-agent/claude/io"
 import { ClaudeSessions } from "@opencode/core/plugin/provider/claude-agent/claude/sessions"
 import { ID, make } from "@opencode/core/plugin/provider/claude-agent/index"
-import { ClaudeIntegration } from "@opencode/core/plugin/provider/claude-agent/integration"
+import { ClaudeComputer } from "@opencode/core/plugin/provider/claude-agent/computer"
 import { ClaudeProvider } from "@opencode/core/plugin/provider/claude-agent/provider"
 import { Provider } from "@opencode/core/provider"
 import { WebSearch } from "@opencode/core/websearch"
@@ -37,7 +37,7 @@ const connect = Effect.gen(function* () {
     integrationID,
     value: Credential.External.make({
       type: "external",
-      methodID: Integration.MethodID.make(ClaudeIntegration.METHOD_ID),
+      methodID: ClaudeComputer.SESSION_METHOD_ID,
     }),
   })
 })

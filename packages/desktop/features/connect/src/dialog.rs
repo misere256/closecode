@@ -9,6 +9,8 @@ mod claude;
 mod connect;
 mod view;
 
+use opencode_kit::integration::MethodKind;
+
 use self::accounts::account;
 use self::claude::claude;
 use self::connect::{connect_transition, models};
@@ -170,9 +172,6 @@ pub enum Effect {
     AccountActivate { session: u32, attempt: u32, provider: String, account: String },
     AccountRemove { session: u32, attempt: u32, provider: String, account: String, last: bool },
     ClaudeReplace(Vec<String>),
-    /// CloseCode (see FORK.md): a browser sign-in taken up because Claude Code had no session to reuse replaces the
-    /// account that stood for that session.
-    ClaudeForgetSession,
     ClaudeTimer { session: u32, check: u32 },
     ClaudeConfirm { session: u32, check: u32 },
     /// Shows every model the connection offers in the model list.
@@ -298,10 +297,10 @@ fn fresh(provider: &str, back: ReturnTo, connect: Conn) -> Step {
 }
 
 /// CloseCode (see FORK.md): Claude Code's own setup screen (install, `claude auth login`, check) serves a server
-/// that offers only Claude Code's current sign-in. A CloseCode server also offers a Claude subscription sign-in per
-/// account, so Claude goes through the method list like every other provider (also while its methods load).
+/// that offers only Claude Code's current sign-in. A CloseCode server always offers a browser sign-in per account, so
+/// Claude goes through the method list like every other provider (also while its methods load).
 pub(crate) fn claude_setup(connect: &Conn) -> bool {
-    conn::catalog(connect).is_some_and(|c| c.methods.len() <= 1)
+    conn::catalog(connect).is_some_and(|c| c.methods.iter().all(|m| m.kind == MethodKind::External))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

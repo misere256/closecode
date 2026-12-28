@@ -2,13 +2,21 @@ export * as ClaudeIO from "./io.js"
 
 import type { Options } from "@anthropic-ai/claude-agent-sdk"
 import { execFile, spawn } from "node:child_process"
-import { globSync } from "node:fs"
-import { readdir, stat } from "node:fs/promises"
+import { existsSync, globSync, watch } from "node:fs"
+import { readdir, readFile, stat } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
+import { Option, Schema } from "effect"
 import { which } from "../../../../util/which.js"
 import { ClaudeFork } from "./fork.js"
+import { ClaudeQueryOptions } from "./query-options.js"
 import { ClaudeSDK } from "./sdk.js"
+
+export interface Computer {
+  /** Undefined when Claude Code gave no answer. */
+  readonly signedIn: boolean | undefined
+  readonly email?: string
+}
 
 // Everything that reaches outside opencode. Tests swap it for a fake `claude`.
 export interface Interface {
@@ -17,6 +25,10 @@ export interface Interface {
   readonly which: () => string | undefined
   /** Fork (see FORK.md): installs Claude Code with Anthropic's installer, where `which` finds it. */
   readonly install: () => Promise<void>
+  /** Fork: whether somebody is signed in to this computer's own Claude Code, and the address of its account. */
+  readonly computer: (executable: string | undefined, connection: Record<string, string>) => Promise<Computer>
+  /** Fork: calls `changed` when somebody signs in to this computer's Claude Code or out of it, until stopped. */
+  readonly watch: (connection: Record<string, string>, changed: () => void) => () => void
   // Before our isolation settings
   readonly env: () => Record<string, string | undefined>
   readonly sessionExists: (sessionID: string, configDir?: string) => Promise<boolean>
@@ -115,6 +127,40 @@ function firstStart() {
   })
 }
 
+const decodeStatus = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({ loggedIn: Schema.Boolean, email: Schema.optional(Schema.NullOr(Schema.String)) }),
+  ),
+)
+const decodeSettings = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ oauthAccount: Schema.Struct({ emailAddress: Schema.String }) })),
+)
+
+// Claude Code answers for its own login, wherever it keeps it. Its settings, which the desktop app shares, hold no
+// login but still name the account.
+async function computer(executable: string | undefined, connection: Record<string, string>): Promise<Computer> {
+  const env: Record<string, string | undefined> = {
+    ...process.env,
+    ...ClaudeQueryOptions.PRIVACY_ENV,
+    ...connection,
+  }
+  const status = executable
+    ? await new Promise<string>((resolve) => {
+        // Signed out ends with code 1, and says so all the same.
+        execFile(executable, ["auth", "status"], { windowsHide: true, timeout: 15_000, env }, (_, out) => resolve(out))
+      }).then(decodeStatus)
+    : Option.none()
+  if (Option.isSome(status) && status.value.loggedIn)
+    return { signedIn: true, ...(status.value.email ? { email: status.value.email } : {}) }
+  const settings = await readFile(path.join(env.CLAUDE_CONFIG_DIR ?? os.homedir(), ".claude.json"), "utf8")
+    .then(decodeSettings)
+    .catch(() => Option.none())
+  return {
+    signedIn: Option.isSome(status) ? false : undefined,
+    ...(Option.isSome(settings) ? { email: settings.value.oauthAccount.emailAddress } : {}),
+  }
+}
+
 export const real: Interface = {
   which: () => process.env.OPENCODE_CLAUDE_PATH || which("claude", undefined, PLACES) || copy(),
   install: () => {
@@ -124,6 +170,17 @@ export const real: Interface = {
         installing.current = undefined
       })
     return installing.current
+  },
+  computer,
+  watch: (connection, changed) => {
+    const dir = connection.CLAUDE_CONFIG_DIR ?? process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), ".claude")
+    if (!existsSync(dir)) return () => {}
+    const watcher = watch(dir, { persistent: false }, (_, file) => {
+      if (file === ".credentials.json") changed()
+    })
+    // The folder went away: the next start of the app looks again.
+    watcher.on("error", () => watcher.close())
+    return () => watcher.close()
   },
   env: () => process.env,
   sessionExists: async (sessionID, configDir) => {

@@ -142,19 +142,28 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
   Test : `model-resolver.test.ts` (« Claude subscription »).
 - Session Claude Code du PC (`claude-login`, « Claude Code (its current sign-in) ») : réutilise le compte déjà connecté
   dans le Claude Code installé sur l'ordinateur, sans nouvelle connexion ni copie de jeton.
+  - Proposée seulement quand quelqu'un y est connecté, d'après Claude Code lui-même (`claude auth status`, `computer.ts`),
+    et en premier. L'état est revu au chargement, quand `~/.claude/.credentials.json` change et quand un compte change.
+    Une réponse absente ne vaut pas « déconnecté ».
+  - Sinon, si les réglages partagés de Claude Code (`~/.claude.json`) nomment un compte pas encore ajouté, la connexion par
+    navigateur est proposée avec cette adresse déjà remplie (`claude-computer`, option officielle `--email`). Le compte
+    enregistré est un abonnement ordinaire.
+  - Un compte de session dont la session a pris fin devient le compte connecté depuis le navigateur (`renews`), au même
+    endroit de la liste, au lieu de rester vide à côté.
   - Le compte n'est enregistré qu'une fois la session confirmée par Claude Code (`verify` des méthodes `external`,
     `integration.ts` et `packages/plugin/src/effect/integration.ts`), au nom de l'adresse connectée. Avant, un clic
     créait un compte vide. Refaire la connexion répare le compte existant au lieu d'en ajouter un.
-  - Claude Code absent : les deux méthodes proposent de l'installer (`claude/install.ts`, champ `installClaudeCode`) avec
-    l'installateur officiel d'Anthropic (`claude.ai/install.ps1` ou `install.sh`), puis continuent. `ClaudeIO.which`
-    cherche aussi là où cet installateur le place, car un serveur déjà lancé ne voit pas le nouveau PATH.
+  - Claude Code absent : la connexion par navigateur propose de l'installer (`claude/install.ts`, champ
+    `installClaudeCode`) avec l'installateur officiel d'Anthropic (`claude.ai/install.ps1` ou `install.sh`), puis
+    continue. `ClaudeIO.which` cherche aussi là où cet installateur le place, car un serveur déjà lancé ne voit pas le nouveau PATH.
     Windows analyse un programme aussi gros à son premier lancement et bloque celui qui le lance : un autre processus
     s'en charge (`firstStart`), pour que le serveur ne se fige pas.
   - L'application de bureau Claude (Microsoft Store compris) et les extensions d'éditeur apportent leur propre Claude
     Code : `ClaudeIO.which` le trouve (`COPIES`), et il n'y a alors rien à installer. Seul le programme sert :
     l'application garde sa connexion pour les sessions qu'elle lance, elle n'est ni lue ni copiée. Il faut donc se
-    connecter une fois depuis le navigateur.
-  - Un compte à reconnecter est signalé dans tous les projets ouverts ensuite (clé `needs-auth` du plugin).
+    connecter une fois depuis le navigateur, avec l'adresse déjà remplie.
+  - Un compte à reconnecter est signalé dans tous les projets ouverts ensuite (clé `needs-auth` du plugin). Un compte
+    de session suit celle-ci : signalé dès qu'elle se ferme, de nouveau utilisable dès qu'elle est rouverte.
   - Tests : `claude-agent/plugin.test.ts` (« current sign-in »), avec un faux installateur.
 - Comptes ChatGPT expirés (`chatgpt.ts`) : un compte dont OpenAI refuse le renouvellement affiche « Reconnexion requise »
   et sort de la rotation. S'y reconnecter le renouvelle sur place (`renews` des méthodes `oauth`) : il garde son nom, sa

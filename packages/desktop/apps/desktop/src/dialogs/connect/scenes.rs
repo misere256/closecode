@@ -14,7 +14,7 @@ use crate::App;
 
 fn oauth(id: &str, label: &str) -> Method { Method { kind: MethodKind::Oauth, id: Some(id.into()), label: Some(label.into()), form: vec![] } }
 fn api_key_method() -> Method { Method { id: Some("api".into()), kind: MethodKind::Key, label: Some("API key".into()), form: vec![] } }
-fn sel(method: Method) -> Sel { Sel { attempt: 2, catalog: Rc::new(Catalog { integration: None, methods: vec![method] }), method: 0, answer: None, switched: false } }
+fn sel(method: Method) -> Sel { Sel { attempt: 2, catalog: Rc::new(Catalog { integration: None, methods: vec![method] }), method: 0, answer: None } }
 fn connect(state: State) -> Step { Step::Connect { back: ReturnTo::Picker, copied: None, connect: state } }
 
 fn console_catalog() -> (Method, Method, Rc<Catalog>) {
@@ -127,12 +127,12 @@ rune_register::register!(crate::scenes::SCENE_LIST: crate::scenes::Scene = [
     }),
     ("connect-console-key", |s| {
         let (_, key, catalog) = console_catalog();
-        let sel = Sel { attempt: 1, catalog, method: 1, answer: None, switched: false };
+        let sel = Sel { attempt: 1, catalog, method: 1, answer: None };
         super::preview_step(s, "opencode", connect(State::Entering(sel, Signin::Key(key), None)));
     }),
     ("connect-console-signin", |s| {
         let (method, _, catalog) = console_catalog();
-        let sel = Sel { attempt: 1, catalog, method: 0, answer: None, switched: false };
+        let sel = Sel { attempt: 1, catalog, method: 0, answer: None };
         let auth = browser_auth("con_console", "https://opencode.ai/console/device?user_code=ABCD-1234", "Confirm this code in your browser: ABCD-1234", false, None);
         super::preview_step(s, "opencode", connect(State::Waiting(sel, Signin::Browser { method, auth, failed: false, paste: Paste::Unsupported })));
     }),

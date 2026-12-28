@@ -4,19 +4,18 @@ import type { Context } from "@opencode/plugin/effect/plugin"
 import { Effect, Stream, SubscriptionRef } from "effect"
 import { IntegrationConnection } from "../../../integration/connection.js"
 import { ProviderRefresh } from "../refresh.js"
-import { ClaudeInstall } from "./claude/install.js"
 import type { ClaudeIO } from "./claude/io.js"
 import { ClaudeProbe } from "./claude/probe.js"
 import { ClaudeQueryOptions } from "./claude/query-options.js"
 import type { ClaudeStatus } from "./claude/status.js"
+import { ClaudeComputer } from "./computer.js"
 import { ClaudeProvider } from "./provider.js"
-
-export const METHOD_ID = "claude-login"
 
 export const register = Effect.fn("ClaudeIntegration.register")(function* (
   ctx: Context,
   status: ClaudeStatus.Interface,
   io: ClaudeIO.Interface,
+  computer: ClaudeComputer.Interface,
 ) {
   yield* ctx.integration.transform((editor) => {
     editor.update(ClaudeProvider.ID, (integration) => {
@@ -28,19 +27,21 @@ export const register = Effect.fn("ClaudeIntegration.register")(function* (
       editor.update("anthropic", (integration) => {
         integration.name = "Claude"
       })
+    // Fork (see FORK.md): offered only while there is a session to reuse.
+    if (!computer.found().signedIn) return
     editor.method.update({
       integrationID: ClaudeProvider.ID,
       method: {
-        id: METHOD_ID,
+        id: ClaudeComputer.SESSION_METHOD_ID,
         type: "external",
         label: "Claude Code (its current sign-in)",
-        form: ClaudeInstall.form(io),
       },
-      // Fork (see FORK.md): an account is saved only once Claude Code confirms somebody is signed in to it. The
-      // desktop app reads "not signed in" in this message to offer the browser sign-in instead.
-      verify: (answer) =>
+      // The session may have ended since: an account is saved only once Claude Code confirms it. The desktop app reads
+      // "not signed in" in this message to offer the browser sign-in instead.
+      verify: () =>
         Effect.gen(function* () {
-          const executable = yield* ClaudeInstall.ensure(ctx, status, io, answer)
+          const executable = io.which()
+          if (!executable) return yield* Effect.fail(new Error("Claude Code is not installed."))
           const connection = ClaudeQueryOptions.withoutDefaultFolder(yield* ClaudeProvider.settings(ctx), io)
           const account = yield* status.signIn(executable, connection)
           if (!account)
