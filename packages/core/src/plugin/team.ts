@@ -490,7 +490,8 @@ export const Plugin = define({
 
     // The sessions an earlier process was running resume by themselves. A member that did not has nobody working for it.
     yield* Effect.gen(function* () {
-      yield* Effect.sleep("5 seconds")
+      // Long enough for the boot to have taken up everything it recovers, on a slow computer too.
+      yield* Effect.sleep("30 seconds")
       for (const entry of yield* KV.scanAll(ctx.storage, PREFIX, 100)) {
         const root = Session.ID.make(entry.key.slice(PREFIX.length))
         const session = yield* store.get(root)

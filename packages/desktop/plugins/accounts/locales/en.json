@@ -69,6 +69,8 @@
   "rotationDescription": "The order your accounts take over in when one reaches its limit",
   "rotationEnabled": "Automatic switch",
   "rotationEnabledDescription": "On: when an account reaches its limit, the session continues by itself on the next account of the list. Off: CloseCode asks whether to go on with another account, and which one.",
+  "rotationSpread": "Spread agents over several accounts",
+  "rotationSpreadDescription": "When several agents work at once, each takes the least used account of the same provider: they don't slow each other down and limits come later. Off: they share the conversation's account.",
   "rotationOrder": "Order",
   "rotationModel": "Model used",
   "rotationModelDefault": "Default ({{model}})",

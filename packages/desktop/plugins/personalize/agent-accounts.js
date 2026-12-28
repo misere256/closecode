@@ -1,0 +1,162 @@
+// CloseCode (see FORK.md): the accounts and models an agent works with, in order, as part of its form. They are kept with
+// the account rotation (`agents` of `/api/experimental/rotation`), not in the agent's file: an account belongs to this
+// computer, while the file may be shared with a project's repository.
+
+const ui = require("@opencode/ui");
+
+const PATH = "/api/experimental/rotation";
+const RANK = Object.freeze({ size: 12, lineHeight: 16, color: "text-muted", tabular: true });
+
+const modelKey = (ref) => `${ref.providerID}/${ref.id}`;
+
+module.exports = function install(env, kit) {
+    const { I18n, Server, Toast, store, redraw, query, failure } = env;
+
+    // An agent of a project is told apart from one of the same name in another project.
+    function keyOf(scope, id) {
+        return scope === "project" ? `${store.rotation.project}#${id}` : id;
+    }
+
+    // The agent's own accounts, or null when it follows the general order.
+    function of(scope, id) {
+        const list = store.rotation && id ? store.rotation.agents[keyOf(scope, id)] : null;
+        return list && list.length > 0 ? list.map((choice) => ({ credentialID: choice.credentialID, model: choice.model })) : null;
+    }
+
+    function modelsOf(credentialID) {
+        const entry = store.rotation.entries.find((item) => item.credentialID === credentialID);
+        return (entry && store.rotation.models[entry.integrationID]) || [];
+    }
+
+    // The accounts that can serve a model at all.
+    function usable() {
+        return store.rotation ? store.rotation.entries.filter((entry) => modelsOf(entry.credentialID).length > 0) : [];
+    }
+
+    // The next account to offer: one the list doesn't have, with the model asked for when it serves it.
+    function next(list, wanted) {
+        const accounts = usable();
+        const serves = (entry) => modelsOf(entry.credentialID).find((choice) => modelKey(choice.ref) === wanted);
+        const entry = accounts.find(serves) || accounts.find((item) => !list.some((choice) => choice.credentialID === item.credentialID)) || accounts[0];
+        const models = modelsOf(entry.credentialID);
+        const free = models.find((choice) => !list.some((item) => item.credentialID === entry.credentialID && modelKey(item.model) === modelKey(choice.ref)));
+        return { credentialID: entry.credentialID, model: (serves(entry) || free || models[0]).ref };
+    }
+
+    function row(f, choice, index) {
+        const id = `agent-account-${index}`;
+        const accounts = usable();
+        const set = (patch) => {
+            f.accounts = f.accounts.map((item, at) => (at === index ? Object.assign({}, item, patch) : item));
+            redraw();
+        };
+        const move = (to) => {
+            const list = f.accounts.slice();
+            list.splice(to, 0, list.splice(index, 1)[0]);
+            f.accounts = list;
+            redraw();
+        };
+        const accountOptions = accounts.map((entry) => ({ value: entry.credentialID, label: `${entry.label} · ${entry.provider}` }));
+        const modelOptions = modelsOf(choice.credentialID).map((item) => ({ value: modelKey(item.ref), label: item.name }));
+        // An account signed out since, or a model its provider no longer lists: shown until the user picks another.
+        if (!accountOptions.some((option) => option.value === choice.credentialID)) {
+            accountOptions.unshift({ value: choice.credentialID, label: I18n.T("agentAccountGone") });
+        }
+        if (!modelOptions.some((option) => option.value === modelKey(choice.model))) {
+            modelOptions.unshift({ value: modelKey(choice.model), label: choice.model.id });
+        }
+        return ui.row({ key: id, w: "full", align: "center", gap: 8, px: 12, py: 8 }, [
+            ui.text(String(index + 1), RANK),
+            ui.col({ grow: 1, shrink: true, minW: 0 }, [ui.select({
+                key: `${id}-account`,
+                label: I18n.T("agentAccount"),
+                value: choice.credentialID,
+                options: accountOptions,
+                w: "full",
+                disabled: store.busy,
+                onChange: (ev) => {
+                    const models = modelsOf(ev.value);
+                    const same = models.find((item) => modelKey(item.ref) === modelKey(choice.model));
+                    if (models.length > 0) {
+                        set({ credentialID: ev.value, model: (same || models[0]).ref });
+                    }
+                },
+            })]),
+            ui.select({
+                key: `${id}-model`,
+                label: I18n.T("agentModel"),
+                value: modelKey(choice.model),
+                options: modelOptions,
+                w: 190,
+                shrink: true,
+                minW: 110,
+                disabled: store.busy,
+                onChange: (ev) => {
+                    const chosen = modelsOf(choice.credentialID).find((item) => modelKey(item.ref) === ev.value);
+                    if (chosen) {
+                        set({ model: chosen.ref });
+                    }
+                },
+            }),
+            ui.iconButton({ key: `${id}-up`, icon: "move-up", label: I18n.T("agentAccountUp"), size: "small", variant: "ghost", disabled: store.busy || index === 0, onPress: () => move(index - 1) }),
+            ui.iconButton({ key: `${id}-down`, icon: "move-down", label: I18n.T("agentAccountDown"), size: "small", variant: "ghost", disabled: store.busy || index === f.accounts.length - 1, onPress: () => move(index + 1) }),
+            ui.iconButton({ key: `${id}-remove`, icon: "trash", label: I18n.T("agentAccountRemove"), size: "small", variant: "ghost", disabled: store.busy || f.accounts.length === 1, onPress: () => { f.accounts = f.accounts.filter((_, at) => at !== index); redraw(); } }),
+        ]);
+    }
+
+    // The rows of the form: which accounts, then either one model for all of them or the agent's own list.
+    function rows(f, model) {
+        const own = f.accounts !== null;
+        const out = [kit.setting("agent-accounts", I18n.T("agentAccounts"), ui.select({
+            key: "agent-accounts-select",
+            label: I18n.T("agentAccounts"),
+            value: own ? "own" : "all",
+            options: [{ value: "all", label: I18n.T("agentAccountsAll") }, { value: "own", label: I18n.T("agentAccountsOwn") }],
+            disabled: store.busy || (!own && usable().length === 0),
+            onChange: (ev) => { f.accounts = ev.value === "own" ? f.accounts || [next([], f.model)] : null; redraw(); },
+        }), I18n.T(own ? "agentAccountsOwnHelp" : "agentAccountsAllHelp"))];
+        if (!own) {
+            return out.concat([model]);
+        }
+        return out.concat(f.accounts.map((choice, index) => row(f, choice, index)), [
+            ui.row({ key: "agent-accounts-add", w: "full", px: 12, py: 8 }, [
+                ui.button({ key: "agent-accounts-add-button", text: I18n.T("agentAccountAdd"), size: "small", icon: "plus", variant: "ghost", disabled: store.busy || usable().length === 0, onPress: () => { f.accounts = f.accounts.concat([next(f.accounts)]); redraw(); } }),
+            ]),
+        ]);
+    }
+
+    // The same account with the same model twice would only be refused twice.
+    function distinct(list) {
+        return list.filter((choice, index) => list.findIndex((item) => item.credentialID === choice.credentialID && modelKey(item.model) === modelKey(choice.model)) === index);
+    }
+
+    // Saves the agent's list, `null` for none, over the rotation as it is now: the accounts page writes it too.
+    async function save(scope, id, list) {
+        if (!store.rotation || JSON.stringify(of(scope, id)) === JSON.stringify(list)) {
+            return;
+        }
+        const path = `${PATH}${query(store.directory)}`;
+        const read = await Server.RequestAsync("GET", path);
+        const info = read && read.ok && read.json ? read.json.data : null;
+        const agents = Object.assign({}, info && info.agents);
+        delete agents[keyOf(scope, id)];
+        if (list) {
+            agents[keyOf(scope, id)] = distinct(list);
+        }
+        const res = info
+            ? await Server.RequestAsync("PUT", path, {
+                enabled: info.enabled,
+                entries: info.entries.map((entry) => Object.assign({ credentialID: entry.credentialID, enabled: entry.enabled }, entry.model ? { model: entry.model } : {})),
+                agents,
+            })
+            : read;
+        if (res && res.ok && res.json) {
+            store.rotation = res.json.data;
+        } else {
+            Toast.Error(I18n.T("agentAccountsFailed"), failure(res));
+        }
+        redraw();
+    }
+
+    return { of, rows, save, first: (list) => modelKey(list[0].model) };
+};

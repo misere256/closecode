@@ -104,14 +104,29 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
   - pendant le contrôle de l'ordinateur, seul un compte dont un modèle voit les images prend le relais tout seul (le
     modèle choisi pour lui, sinon le premier qui voit) ; la question signale ceux qui ne voient pas l'écran. Les
     autorisations d'applications sont conservées, et la souris et Échap sont rendus pendant une question ;
-  - les limites vivent en mémoire, partagées par tous les dossiers du processus : un redémarrage les oublie et le
-    prochain refus remet le compte de côté ;
+  - les limites sont partagées par tous les dossiers et gardées d'un démarrage à l'autre : une limite hebdomadaire n'est
+    pas redécouverte par un refus à chaque lancement ;
+  - un compte qui a servi une session la garde cinq minutes, le temps que dure le cache du fournisseur : revenir plus
+    tôt sur le compte d'origine ferait relire toute la conversation au prix fort ;
   - en changeant de fournisseur, le raisonnement chiffré et les signatures d'un fournisseur ne sont pas rejoués à
     l'autre, et le cache de prompt repart de zéro ; l'historique et le contexte sont conservés ;
   - les appels isolés (titre de session, génération de texte) passent aussi au compte suivant, une fois par compte ;
   - un agent dont le modèle n'a plus de compte travaille avec le modèle de la session qui l'appelle (`Model.forAgent`) ;
   - la maintenance quotidienne de la mémoire, que personne ne voit, ne pose aucune question : une action qui demanderait
     un accord y est refusée, et elle s'arrête si aucun compte n'est libre.
+- Comptes et modèles d'un agent (`AccountRotation.Settings.agents`, par identifiant d'agent, ou `<projet>#<agent>` pour
+  un agent de projet) : une liste ordonnée de couples compte et modèle. L'agent ne travaille qu'avec eux et passe au
+  suivant quand l'un atteint sa limite ; sans liste, il suit l'ordre général.
+  - Dans une conversation, le modèle ou le compte que vous choisissez à la main l'emporte tant qu'il est libre.
+  - Quand toute la liste est épuisée, la question nomme l'agent et propose : un autre compte jusqu'au retour du quota,
+    « Mettre en pause » (la tâche reprend seule à l'heure dite, même si l'app a redémarré entre-temps) ou « Arrêter
+    ici ». Pour un coéquipier ou un sous-agent, elle s'affiche dans la conversation principale. Le compte de secours est
+    gardé sur la session (`SessionAccount.relief`) et rendu dès que la limite est levée.
+  - La question vaut même quand la bascule automatique est active : sortir de la liste est toujours votre décision.
+- Répartition des agents (`spread`, active par défaut) : un sous-agent ou un coéquipier prend le compte le moins chargé
+  du même fournisseur et du même type (jamais une clé facturée à la place d'un abonnement). La charge est l'usage connu
+  du compte, plus 15 points par session qu'il vient de servir. Votre conversation, elle, ne bouge pas. Contrepartie
+  mesurée : le premier agent envoyé sur un compte y relit le début commun une fois, soit environ 9 000 tokens.
   Tests : `account-rotation.test.ts`, `model-resolver.test.ts` (« AccountLimits.limitEnd »),
   `session-runner-retry.test.ts`. Vérifié de bout en bout contre un serveur isolé et deux faux fournisseurs :
   une session Claude limitée continue sur ChatGPT avec son modèle choisi, et plus aucune bascule n'a lieu une fois
@@ -125,6 +140,49 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
   un compte ordinaire, épinglable et pris en charge par la rotation. Supprimer le compte supprime son dossier.
   Prérequis : Claude Code installé. Un code collé dans le dialogue de connexion sert quand le navigateur ne peut pas
   joindre la machine. Test : `model-resolver.test.ts` (« Claude subscription »).
+
+### Équipes d'agents (`packages/core/src/plugin/team.ts`, `packages/core/src/team`)
+
+Plusieurs agents travaillent à une même demande sans que l'utilisateur recopie quoi que ce soit de l'un à l'autre.
+- Une équipe est un agent dont le fichier porte `team: [agents]` : choisi dans une conversation, il en est le chef.
+  Nommer au moins deux agents avec @ dans un message en forme une pour cette conversation seulement.
+- Outil `team`, le seul ajouté : `tasks` (chef : à qui, quoi, après quelles tâches), `messages` (à un coéquipier, avec ou
+  sans réponse attendue), `read` (résultat complet d'une tâche), `cancel`. Une session sans équipe ne le voit pas.
+- Le serveur fait avancer le travail (`TeamBoard`, une machine à états sans effet, testée seule) : une tâche part dès que
+  celles dont elle dépend sont finies, avec leurs résultats et la demande de l'utilisateur. Le chef termine sa réponse
+  et n'est réveillé qu'une fois, avec un seul rapport.
+- Chaque membre est une session fille, qu'il garde d'une tâche à l'autre. Tous voient le même projet, sa mémoire et son
+  `AGENTS.md`. Un fichier qu'un membre modifie est refusé aux autres jusqu'à la fin de sa tâche.
+- L'état est dans la base de l'app. Si l'app se ferme en plein travail, les sessions reprennent au lancement suivant ;
+  une tâche que plus personne ne fait est déclarée échouée après 30 secondes, et le chef reçoit son rapport.
+- L'app (`packages/desktop/plugins/team`, RPC `opencode.team`) : pastille « Équipe · 1/3 » au-dessus de la zone de saisie,
+  avec les membres (un clic ouvre leur conversation), les tâches, leurs messages, « Tout arrêter » et, pour une équipe
+  formée avec @, « Dissoudre l'équipe ». La composition se règle dans Personnalisation › Agents.
+- Tests : `team-board.test.ts`, `plugin/team.test.ts`.
+
+#### Contexte, historique et tokens
+
+Ce qui était déjà bon et n'a pas été touché : les instructions vont du plus partagé au plus propre à la session, une
+session fille reprend la clé de cache de sa mère, une source d'instructions qui change n'envoie que la différence, et la
+mémoire du projet est commune à toutes ses sessions. Le coût fixe d'une session est d'environ 7 400 tokens, mis en cache.
+
+Ce qui gaspillait, et ce qui le remplace :
+- chaque sous-agent qui finit réveille la conversation principale et la renvoie en entier : une équipe la réveille une fois ;
+- un agent refaisait la recherche d'un autre, ou recevait un résumé recopié par le chef : les résultats passent
+  directement d'une tâche à la suivante, courts, et le détail se lit sur demande ;
+- lire une autre conversation la ramenait en entier : `opencode.session.read({ digest: true })` n'en rend que le dernier
+  résumé, les dix derniers échanges (demande et réponse finale) et les fichiers écrits ;
+- changer de compte perdait le cache : voir « Rotation automatique des comptes ».
+
+Mesuré avec une fausse IA, trois tâches dont une dépend des deux autres, conversation neuve, même travail des agents :
+
+| | Requêtes | dont conversation principale | Caractères envoyés | Hors cache |
+| --- | --- | --- | --- | --- |
+| Équipe | 15 | 3 | 555 000 | 43 900 |
+| Sous-agents | 18 | 6 | 660 000 | 45 700 |
+
+Le chef et les membres partagent 98 % de leur première requête. L'écart hors cache est faible dans une conversation
+neuve ; il porte surtout sur les relectures de la conversation principale, donc il grandit avec elle.
 
 ### Application de bureau (plugin `packages/desktop/plugins/accounts`)
 
@@ -142,7 +200,7 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
   ils prennent le relais. On les réordonne par glisser-déposer ou avec les flèches ; un interrupteur par compte le
   retire de la bascule automatique (il reste choisissable dans la pastille), un menu choisit le modèle qu'il sert
   quand il relaie un autre fournisseur, et un interrupteur général coupe la rotation : CloseCode demande alors quel compte prend la suite. Chaque changement est
-  enregistré aussitôt. Le bouton ⚙ d'une ligne ouvre les paramètres du compte. Commande « Comptes : ordre de rotation » dans la palette.
+  enregistré aussitôt. « Répartir les agents sur plusieurs comptes » règle `spread`. Le bouton ⚙ d'une ligne ouvre les paramètres du compte. Commande « Comptes : ordre de rotation » dans la palette.
 - Barre latérale (`sidebar.js`) : une section « Comptes » liste chaque compte connecté, tous fournisseurs
   confondus, avec une barre par fenêtre de quota (pourcentage utilisé, délai avant réinitialisation ; orange à
   80 %, rouge à 100 %), relue chaque minute et après chaque étape. Le bouton « + » ouvre l'ajout de compte.
@@ -170,7 +228,8 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   agent, commun (`<config>/agents/<id>.md`) ou propre au projet (`.opencode/agents/<id>.md`). Le formulaire règle son
   nom, quand faire appel à lui (ce que lisent les autres agents pour lui déléguer), son brief, son modèle, où
   l'utiliser (conversations, tâches déléguées ou les deux), ses permissions (fichiers, commandes, web, ordinateur,
-  délégation, chaque serveur MCP) et les skills qu'il connaît.
+  délégation, chaque serveur MCP), les skills qu'il connaît, son équipe et ses « Comptes et modèles » (`agent-accounts.js` :
+  ordre général, ou une liste à lui ; voir « Comptes et modèles d'un agent »).
   - L'identifiant vient du nom (« Créatifs & pub » donne `creatifs-pub`) et ne change plus ensuite ; il n'est jamais
     celui d'un agent existant. L'app affiche le nom (champ `title`) partout (`model/agent_names.rs`).
   - Le brief s'ajoute à la consigne de base (`body: instructions`, champ `instructions`) au lieu de la remplacer comme
@@ -520,6 +579,9 @@ Les mentions « à construire » désignent les features qui restent à impléme
   son fournisseur : la session continue sans interruption, historique et contexte compris, même pendant le contrôle
   de l'ordinateur. Chaque compte peut être retiré de la rotation. Bascule coupée, CloseCode demande quel compte
   prend la suite. Détails dans « Moteur ».
+- **Équipes d'agents spécialisés (fait).** Chaque agent a son brief, ses droits, ses comptes et ses modèles. Un chef
+  répartit une demande, les agents travaillent ensemble dans le même projet et se passent leurs résultats sans
+  intermédiaire. Détails dans « Équipes d'agents ».
 - **Connexion avec un compte Claude à abonnement (fait).** Chaque abonnement Claude se connecte via le CLI officiel
   `claude`, dans un dossier qui lui est propre : pas besoin de clé API Anthropic, et autant de comptes que voulu.
 - **DeepSeek : clés API officielles uniquement.** DeepSeek ne propose aucune connexion par compte pour les

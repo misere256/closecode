@@ -1,0 +1,23 @@
+{
+  "pill": "Équipe",
+  "pillWorking": "Équipe · {{ended}}/{{total}}",
+  "menu": "Équipe",
+  "members": "Membres",
+  "lead": "Mène l'équipe",
+  "working": "Au travail",
+  "waiting": "Attend une réponse",
+  "idle": "Disponible",
+  "openMember": "Ouvrir la conversation de {{name}}",
+  "notStarted": "Pas encore de tâche",
+  "tasks": "Tâches",
+  "taskWaiting": "Après : {{tasks}}",
+  "taskRunning": "En cours",
+  "taskDone": "Terminée",
+  "taskFailed": "Échouée",
+  "taskCancelled": "Non faite",
+  "messages": "Entre eux",
+  "noTasks": "Écrivez votre demande : le chef d'équipe répartit ce qui vaut la peine de l'être.",
+  "stop": "Tout arrêter",
+  "dissolve": "Dissoudre l'équipe",
+  "failed": "L'équipe n'a pas répondu"
+}

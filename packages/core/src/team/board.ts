@@ -444,6 +444,14 @@ export const summary = (board: State) => {
 
 /** What the app shows. */
 export const view = (board: State, adhoc: boolean): Team.View => ({
+  ...(board.tasks.some(open)
+    ? {
+        progress: {
+          ended: board.tasks.filter((task) => !open(task) && !task.reported).length,
+          total: board.tasks.filter((task) => !task.reported).length,
+        },
+      }
+    : {}),
   sessionID: board.root,
   adhoc,
   members: board.members.map((member) => ({

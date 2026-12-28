@@ -669,6 +669,7 @@
   "rune.toast.renameNoAnswer": "The server didn't confirm the new title in time, so the title it last accepted is back. Try again in a moment.",
   "rune.tool.computer": "Used the computer",
   "rune.tool.computerAccess": "Asked to use applications",
+  "rune.tool.team": "Team",
   "rune.tool.failed": "{{tool}} failed",
   "rune.undo.commentDiscarded": "Comment discarded",
   "rune.undo.draftClosed": "Draft closed",

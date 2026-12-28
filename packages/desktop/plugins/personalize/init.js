@@ -29,6 +29,8 @@ module.exports = plugin.defineWindow((ctx) => {
         // The agents and models of that folder (`GET /api/agent`, `/api/model`).
         agents: [],
         models: [],
+        // The accounts and what each agent works with (`GET /api/experimental/rotation`); null until read.
+        rotation: null,
         snapshot: null,
         statuses: [],
         loading: false,
@@ -74,13 +76,14 @@ module.exports = plugin.defineWindow((ctx) => {
         store.error = null;
         redraw();
         const q = query(directory);
-        const [snap, mcp, skills, commands, agents, models, shared] = await Promise.all([
+        const [snap, mcp, skills, commands, agents, models, rotation, shared] = await Promise.all([
             Server.RequestAsync("GET", `${BASE}${q}`),
             Server.RequestAsync("GET", `/api/mcp${q}`),
             Server.RequestAsync("GET", `/api/skill${q}`),
             Server.RequestAsync("GET", `/api/command${q}`),
             Server.RequestAsync("GET", `/api/agent${q}`),
             Server.RequestAsync("GET", `/api/model${q}`),
+            Server.RequestAsync("GET", `/api/experimental/rotation${q}`),
             directory ? Server.RequestAsync("GET", "/api/command") : null,
         ]);
         if (disposed || store.directory !== directory) {
@@ -98,6 +101,7 @@ module.exports = plugin.defineWindow((ctx) => {
         store.commands = named(commands);
         store.sharedCommands = directory ? named(shared) : [];
         store.agents = named(agents);
+        store.rotation = rotation && rotation.ok && rotation.json ? rotation.json.data : null;
         store.models = named(models).sort((a, b) => a.providerID.localeCompare(b.providerID) || a.name.localeCompare(b.name));
         redraw();
         if (store.outdated) {
@@ -124,7 +128,7 @@ module.exports = plugin.defineWindow((ctx) => {
 
     // A folder the server just opened loads its skills and commands little by little: read them as they arrive.
     // One that arrives during a read asks for another once it ends.
-    for (const event of ["skill.updated", "command.updated", "agent.updated"]) {
+    for (const event of ["skill.updated", "command.updated", "agent.updated", "credential.updated"]) {
         Server.OnEvent(event).Connect(() => {
             if (store.loading) {
                 store.outdated = true;
@@ -134,8 +138,8 @@ module.exports = plugin.defineWindow((ctx) => {
         });
     }
 
-    // Runs one change, then reads everything again so the page shows what the files now hold.
-    function mutate(method, path, body, done) {
+    // Runs one change, then reads everything again so the page shows what the files now hold. `after` goes on from there.
+    function mutate(method, path, body, done, after) {
         if (store.busy) {
             return;
         }
@@ -152,6 +156,9 @@ module.exports = plugin.defineWindow((ctx) => {
                     Toast.Success(done);
                 }
                 await load(store.directory);
+                if (after && !disposed) {
+                    await after();
+                }
             } else {
                 Toast.Error(I18n.T("saveFailed"), failure(res));
                 redraw();

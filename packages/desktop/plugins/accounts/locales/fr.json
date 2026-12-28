@@ -69,6 +69,8 @@
   "rotationDescription": "L'ordre dans lequel vos comptes prennent le relais quand l'un atteint sa limite",
   "rotationEnabled": "Bascule automatique",
   "rotationEnabledDescription": "Activée : quand un compte atteint sa limite, la session continue seule sur le compte suivant de la liste. Désactivée : CloseCode vous demande si vous voulez reprendre la tâche avec un autre compte, et lequel.",
+  "rotationSpread": "Répartir les agents sur plusieurs comptes",
+  "rotationSpreadDescription": "Quand plusieurs agents travaillent en même temps, chacun prend le compte le moins chargé du même fournisseur : ils avancent sans se gêner et les limites arrivent plus tard. Désactivé : ils partagent le compte de la conversation.",
   "rotationOrder": "Ordre de passage",
   "rotationModel": "Modèle utilisé",
   "rotationModelDefault": "Par défaut ({{model}})",

@@ -249,6 +249,7 @@
   "rune.toast.renameNoAnswer": "Le serveur n’a pas confirmé le nouveau titre à temps, le dernier titre qu’il a accepté est donc rétabli. Réessayez dans un instant.",
   "rune.tool.computer": "Utilisation de l'ordinateur",
   "rune.tool.computerAccess": "Demande d'accès à des applications",
+  "rune.tool.team": "Équipe",
   "rune.tool.failed": "Échec de {{tool}}",
   "rune.undo.commentDiscarded": "Commentaire abandonné",
   "rune.undo.draftClosed": "Brouillon fermé",

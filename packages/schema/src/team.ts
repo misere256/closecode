@@ -50,6 +50,8 @@ export const View = Schema.Struct({
   adhoc: Schema.Boolean,
   members: Schema.Array(Member),
   tasks: Schema.Array(Task),
+  /** How far the work under way is. None once its lead heard that it ended. */
+  progress: optional(Schema.Struct({ ended: Schema.Finite, total: Schema.Finite })),
   /** The latest ones, oldest first. */
   messages: Schema.Array(Message),
 }).annotate({ identifier: "Team.View" })

@@ -388,11 +388,12 @@ pub(super) fn loaded_item<S: TimelineHost>(s: &S, p: &Pal, label: &str, values: 
 }
 
 #[inline(never)]
-/// CloseCode (see FORK.md): computer use says what it does, not the tool's name.
+/// CloseCode (see FORK.md): computer use and teams say what they do, not the tool's name.
 pub fn computer_title(name: &str) -> Option<&'static str> {
     match name {
         "computer" => Some(opencode_i18n::t!("rune.tool.computer")),
         "computer_access" => Some(opencode_i18n::t!("rune.tool.computerAccess")),
+        "team" => Some(opencode_i18n::t!("rune.tool.team")),
         _ => None,
     }
 }

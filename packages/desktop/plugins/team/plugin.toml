@@ -1,0 +1,7 @@
+#:schema ../plugin.schema.json
+id = "team"
+name = "Team"
+version = "0.1.0"
+contract = "1.15"
+description = "Fork (see FORK.md): the agents working together in a conversation, above its composer: who does what, what they tell each other, and a button to stop them all"
+entry = "init.js"

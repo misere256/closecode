@@ -72,6 +72,7 @@ function withSkills(rules, chosen) {
 module.exports = function install(env, kit) {
     const { ctx, I18n, store, mutate, redraw } = env;
     const { TITLE, MUTED, card, ruled, sectionHead, confirmButton, form } = kit;
+    const accounts = require("./agent-accounts")(env, Object.assign({ setting }, kit));
     const ed = {
         name: ctx.CreateEditor(""),
         description: ctx.CreateEditor(""),
@@ -80,16 +81,16 @@ module.exports = function install(env, kit) {
 
     function open(agent) {
         form.agent = agent
-            ? { id: agent.id, title: agent.name, scope: agent.scope, mode: agent.mode, model: agent.model, disabled: agent.disabled, replaces: agent.replaces, rules: agent.permissions }
-            : { scope: kit.scope(), mode: "all", model: null, disabled: false, replaces: false, rules: [] };
+            ? { id: agent.id, title: agent.name, scope: agent.scope, mode: agent.mode, model: agent.model, disabled: agent.disabled, replaces: agent.replaces, rules: agent.permissions, team: agent.team || [], accounts: accounts.of(agent.scope, agent.id) }
+            : { scope: kit.scope(), mode: "all", model: null, disabled: false, replaces: false, rules: [], team: [], accounts: null };
         ed.name.SetText(agent ? agent.name : "");
         ed.description.SetText(agent ? agent.description : "");
         ed.brief.SetText(agent ? agent.brief : "");
         redraw();
     }
 
-    function save(agent, done) {
-        mutate("PUT", "/agent", agent, done);
+    function save(agent, done, after) {
+        mutate("PUT", "/agent", agent, done, after);
     }
 
     function modelMenu(f) {
@@ -151,6 +152,30 @@ module.exports = function install(env, kit) {
         return part("agent-skills", I18n.T("agentSkills"), I18n.T("agentSkillsDesc"), rows);
     }
 
+    // The agents it leads: choosing it in a conversation then puts the whole team to work.
+    function teamPart(f) {
+        // A delegated task has one agent, and one kept for conversations is not handed any.
+        if (f.mode === "subagent") {
+            return null;
+        }
+        // The user's own come first: the built-in ones are the least specialized.
+        const mine = new Set((store.snapshot.agents || []).map((agent) => agent.id));
+        const known = store.agents.filter((agent) => !agent.hidden && agent.mode !== "primary" && agent.id !== f.id)
+            .sort((a, b) => Number(mine.has(b.id)) - Number(mine.has(a.id)));
+        const missing = f.team.filter((id) => !known.some((agent) => agent.id === id)).map((id) => ({ id, name: id }));
+        const all = known.concat(missing);
+        return part("agent-team", I18n.T("agentTeam"), I18n.T("agentTeamDesc"), [
+            ui.col({ key: "agent-team-list", w: "full", gap: 8, px: 12, py: 10 }, all.map((agent) => ui.checkbox({
+                key: `agent-team-${agent.id}`,
+                text: agent.name || agent.id,
+                checked: f.team.includes(agent.id),
+                surface: "layer-1",
+                disabled: store.busy,
+                onChange: (ev) => { f.team = ev.checked ? f.team.concat([agent.id]) : f.team.filter((id) => id !== agent.id); redraw(); },
+            }))),
+        ]);
+    }
+
     // A field under its name, which stays readable once the field is filled.
     function labelled(key, label, field, help) {
         return ui.col({ key, w: "full", gap: 6, pt: 4 }, [ui.text(label, NAME), field, help ? ui.text(help, MUTED) : null]);
@@ -181,8 +206,9 @@ module.exports = function install(env, kit) {
             taken ? ui.text(I18n.T("agentNameTaken"), Object.assign({}, MUTED, { color: "status-danger" })) : null,
             labelled("agent-description-row", I18n.T("agentDesc"), ui.field({ key: "agent-description", editor: ed.description, placeholder: I18n.T("agentDescPlaceholder"), label: I18n.T("agentDesc"), w: "full", size: "small" }), I18n.T("agentDescHelp")),
             labelled("agent-brief-row", I18n.T("agentBrief"), ui.field({ key: "agent-brief", editor: ed.brief, multiline: true, placeholder: I18n.T("agentBriefPlaceholder"), label: I18n.T("agentBrief"), w: "full", minH: 200 }), I18n.T(f.replaces ? "agentBriefReplaces" : "agentBriefHelp")),
+            part("agent-accounts", I18n.T("agentAccountsTitle"), I18n.T("agentAccountsDesc"), accounts.rows(f, setting("agent-model-row", I18n.T("agentModel"), modelMenu(f)))),
+            teamPart(f),
             part("agent-use", I18n.T("agentUse"), null, [
-                setting("agent-model-row", I18n.T("agentModel"), modelMenu(f)),
                 setting("agent-mode-row", I18n.T("agentMode"), ui.select({
                     key: "agent-mode",
                     label: I18n.T("agentMode"),
@@ -204,9 +230,15 @@ module.exports = function install(env, kit) {
                     variant: "primary",
                     disabled: store.busy || !valid,
                     onPress: () => {
-                        const body = { scope: f.scope, name, description, brief: ed.brief.Text(), mode: f.mode, model: f.model, disabled: f.disabled, permissions: f.rules };
+                        const list = f.accounts;
+                        // The file names the first model too, for a computer without these accounts.
+                        const body = { scope: f.scope, name, description, brief: ed.brief.Text(), mode: f.mode, model: list ? accounts.first(list) : f.model, disabled: f.disabled, permissions: f.rules, team: f.team };
                         form.agent = null;
-                        save(f.id ? Object.assign({ id: f.id }, body) : body, I18n.T("agentSaved", { name }));
+                        save(f.id ? Object.assign({ id: f.id }, body) : body, I18n.T("agentSaved", { name }), () => {
+                            // The server names a new agent.
+                            const saved = (store.snapshot.agents || []).find((agent) => agent.scope === f.scope && (f.id ? agent.id === f.id : agent.name === name));
+                            return saved ? accounts.save(saved.scope, saved.id, list) : undefined;
+                        });
                     },
                 }),
             ]),
@@ -215,18 +247,21 @@ module.exports = function install(env, kit) {
 
     function ownRow(agent) {
         const id = `agent-${agent.scope}-${agent.id}`;
+        const own = accounts.of(agent.scope, agent.id);
         const input = { scope: agent.scope, id: agent.id, name: agent.name, description: agent.description, brief: agent.brief, mode: agent.mode, model: agent.model, permissions: agent.permissions };
         return ui.row({ key: id, w: "full", align: "center", gap: 12, px: 12, py: 9 }, [
             ui.col({ grow: 1, shrink: true, minW: 0, gap: 2 }, [
                 ui.row({ key: `${id}-head`, w: "full", align: "center", gap: 8 }, [
                     ui.text(agent.name, NAME),
                     agent.mode === "all" ? null : ui.badge({ text: I18n.T(`agentMode_${agent.mode}`), variant: "subtle" }),
+                    (agent.team || []).length === 0 ? null : ui.badge({ key: `${id}-team`, text: I18n.T("agentTeamBadge", { count: agent.team.length }), variant: "subtle" }),
+                    own === null ? null : ui.badge({ key: `${id}-accounts`, text: I18n.T(own.length === 1 ? "agentAccountsBadgeOne" : "agentAccountsBadge", { count: own.length }), variant: "subtle" }),
                 ]),
                 ui.text(agent.description || I18n.T("noDescription"), Object.assign({}, MUTED, { maxLines: 2 })),
             ]),
             ui.switch({ key: `${id}-enabled`, checked: !agent.disabled, label: I18n.T("agentEnabled"), disabled: store.busy, onChange: () => save(Object.assign({ disabled: !agent.disabled }, input)) }),
             ui.button({ key: `${id}-edit`, text: I18n.T("edit"), size: "small", variant: "ghost", disabled: store.busy, onPress: () => open(agent) }),
-            confirmButton(id, () => mutate("POST", "/agent/remove", { scope: agent.scope, id: agent.id }, I18n.T("agentRemoved", { name: agent.name }))),
+            confirmButton(id, () => mutate("POST", "/agent/remove", { scope: agent.scope, id: agent.id }, I18n.T("agentRemoved", { name: agent.name }), () => accounts.save(agent.scope, agent.id, null))),
         ]);
     }
 

@@ -72,6 +72,7 @@ module.exports = function install(env) {
         redraw();
         const res = await Server.RequestAsync("PUT", "/api/experimental/rotation", {
             enabled: next.enabled,
+            spread: next.spread,
             entries: next.entries.map((entry) => {
                 const setting = { credentialID: entry.credentialID, enabled: entry.enabled };
                 if (entry.model) {
@@ -304,6 +305,20 @@ module.exports = function install(env) {
                         checked: info.enabled,
                         disabled: store.saving,
                         onChange: (event) => task.spawn(() => save(Object.assign({}, info, { enabled: event != null && event.checked === true }))),
+                    }),
+                ),
+                ui.settingsRow(
+                    {
+                        id: "rotation-spread",
+                        title: I18n.T("rotationSpread"),
+                        description: I18n.T("rotationSpreadDescription"),
+                    },
+                    ui.switch({
+                        key: "rotation-spread-switch",
+                        label: I18n.T("rotationSpread"),
+                        checked: info.spread,
+                        disabled: store.saving,
+                        onChange: (event) => task.spawn(() => save(Object.assign({}, info, { spread: event != null && event.checked === true }))),
                     }),
                 ),
             ]),

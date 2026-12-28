@@ -1,0 +1,23 @@
+{
+  "pill": "Team",
+  "pillWorking": "Team · {{ended}}/{{total}}",
+  "menu": "Team",
+  "members": "Members",
+  "lead": "Leads the team",
+  "working": "Working",
+  "waiting": "Waiting for an answer",
+  "idle": "Available",
+  "openMember": "Open {{name}}'s conversation",
+  "notStarted": "No task yet",
+  "tasks": "Tasks",
+  "taskWaiting": "After: {{tasks}}",
+  "taskRunning": "In progress",
+  "taskDone": "Done",
+  "taskFailed": "Failed",
+  "taskCancelled": "Not done",
+  "messages": "Between them",
+  "noTasks": "Write your request: the lead shares out what is worth sharing.",
+  "stop": "Stop all",
+  "dissolve": "End the team",
+  "failed": "The team could not be reached"
+}

@@ -45,6 +45,7 @@ describe("TeamBoard", () => {
 
     // Nobody is told anything while work goes on.
     expect(seen(TeamBoard.idle(team, "designer", done("Blue, in look.css"), ["look.css"]))).toEqual([])
+    expect(TeamBoard.view(team, false).progress).toEqual({ ended: 1, total: 3 })
     const second = TeamBoard.idle(team, "writer", done("Copy in copy.md"))
     expect(seen(second)).toEqual(["task tester check"])
     expect(text(second[0])).toContain('<result task="look" from="designer" status="done" files="look.css">\nBlue')
@@ -59,6 +60,7 @@ describe("TeamBoard", () => {
     // A second round goes to the same Sessions, without the request they already have nor the old results.
     TeamBoard.assign(team, [task("fix", "designer", ["check"])])
     const again = TeamBoard.proceed(team)[0]
+    expect(TeamBoard.view(team, false).progress).toEqual({ ended: 0, total: 1 })
     expect(text(again)).not.toContain("Build the shop")
     expect(text(again)).not.toContain("You are")
     expect(text(TeamBoard.idle(team, "designer", done("Fixed"))[0]).match(/<result /g)).toHaveLength(1)
