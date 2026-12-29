@@ -206,8 +206,12 @@ pub struct ModelEntry {
     pub free: bool,
     /// Whether any of its token prices is above zero.
     pub paid: bool,
+    /// Whether the app's model lists offer it, as the switches of Settings > Models say; false for a speed of another model (CloseCode, see FORK.md).
+    pub listed: bool,
+    /// The `modelId` that stands for it in those lists: another one when its provider lists the same model twice, as an alias and as an exact version (CloseCode, see FORK.md).
+    pub row: String,
 }
-impl_record!(ModelEntry, ["providerId", "modelId", "name", "providerName", "integration", "free", "paid"], [], []);
+impl_record!(ModelEntry, ["providerId", "modelId", "name", "providerName", "integration", "free", "paid", "listed", "row"], [], []);
 
 /// A short inline annotation a plugin attaches to a model row in the model picker (`Models.SetBadges`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

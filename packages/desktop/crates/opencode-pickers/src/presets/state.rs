@@ -278,7 +278,7 @@ pub(super) fn valid_presets_inner<'a>(pk: &'a Pickers, agent: &str) -> Vec<Valid
                 .catalog
                 .models
                 .find_key(&preset.key())
-                .filter(|m| !m.is_speed() && pk.prefs.visibility(&m.key) != Some(false))?;
+                .filter(|m| !m.is_speed() && (pk.visible(m) || pk.prefs.visibility(&m.key) != Some(false)))?;
             preset.variant = model.resolve_effort(preset.variant.as_deref()).map(str::to_owned);
             Some(ValidPreset {
                 preset,
@@ -631,7 +631,7 @@ pub(super) fn entries_inner<'a>(
             .catalog
             .models
             .iter()
-            .filter(|m| !m.is_speed() && pk.visible(m))
+            .filter(|m| pk.listed(m))
             .filter_map(|model| {
                 let fields = [model.name.as_ref(), model.id(), model.group.as_ref()];
                 let whole = search::score(query, &fields).map(search::named);
@@ -657,7 +657,7 @@ pub(super) fn entries_inner<'a>(
             .catalog
             .models
             .iter()
-            .filter(|m| pk.discoverable_in_search(m))
+            .filter(|m| pk.discoverable_in_search(m) && pk.row_of(m, "").key == m.key)
             .filter(|model| {
                 if has_named_visible {
                     search::score(query, &[model.name.as_ref(), model.id()])

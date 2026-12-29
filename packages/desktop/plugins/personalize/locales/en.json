@@ -42,7 +42,6 @@
   "skillBodyPlaceholder": "The steps to follow, in Markdown.",
   "skillSaved": "Skill @{{name}} saved",
   "skillRemoved": "Skill @{{name}} removed",
-  "mcpTitle": "MCP servers ({{count}})",
   "mcpDesc": "External tools (GitHub, databases, a browser…) the agent can use, with every account and model.",
   "mcpEmpty": "No MCP server configured here.",
   "mcpNew": "Add a server",
@@ -69,8 +68,7 @@
   "mcpNeedsAuth": "Sign-in needed",
   "mcpAuthHint": "This server asks you to sign in to your account with it: your browser opens for that.",
   "mcpSignIn": "Sign in",
-  "mcpOthers": "Added by another source (a .mcp.json file, a plugin, an account):",
-  "pluginsTitle": "Plugins ({{count}})",
+  "mcpOthers": "Other MCP servers",
   "pluginsDesc": "npm packages that add tools, providers or behaviors to the server. Only add plugins you trust: they run on your machine.",
   "pluginsEmpty": "No plugins added.",
   "pluginName": "Package",
@@ -108,7 +106,6 @@
   "projectHint": "For a single project: \"Project instructions…\" in a conversation's + menu, or Projects › the project › Personalization.",
   "noDescription": "No description",
   "skillsFind": "Search skills and commands",
-  "skillsNone": "No results.",
   "skillsOwn": "Your skills",
   "skillsProject": "This project's skills",
   "skillsProjectDesc": "Know-how for this project alone, saved in its .opencode/skills folder.",
@@ -230,5 +227,10 @@
   "noteTextPlaceholder": "What agents should remember. The first words serve as its summary.",
   "noteSaved": "Note saved",
   "noteRemoved": "Note removed",
-  "noteTooLarge": "Too long to edit here."
+  "noteTooLarge": "Too long to edit here.",
+  "clear": "Clear",
+  "noResults": "No results for “{{query}}”",
+  "sharedTitle": "Shared with all projects",
+  "mcpType": "Type",
+  "mcpOthersDesc": "Added by another source: a .mcp.json file, a plugin or an account."
 }

@@ -4,6 +4,7 @@
 //! `by_key` eliminates three duplicate `HashMap<String, _>`s and all 3× `Model::key` clones.
 
 mod accumulate;
+mod twins;
 mod views;
 
 use std::cmp::Ordering;
@@ -81,6 +82,8 @@ pub(super) struct ParsedModels {
     promotions: FxHashMap<Box<str>, ModelPromotion>,
     /// Model family strings (`family`) by `provider:id`, used for maker icons.
     families: FxHashMap<Box<str>, Arc<str>>,
+    /// Indices into `models` of the entries that are one model under several ids, by each one's `provider:id`.
+    twins: FxHashMap<Box<str>, Arc<[u32]>>,
 }
 
 fn cmp_key_parts(key: &str, provider: &str, id: &str) -> Ordering {
@@ -119,6 +122,7 @@ impl ParsedModels {
             speeds_by_base: FxHashMap::default(),
             promotions: FxHashMap::default(),
             families: FxHashMap::default(),
+            twins: FxHashMap::default(),
         };
         out.rebuild_index(None);
         out
@@ -141,6 +145,7 @@ impl ParsedModels {
         out.promotions = promotions;
         out.families = families;
         out.rebuild_speed_index();
+        out.rebuild_twins();
         out
     }
 
@@ -276,6 +281,7 @@ impl ParsedModels {
         }
         self.recount_meta();
         self.rebuild_speed_index();
+        self.rebuild_twins();
     }
 
     fn recount_meta(&mut self) {
@@ -325,6 +331,10 @@ impl ParsedModels {
             .saturating_add(self.by_key.len().saturating_mul(std::mem::size_of::<u32>()))
             .saturating_add(self.extra_meta.len().saturating_mul(std::mem::size_of::<(Box<str>, ModelMeta)>()))
             .saturating_add(self.extra_meta.iter().fold(0usize, |a, (k, _)| a.saturating_add(k.len())))
+            .saturating_add(self.twins.capacity().saturating_mul(std::mem::size_of::<(Box<str>, Arc<[u32]>)>()))
+            .saturating_add(self.twins.iter().fold(0usize, |a, (k, ids)| {
+                a.saturating_add(k.len()).saturating_add(std::mem::size_of_val::<[u32]>(ids))
+            }))
     }
 }
 

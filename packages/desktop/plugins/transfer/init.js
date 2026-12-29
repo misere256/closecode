@@ -5,9 +5,12 @@
 const plugin = require("@opencode/plugin");
 const ui = require("@opencode/ui");
 
-const TITLE = Object.freeze({ size: 13, lineHeight: 18, color: "text-strong", weight: "medium", truncate: true, shrink: true, minW: 0 });
-const MUTED = Object.freeze({ size: 13, lineHeight: 18, color: "text-muted", w: "full", wrap: true });
-const MONO = Object.freeze({ size: 12, lineHeight: 16, color: "text-muted", mono: true, truncate: true, shrink: true, minW: 0 });
+// The app's own measures: `features/settings/src/rows.rs`. The settings page that holds this one draws its title, 16
+// above: the introduction comes up by 8 to sit as close to it as a description does.
+const TITLE = Object.freeze({ size: 13, weight: "medium", lineHeight: 16, tracking: -0.04, color: "text-chrome", truncate: true, shrink: true, minW: 0 });
+const MUTED = Object.freeze({ size: 13, weight: "regular", lineHeight: 18, tracking: -0.04, color: "text-muted", w: "full", wrap: true });
+const NOTE = Object.freeze({ size: 12, weight: "regular", lineHeight: 16, color: "text-faint", w: "full", wrap: true });
+const DETAIL = Object.freeze({ size: 12, lineHeight: 16, color: "text-muted", truncate: true, shrink: true, minW: 0 });
 const SOURCES = Object.freeze({ "claude-code": "Claude Code", codex: "Codex" });
 
 module.exports = plugin.defineWindow((ctx) => {
@@ -104,8 +107,7 @@ module.exports = plugin.defineWindow((ctx) => {
             : ui.button({
                 key: `${key}-import`,
                 text: I18n.T("import"),
-                size: "small",
-                icon: busy ? undefined : "download",
+                variant: "neutral",
                 disabled: busy || !!store.batch,
                 onPress: () =>
                     task.spawn(async () => {
@@ -114,13 +116,13 @@ module.exports = plugin.defineWindow((ctx) => {
                         }
                     }),
             });
-        return ui.row({ key: `row-${key}`, w: "full", align: "center", gap: 10, px: 12, py: 8 }, [
-            ui.col({ grow: 1, shrink: true, minW: 0, gap: 3 }, [
+        return ui.row({ key: `row-${key}`, w: "full", minH: 48, py: 14, gap: 16, align: "center" }, [
+            ui.col({ grow: 1, shrink: true, minW: 0, gap: 6 }, [
                 ui.text(entry.title, TITLE),
                 ui.row({ w: "full", align: "center", gap: 6 }, [
                     ui.badge({ text: SOURCES[entry.source] || entry.source, variant: "subtle" }),
-                    ui.text(`${I18n.Date(entry.updated, "dateTime")} · ${size(entry.size)}`, { size: 12, lineHeight: 16, color: "text-muted" }),
-                    ui.text(entry.directory, MONO),
+                    ui.text(`${I18n.Date(entry.updated, "dateTime")} · ${size(entry.size)}`, Object.assign({}, DETAIL, { truncate: false, shrink: false })),
+                    ui.text(entry.directory, Object.assign({ mono: true }, DETAIL)),
                 ]),
             ]),
             action,
@@ -155,7 +157,6 @@ module.exports = plugin.defineWindow((ctx) => {
         });
     }
 
-    // Rows of one card, a rule between them.
     function ruled(rows) {
         return rows.flatMap((row, i) => (i > 0 ? [ui.divider({ key: `rule-${i}` }), row] : [row]));
     }
@@ -165,9 +166,9 @@ module.exports = plugin.defineWindow((ctx) => {
             return ui.text(I18n.T("loading"), MUTED);
         }
         if (store.phase === "failed") {
-            return ui.col({ key: "transfer-failed", w: "full", gap: 8, align: "start" }, [
+            return ui.col({ key: "transfer-failed", w: "full", gap: 16, align: "start" }, [
                 ui.text(I18n.T("loadFailed", { error: store.error }), Object.assign({}, MUTED, { color: "status-danger" })),
-                ui.button({ key: "transfer-retry", text: I18n.T("retry"), size: "small", onPress: () => task.spawn(load) }),
+                ui.button({ key: "transfer-retry", text: I18n.T("retry"), variant: "neutral", onPress: () => task.spawn(load) }),
             ]);
         }
         const count = (source) => store.entries.filter((e) => e.source === source).length;
@@ -189,21 +190,20 @@ module.exports = plugin.defineWindow((ctx) => {
         const toolbar = ui.row({ key: "transfer-toolbar", w: "full", align: "center", gap: 8 }, [
             filters,
             ui.row({ grow: 1 }, []),
-            ui.button({ key: "transfer-refresh", text: I18n.T("refresh"), size: "small", variant: "ghost", icon: "refresh", disabled: !!store.batch, onPress: () => task.spawn(load) }),
+            ui.iconButton({ key: "transfer-refresh", icon: "refresh", label: I18n.T("refresh"), help: I18n.T("refresh"), variant: "ghost-muted", disabled: !!store.batch, onPress: () => task.spawn(load) }),
             ui.button({
                 key: "transfer-all",
                 text: store.batch ? I18n.T("importing", { done: store.batch.done, total: store.batch.total }) : I18n.T("importAll", { count: left }),
-                size: "small",
+                variant: "neutral",
                 disabled: left === 0 || !!store.batch,
                 onPress: importAll,
             }),
         ]);
-        const rows = list.map(row);
-        return ui.col({ key: "transfer-list", w: "full", gap: 10 }, [
+        const none = I18n.T(store.entries.length > 0 ? "emptyFilter" : "empty");
+        return ui.col({ key: "transfer-list", w: "full", gap: 16 }, [
             toolbar,
-            rows.length > 0
-                ? ui.col({ key: "transfer-rows", w: "full", radius: 8, fill: "surface-1", border: "border-weak" }, ruled(rows))
-                : ui.text(store.entries.length > 0 ? I18n.T("emptyFilter") : I18n.T("empty"), MUTED),
+            ui.settingsList({ key: "transfer-rows", catalog: true }, list.length > 0 ? list.map(row) : [ui.row({ key: "transfer-empty", w: "full", minH: 48, py: 14, gap: 16, align: "center" }, [ui.text(none, MUTED)])]),
+            ui.text(I18n.T("where", { claude: "~/.claude/projects", codex: "~/.codex/sessions" }), NOTE),
         ]);
     }
 
@@ -222,9 +222,8 @@ module.exports = plugin.defineWindow((ctx) => {
                 task.spawn(load);
             }
             return view.Memo("transfer-page", `${changed.Version()}:${I18n.Locale().id}`, () =>
-                ui.col({ key: "transfer-page", w: "full", gap: 14 }, [
-                    ui.text(I18n.T("intro"), MUTED),
-                    ui.text(I18n.T("where", { claude: "~/.claude/projects", codex: "~/.codex/sessions" }), MUTED),
+                ui.col({ key: "transfer-page", w: "full", gap: 16 }, [
+                    ui.text(I18n.T("intro"), Object.assign({ mt: -8 }, MUTED)),
                     body(),
                 ]),
             );

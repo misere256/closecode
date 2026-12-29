@@ -59,8 +59,9 @@ impl DndSurfaceGuard {
             return;
         }
         let kept = seen.map(|(_, _, keys)| keys).unwrap_or_default();
+        // CloseCode (see FORK.md): a zone inside a `view.Memo` that didn't change isn't drawn again, yet is still there.
         app.kernel.slots.untracked(&DRAG).zones.borrow_mut().retain(|k, z| {
-            !(z.plugin == *plugin && z.surface == surface && !kept.iter().any(|x| x == k))
+            !(z.plugin == *plugin && z.surface == surface && !kept.iter().any(|x| x == k)) || z.alive.upgrade().is_some()
         });
     }
 }
@@ -273,15 +274,19 @@ pub(crate) fn drop_zone(a: &mut NodeArgs) -> Result<El, String> {
         }
     });
 
-    let live_token = Rc::new(());
-    cx::with_app(|app| {
+    // CloseCode (see FORK.md): every draw of a zone shares one token, so its place outlives a draw that another one
+    // replaces before it is laid out.
+    let live_token = cx::with_app(|app| {
         let rt = app.kernel.slots.untracked(&DRAG);
         let mut zones = rt.zones.borrow_mut();
         zones.retain(|k, z| k == &full_key || z.alive.upgrade().is_some());
-        let prev_rect = zones.get(&full_key).and_then(|z| z.rect);
+        let prev = zones.get(&full_key);
+        let live_token = prev.and_then(|z| z.alive.upgrade()).unwrap_or_default();
+        let prev_rect = prev.and_then(|z| z.rect);
         let (plugin, group, alive) = (plugin.clone(), group.clone(), Rc::downgrade(&live_token));
         let entry = ZoneEntry { plugin, surface, group, disabled, rect: prev_rect, alive, on_drag_over, on_drop };
         zones.insert(full_key.clone(), entry);
+        live_token
     });
 
     let layout_key = full_key;

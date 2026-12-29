@@ -4,7 +4,6 @@
 
 const ui = require("@opencode/ui");
 
-const NAME = Object.freeze({ size: 13, lineHeight: 18, color: "text-strong", truncate: true, shrink: true, minW: 0 });
 const DEFAULT = "default";
 const LEVELS = Object.freeze([
     { value: DEFAULT, label: "agentLevelDefault" },
@@ -71,8 +70,8 @@ function withSkills(rules, chosen) {
 
 module.exports = function install(env, kit) {
     const { ctx, I18n, store, mutate, redraw } = env;
-    const { TITLE, MUTED, card, ruled, sectionHead, confirmButton, form } = kit;
-    const models = require("./models")(I18n);
+    const { MUTED, form } = kit;
+    const models = require("./models")(I18n, ctx, redraw);
     const accounts = require("./agent-accounts")(env, Object.assign({ setting, models }, kit));
     const ed = {
         name: ctx.CreateEditor(""),
@@ -88,6 +87,7 @@ module.exports = function install(env, kit) {
         ed.description.SetText(agent ? agent.description : "");
         ed.brief.SetText(agent ? agent.brief : "");
         redraw();
+        kit.focus(ed.name);
     }
 
     function save(agent, done, after) {
@@ -100,7 +100,7 @@ module.exports = function install(env, kit) {
         const provider = (id) => { const entry = store.rotation && store.rotation.entries.find((item) => item.integrationID === id); return entry ? entry.provider : id; };
         const idOf = (model) => `${model.providerID}/${model.id}`;
         const options = [{ value: DEFAULT, label: I18n.T("agentModelDefault") }].concat(
-            store.models.map((model) => ({ value: idOf(model), label: `${models.label(model.name)} · ${provider(model.providerID)}` })),
+            models.offered(store.models, chosen).map((model) => ({ value: idOf(model), label: `${models.label(model.name)} · ${provider(model.providerID)}` })),
         );
         // A model that isn't connected now stays as the file has it.
         if (!options.some((option) => option.value === chosen)) {
@@ -114,10 +114,7 @@ module.exports = function install(env, kit) {
     }
 
     function setting(key, label, control, help) {
-        return ui.row({ key, w: "full", align: "center", gap: 12, px: 12, py: 8 }, [
-            ui.col({ grow: 1, shrink: true, minW: 0, gap: 2 }, [ui.text(label, NAME), help ? ui.text(help, MUTED) : null]),
-            control,
-        ]);
+        return ui.settingsRow({ id: key, title: label, description: help || undefined }, control);
     }
 
     function rightRow(f, right) {
@@ -149,7 +146,7 @@ module.exports = function install(env, kit) {
             }), I18n.T("agentSkillsAllDesc")),
         ];
         if (chosen !== null) {
-            rows.push(ui.col({ key: "agent-skills-list", w: "full", gap: 8, px: 12, py: 10 }, known.concat(missing).map((skill) => ui.checkbox({
+            rows.push(ui.col({ key: "agent-skills-list", w: "full", gap: 12, py: 20 }, known.concat(missing).map((skill) => ui.checkbox({
                 key: `agent-skill-${skill.id}`,
                 text: `@${skill.id}`,
                 checked: chosen.includes(skill.id),
@@ -174,7 +171,7 @@ module.exports = function install(env, kit) {
         const missing = f.team.filter((id) => !known.some((agent) => agent.id === id)).map((id) => ({ id, name: id }));
         const all = known.concat(missing);
         return part("agent-team", I18n.T("agentTeam"), I18n.T("agentTeamDesc"), [
-            ui.col({ key: "agent-team-list", w: "full", gap: 8, px: 12, py: 10 }, all.map((agent) => ui.checkbox({
+            ui.col({ key: "agent-team-list", w: "full", gap: 12, py: 20 }, all.map((agent) => ui.checkbox({
                 key: `agent-team-${agent.id}`,
                 text: agent.name || agent.id,
                 checked: f.team.includes(agent.id),
@@ -185,17 +182,8 @@ module.exports = function install(env, kit) {
         ]);
     }
 
-    // A field under its name, which stays readable once the field is filled.
-    function labelled(key, label, field, help) {
-        return ui.col({ key, w: "full", gap: 6, pt: 4 }, [ui.text(label, NAME), field, help ? ui.text(help, MUTED) : null]);
-    }
-
     function part(key, title, description, rows) {
-        return ui.col({ key, w: "full", gap: 6, pt: 6 }, [
-            ui.text(title, TITLE),
-            description ? ui.text(description, MUTED) : null,
-            ui.col({ key: `${key}-list`, w: "full", radius: 8, border: "border-weak" }, ruled(rows)),
-        ]);
+        return kit.section(key, { title, description }, [ui.settingsList({ key: `${key}-list` }, rows)]);
     }
 
     function agentForm() {
@@ -209,12 +197,13 @@ module.exports = function install(env, kit) {
         const valid = name !== "" && !taken && described && ed.brief.Text().trim() !== "";
         // An action's namespace is its server's name, as the server writes it (`tool/mcp.ts`).
         const servers = store.statuses.map((server) => ({ name: server.title || server.name, action: `${server.name.replace(/[^a-zA-Z0-9_-]/g, "_")}_*` }));
-        return card("agent-form", [
-            ui.text(f.id ? I18n.T("agentEdit", { name: f.title }) : I18n.T("agentNew"), TITLE),
-            labelled("agent-name-row", I18n.T("agentName"), ui.field({ key: "agent-name", editor: ed.name, placeholder: I18n.T("agentNamePlaceholder"), label: I18n.T("agentName"), w: "full", size: "small", invalid: taken })),
-            taken ? ui.text(I18n.T("agentNameTaken"), Object.assign({}, MUTED, { color: "status-danger" })) : null,
-            labelled("agent-description-row", I18n.T("agentDesc"), ui.field({ key: "agent-description", editor: ed.description, placeholder: I18n.T("agentDescPlaceholder"), label: I18n.T("agentDesc"), w: "full", size: "small" }), I18n.T("agentDescHelp")),
-            labelled("agent-brief-row", I18n.T("agentBrief"), ui.field({ key: "agent-brief", editor: ed.brief, multiline: true, placeholder: I18n.T("agentBriefPlaceholder"), label: I18n.T("agentBrief"), w: "full", minH: 200 }), I18n.T(f.replaces ? "agentBriefReplaces" : "agentBriefHelp")),
+        const field = (key, editor, label, options, help, after) => kit.labelled(key, I18n.T(label), kit.input(key, editor, I18n.T(label), options), help, after);
+        return ui.col({ key: "agent-form", w: "full", gap: 32 }, [
+            part("agent-identity", f.id ? I18n.T("agentEdit", { name: f.title }) : I18n.T("agentNew"), null, [
+                field("agent-name", ed.name, "agentName", { placeholder: I18n.T("agentNamePlaceholder"), invalid: taken }, null, taken ? [ui.text(I18n.T("agentNameTaken"), Object.assign({}, MUTED, { color: "status-danger" }))] : []),
+                field("agent-description", ed.description, "agentDesc", { placeholder: I18n.T("agentDescPlaceholder") }, I18n.T("agentDescHelp")),
+                field("agent-brief", ed.brief, "agentBrief", { multiline: true, placeholder: I18n.T("agentBriefPlaceholder"), minH: 200 }, I18n.T(f.replaces ? "agentBriefReplaces" : "agentBriefHelp")),
+            ]),
             part("agent-accounts", I18n.T("agentAccountsTitle"), I18n.T("agentAccountsDesc"), accounts.rows(f, setting("agent-model-row", I18n.T("agentModel"), modelMenu(f)))),
             teamPart(f),
             part("agent-use", I18n.T("agentUse"), null, [
@@ -230,27 +219,17 @@ module.exports = function install(env, kit) {
             part("agent-rights", I18n.T("agentRights"), I18n.T("agentRightsDesc"), RIGHTS.map((right) => rightRow(f, right))
                 .concat(servers.map((server) => rightRow(f, { id: `mcp-${server.action}`, label: "agentRightMcp", name: server.name, actions: [server.action] })))),
             skillsPart(f),
-            ui.row({ key: "agent-form-actions", w: "full", align: "center", justify: "end", gap: 8, pt: 4 }, [
-                ui.button({ key: "agent-cancel", text: I18n.T("cancel"), size: "small", variant: "ghost", onPress: () => { form.agent = null; redraw(); } }),
-                ui.button({
-                    key: "agent-save",
-                    text: I18n.T("save"),
-                    size: "small",
-                    variant: "primary",
-                    disabled: store.busy || !valid,
-                    onPress: () => {
-                        const list = f.accounts;
-                        // The file names the first model too, for a computer without these accounts.
-                        const body = { scope: f.scope, name, description, brief: ed.brief.Text(), mode: f.mode, model: list ? accounts.first(list) : f.model, disabled: f.disabled, permissions: f.rules, team: f.team };
-                        form.agent = null;
-                        save(f.id ? Object.assign({ id: f.id }, body) : body, I18n.T("agentSaved", { name }), () => {
-                            // The server names a new agent.
-                            const saved = (store.snapshot.agents || []).find((agent) => agent.scope === f.scope && (f.id ? agent.id === f.id : agent.name === name));
-                            return saved ? accounts.save(saved.scope, saved.id, list) : undefined;
-                        });
-                    },
-                }),
-            ]),
+            kit.formActions("agent", valid, () => { form.agent = null; redraw(); }, () => {
+                const list = f.accounts;
+                // The file names the first model too, for a computer without these accounts.
+                const body = { scope: f.scope, name, description, brief: ed.brief.Text(), mode: f.mode, model: list ? accounts.first(list) : f.model, disabled: f.disabled, permissions: f.rules, team: f.team };
+                form.agent = null;
+                save(f.id ? Object.assign({ id: f.id }, body) : body, I18n.T("agentSaved", { name }), () => {
+                    // The server names a new agent.
+                    const saved = (store.snapshot.agents || []).find((agent) => agent.scope === f.scope && (f.id ? agent.id === f.id : agent.name === name));
+                    return saved ? accounts.save(saved.scope, saved.id, list) : undefined;
+                });
+            }),
         ]);
     }
 
@@ -258,48 +237,40 @@ module.exports = function install(env, kit) {
         const id = `agent-${agent.scope}-${agent.id}`;
         const own = accounts.of(agent.scope, agent.id);
         const input = { scope: agent.scope, id: agent.id, name: agent.name, description: agent.description, brief: agent.brief, mode: agent.mode, model: agent.model, permissions: agent.permissions };
-        return ui.row({ key: id, w: "full", align: "center", gap: 12, px: 12, py: 9 }, [
-            ui.col({ grow: 1, shrink: true, minW: 0, gap: 2 }, [
-                ui.row({ key: `${id}-head`, w: "full", align: "center", gap: 8 }, [
-                    ui.text(agent.name, NAME),
-                    agent.mode === "all" ? null : ui.badge({ text: I18n.T(`agentMode_${agent.mode}`), variant: "subtle" }),
-                    (agent.team || []).length === 0 ? null : ui.badge({ key: `${id}-team`, text: I18n.T("agentTeamBadge", { count: agent.team.length }), variant: "subtle" }),
-                    own === null ? null : ui.badge({ key: `${id}-accounts`, text: I18n.T(own.length === 1 ? "agentAccountsBadgeOne" : "agentAccountsBadge", { count: own.length }), variant: "subtle" }),
-                ]),
-                ui.text(agent.description || I18n.T("noDescription"), Object.assign({}, MUTED, { maxLines: 2 })),
+        const badge = (key, text) => ui.badge({ key: `${id}-${key}`, text, variant: "subtle" });
+        return kit.row(id, [
+            kit.words(agent.name, agent.description || I18n.T("noDescription"), [
+                agent.mode === "all" ? null : badge("mode", I18n.T(`agentMode_${agent.mode}`)),
+                (agent.team || []).length === 0 ? null : badge("team", I18n.T("agentTeamBadge", { count: agent.team.length })),
+                own === null ? null : badge("accounts", I18n.T(own.length === 1 ? "agentAccountsBadgeOne" : "agentAccountsBadge", { count: own.length })),
             ]),
+            kit.entryActions(id, () => open(agent), () => mutate("POST", "/agent/remove", { scope: agent.scope, id: agent.id }, I18n.T("agentRemoved", { name: agent.name }), () => accounts.save(agent.scope, agent.id, null))),
             ui.switch({ key: `${id}-enabled`, checked: !agent.disabled, label: I18n.T("agentEnabled"), disabled: store.busy, onChange: () => save(Object.assign({ disabled: !agent.disabled }, input)) }),
-            ui.button({ key: `${id}-edit`, text: I18n.T("edit"), size: "small", variant: "ghost", disabled: store.busy, onPress: () => open(agent) }),
-            confirmButton(id, () => mutate("POST", "/agent/remove", { scope: agent.scope, id: agent.id }, I18n.T("agentRemoved", { name: agent.name }), () => accounts.save(agent.scope, agent.id, null))),
         ]);
     }
 
-    function list(key, rows) {
-        return ui.col({ key, w: "full", radius: 8, fill: "surface-1", border: "border-weak" }, ruled(rows));
-    }
-
     function tab() {
+        if (form.agent) {
+            return agentForm();
+        }
         const project = kit.scope() === "project";
         const all = store.snapshot.agents || [];
         const own = all.filter((agent) => agent.scope === kit.scope());
         const mine = new Set(all.map((agent) => agent.id));
         const others = project ? [] : store.agents.filter((agent) => !agent.hidden && !mine.has(agent.id));
-        return ui.col({ key: "tab-agents", w: "full", gap: 24 }, [
-            ui.col({ key: "agents-own", w: "full", gap: 8 }, [
-                sectionHead("agents-head", `${I18n.T(project ? "agentsProject" : "agentsOwn")} (${own.length})`, form.agent ? null : ui.button({ key: "agent-new", text: I18n.T("agentNew"), size: "small", icon: "plus", onPress: () => open(null) })),
-                ui.text(I18n.T(project ? "agentsProjectDesc" : "agentsDesc"), MUTED),
-                form.agent ? agentForm() : null,
-                own.length > 0 ? list("agents-list", own.map(ownRow)) : form.agent ? null : card("agents-empty", [ui.text(I18n.T(project ? "agentsProjectEmpty" : "agentsEmpty"), MUTED)]),
-            ]),
-            others.length === 0 ? null : ui.col({ key: "agents-others", w: "full", gap: 8 }, [
-                sectionHead("agents-others-head", `${I18n.T("agentsOthers")} (${others.length})`),
-                ui.text(I18n.T("agentsOthersDesc"), MUTED),
-                list("agents-others-list", others.map((agent) => ui.col({ key: `agent-other-${agent.id}`, w: "full", gap: 2, px: 12, py: 9 }, [
-                    ui.text(agent.name || agent.id, NAME),
-                    ui.text(BUILTIN[agent.id] ? I18n.T(BUILTIN[agent.id]) : agent.description || I18n.T("noDescription"), Object.assign({}, MUTED, { maxLines: 2 })),
+        return ui.col({ key: "tab-agents", w: "full", gap: 32 }, [
+            kit.section("agents-own", {
+                title: I18n.T(project ? "agentsProject" : "agentsOwn"),
+                count: own.length,
+                description: I18n.T(project ? "agentsProjectDesc" : "agentsDesc"),
+                action: kit.addButton("agent-new", I18n.T("agentNew"), () => open(null)),
+            }, [own.length > 0 ? kit.list("agents-list", own.map(ownRow)) : kit.empty("agents-empty", I18n.T(project ? "agentsProjectEmpty" : "agentsEmpty"))]),
+            others.length === 0 ? null : kit.section("agents-others", { title: I18n.T("agentsOthers"), count: others.length, description: I18n.T("agentsOthersDesc") }, [
+                kit.list("agents-others-list", others.map((agent) => kit.row(`agent-other-${agent.id}`, [
+                    kit.words(agent.name || agent.id, BUILTIN[agent.id] ? I18n.T(BUILTIN[agent.id]) : agent.description || I18n.T("noDescription")),
                 ]))),
             ]),
-            project ? kit.sharedHint("agentsSharedHint", "agents") : null,
+            project ? kit.shared("agentsSharedHint", "agents") : null,
         ]);
     }
 

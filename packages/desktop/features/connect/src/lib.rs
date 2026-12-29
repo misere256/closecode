@@ -419,6 +419,11 @@ pub trait ConnectHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback + 
     fn finish_picker_batch(&mut self) {}
     /// Marks newly unlocked model keys visible in model preferences.
     fn reveal_models(&mut self, keys: &[String]);
+    /// CloseCode (see FORK.md): whether the app's model lists have a row for `_model` itself: it is switched on, and
+    /// no other id of the same model stands for it.
+    fn model_listed(&self, _model: &Model) -> bool {
+        true
+    }
     /// Applies the model picked on the final Models step (into `scope`, or starts a new session
     /// when `scope` is `None`).
     fn apply_connected_model(&mut self, key: &str, variant: Option<&str>, scope: Option<&str>, tx: &mut Tx);

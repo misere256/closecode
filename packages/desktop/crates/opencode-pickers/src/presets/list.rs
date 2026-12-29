@@ -10,6 +10,7 @@ use super::state::{
     number_rows,
 };
 use super::{Preset, provider_display_name, same_preset};
+use crate::order::same_name;
 use crate::{PickerHost, Pickers};
 
 /// What starts the id of a row in the account groups. A favorite or a recent model has a row
@@ -36,8 +37,10 @@ fn recent_at_open_ops(s: &dyn ops::PresetOps) -> Vec<String> {
             break;
         }
         let key = pk.standard_key(key);
-        let listed = pk.catalog.models.find_key(&key).is_some_and(|m| !m.is_speed() && pk.visible(m));
-        if listed && !starred.contains(key.as_str()) && !out.contains(&key) {
+        let Some(m) = pk.catalog.models.find_key(&key).filter(|m| !m.is_speed() && pk.visible(m)) else { continue };
+        // CloseCode (see FORK.md): one row for a model used under two of its ids.
+        let twin = |k: &str| pk.catalog.models.find_key(k).is_some_and(|x| same_name(x, m));
+        if !starred.contains(key.as_str()) && !out.iter().any(|k| twin(k)) {
             out.push(key);
         }
     }

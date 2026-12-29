@@ -592,7 +592,7 @@ fn finish_choose_go_synced(s: &mut App, tx: &mut Tx) {
         return;
     }
     crate::model_prefs::ensure_loaded(s);
-    s.composer_ext.pickers.prefs.set_visibility(keys.iter().map(String::as_str), true);
+    s.composer_ext.pickers.set_shown(keys.iter().map(String::as_str), true);
     s.open_model_picker_for_provider("opencode-go", tx);
 }
 

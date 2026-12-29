@@ -247,7 +247,13 @@ pub trait SettingsHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback +
     fn model_visible(&self, model: &Model) -> bool {
         !model.hidden()
     }
+    /// Shows or hides the model `_key` in the model lists, under all of its ids.
     fn set_model_visibility(&mut self, _key: &str, _visible: bool) {}
+    /// CloseCode (see FORK.md): the model that stands for `model` in a list whose choice is now `_current` (a
+    /// `provider:id` key, or ""), when its provider lists it under several ids (`Pickers::row_of`).
+    fn model_row<'a>(&'a self, model: &'a Model, _current: &str) -> &'a Model {
+        model
+    }
 
     // ── MCP & Extensions ──────────────────────────────────────────────────────────────────────
 

@@ -5,8 +5,10 @@
 const plugin = require("@opencode/plugin");
 const ui = require("@opencode/ui");
 
-const TITLE = Object.freeze({ size: 13, lineHeight: 18, color: "text-strong", weight: "medium", truncate: true, shrink: true, minW: 0 });
-const MUTED = Object.freeze({ size: 13, lineHeight: 18, color: "text-muted", w: "full", wrap: true });
+// The app's own measures: `features/settings/src/rows.rs`. The settings page that holds this one draws its title, 16
+// above: the introduction comes up by 8 to sit as close to it as a description does.
+const TITLE = Object.freeze({ size: 13, weight: "medium", lineHeight: 16, tracking: -0.04, color: "text-chrome", truncate: true, shrink: true, minW: 0 });
+const MUTED = Object.freeze({ size: 13, weight: "regular", lineHeight: 18, tracking: -0.04, color: "text-muted", w: "full", wrap: true });
 const DETAIL = Object.freeze({ size: 12, lineHeight: 16, color: "text-muted", truncate: true, shrink: true, minW: 0 });
 
 module.exports = plugin.defineWindow((ctx) => {
@@ -173,23 +175,21 @@ module.exports = plugin.defineWindow((ctx) => {
         if (device.current) {
             name.push(ui.badge({ text: I18n.T("current"), variant: "success" }));
         }
-        return ui.row({ key: `device-${device.id}`, w: "full", align: "center", gap: 10, px: 12, py: 8 }, [
-            ui.col({ grow: 1, shrink: true, minW: 0, gap: 3 }, [
-                ui.row({ w: "full", align: "center", gap: 6 }, name),
+        return ui.row({ key: `device-${device.id}`, w: "full", minH: 48, py: 14, gap: 16, align: "center" }, [
+            ui.col({ grow: 1, shrink: true, minW: 0, gap: 4 }, [
+                ui.row({ w: "full", align: "center", gap: 8 }, name),
                 ui.text(details.join(" · "), DETAIL),
             ]),
             ui.button({
                 key: `device-${device.id}-revoke`,
                 text: I18n.T("revoke"),
-                size: "small",
-                variant: "danger",
+                variant: "neutral",
                 disabled: store.busy.has(device.id),
                 onPress: () => confirmRevoke(device),
             }),
         ]);
     }
 
-    // Rows of one card, a rule between them.
     function ruled(rows) {
         return rows.flatMap((row, i) => (i > 0 ? [ui.divider({ key: `rule-${i}` }), row] : [row]));
     }
@@ -199,29 +199,17 @@ module.exports = plugin.defineWindow((ctx) => {
             return ui.text(I18n.T("loading"), MUTED);
         }
         if (store.phase === "failed") {
-            return ui.col({ key: "devices-failed", w: "full", gap: 8, align: "start" }, [
+            return ui.col({ key: "devices-failed", w: "full", gap: 16, align: "start" }, [
                 ui.text(I18n.T("loadFailed", { error: store.error }), Object.assign({}, MUTED, { color: "status-danger" })),
-                ui.button({ key: "devices-retry", text: I18n.T("retry"), size: "small", onPress: () => task.spawn(load) }),
+                ui.button({ key: "devices-retry", text: I18n.T("retry"), variant: "neutral", onPress: () => task.spawn(load) }),
             ]);
         }
-        const toolbar = ui.row({ key: "devices-toolbar", w: "full", align: "center", gap: 8 }, [
-            ui.row({ grow: 1 }, []),
-            ui.button({ key: "devices-refresh", text: I18n.T("refresh"), size: "small", variant: "ghost", icon: "refresh", onPress: () => task.spawn(load) }),
-            ui.button({
-                key: "devices-revoke-all",
-                text: I18n.T("revokeAll"),
-                size: "small",
-                variant: "ghost",
-                disabled: store.devices.length < 2 || store.busy.size > 0,
-                onPress: confirmRevokeAll,
-            }),
-        ]);
         const rows = store.devices.map(row);
-        return ui.col({ key: "devices-list", w: "full", gap: 10 }, [
-            toolbar,
-            rows.length > 0
-                ? ui.col({ key: "devices-rows", w: "full", radius: 8, fill: "surface-1", border: "border-weak" }, ruled(rows))
-                : ui.text(I18n.T("empty"), MUTED),
+        return ui.col({ key: "devices-list", w: "full", gap: 16 }, [
+            ui.settingsList({ key: "devices-rows", catalog: true }, rows.length > 0 ? rows : [ui.row({ key: "devices-empty", w: "full", minH: 48, py: 14, gap: 16, align: "center" }, [ui.text(I18n.T("empty"), MUTED)])]),
+            rows.length < 2 ? null : ui.row({ key: "devices-all", w: "full", justify: "end" }, [
+                ui.button({ key: "devices-revoke-all", text: I18n.T("revokeAll"), variant: "ghost-muted", disabled: store.busy.size > 0, onPress: confirmRevokeAll }),
+            ]),
         ]);
     }
 
@@ -236,7 +224,13 @@ module.exports = plugin.defineWindow((ctx) => {
                 task.spawn(load);
             }
             return view.Memo("devices-page", `${changed.Version()}:${I18n.Locale().id}`, () =>
-                ui.col({ key: "devices-page", w: "full", gap: 14 }, [ui.text(I18n.T("intro"), MUTED), body()]),
+                ui.col({ key: "devices-page", w: "full", gap: 16 }, [
+                    ui.row({ key: "devices-intro", w: "full", mt: -8, gap: 16, align: "start" }, [
+                        ui.text(I18n.T("intro"), Object.assign({}, MUTED, { w: undefined, grow: 1, shrink: true, minW: 0 })),
+                        ui.iconButton({ key: "devices-refresh", icon: "refresh", label: I18n.T("refresh"), help: I18n.T("refresh"), variant: "ghost-muted", disabled: store.phase === "loading", onPress: () => task.spawn(load) }),
+                    ]),
+                    body(),
+                ]),
             );
         },
     });

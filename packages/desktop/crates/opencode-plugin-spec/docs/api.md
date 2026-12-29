@@ -1961,7 +1961,7 @@ A semantic token, or a literal `#RRGGBB` / `#RRGGBBAA` hex color.
 
 ### IconName
 
-The name of one of the app's icons, such as `"circle-check"`, `file:<name>` for the type icon of a file so named, or `<plugin>:<name>` for an icon declared by another plugin. A plugin's own `icons/<name>.svg` files go by their file name and win over the app's wherever that plugin names an icon: its `ui.*` nodes and every icon field it hands the host (a settings page, composer pill, titlebar item, session panel tab, closed tab, launcher, mobile view, or code block action). Each is a sanitized SVG document whose `viewBox` (or `width` and `height`) frames safe vector geometry and optional SMIL animation elements (`animate`, `animateTransform`, `set`, held on frame 0 under reduced motion) drawn with `currentColor`. Malformed, oversized, or disallowed SVGs fall back to a default icon.
+The name of one of the app's icons, such as `"circle-check"`, `file:<name>` for the type icon of a file so named, `provider:<id>` for a model provider's logo, or `<plugin>:<name>` for an icon declared by another plugin. A plugin's own `icons/<name>.svg` files go by their file name and win over the app's wherever that plugin names an icon: its `ui.*` nodes and every icon field it hands the host (a settings page, composer pill, titlebar item, session panel tab, closed tab, launcher, mobile view, or code block action). Each is a sanitized SVG document whose `viewBox` (or `width` and `height`) frames safe vector geometry and optional SMIL animation elements (`animate`, `animateTransform`, `set`, held on frame 0 under reduced motion) drawn with `currentColor`. Malformed, oversized, or disallowed SVGs fall back to a default icon.
 
 `type IconName = string`
 
@@ -3508,6 +3508,8 @@ An entry in the host's model catalog (`Models.List`).
 | `integration` | `string \| undefined` | The provider's integration id, when connected through an integration. |
 | `free` | `boolean` | Whether the model is marked free. |
 | `paid` | `boolean` | Whether any of its token prices is above zero. |
+| `listed` | `boolean` | Whether the app's model lists offer it, as the switches of Settings > Models say; false for a speed of another model (CloseCode, see FORK.md). |
+| `row` | `string` | The `modelId` that stands for it in those lists: another one when its provider lists the same model twice, as an alias and as an exact version (CloseCode, see FORK.md). |
 
 ### ModelBadge
 

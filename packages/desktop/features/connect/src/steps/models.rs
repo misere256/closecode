@@ -138,6 +138,12 @@ impl<'a> SearchQuery<'a> {
 
 fn filtered_groups<'a>(host: &'a dyn ConnectHost, id: &str, query: &SearchQuery<'_>) -> (usize, Vec<ModelGroup<'a>>) {
     let mut groups = connection_groups_ref(host, id);
+    // CloseCode (see FORK.md): as in the app's other lists, unless that leaves none of the provider's models.
+    for (_, models) in &mut groups {
+        if models.iter().any(|m| host.model_listed(m)) {
+            models.retain(|m| host.model_listed(m));
+        }
+    }
     let group_count = groups.len();
     if !query.tokens.is_empty() {
         for (provider, models) in &mut groups {

@@ -4,6 +4,7 @@
 //! host keeps them (Desktop's `model` key); fixtures and tests keep them in memory.
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 use serde_json::{Value, json};
 
@@ -26,6 +27,13 @@ pub struct ModelPrefs {
     /// `provider/model` there; absent means standard speed).
     speeds: BTreeMap<String, String>,
     write: Option<Write>,
+    /// CloseCode (see FORK.md): a number no other state of any prefs had, so what follows them compares only it.
+    stamp: u64,
+}
+
+fn next_stamp() -> u64 {
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    LAST.fetch_add(1, Relaxed) + 1
 }
 
 fn keys(v: &Value) -> Vec<String> {
@@ -52,7 +60,12 @@ impl ModelPrefs {
         let speeds = v["speed"].as_object().into_iter().flatten()
             .filter_map(|(k, speed)| Some((k.split_once('/').map(|(p, m)| [p, ":", m].concat())?, speed.as_str()?.to_owned())))
             .collect();
-        ModelPrefs { favorites: keys(&v["favorite"]), recent, user, variants, speeds, write }
+        ModelPrefs { favorites: keys(&v["favorite"]), recent, user, variants, speeds, write, stamp: next_stamp() }
+    }
+
+    /// Changes with every change of the prefs.
+    pub fn stamp(&self) -> u64 {
+        self.stamp
     }
 
     pub fn is_favorite(&self, key: &str) -> bool {
@@ -168,7 +181,8 @@ impl ModelPrefs {
         self.save();
     }
 
-    fn save(&self) {
+    fn save(&mut self) {
+        self.stamp = next_stamp();
         let Some(write) = self.write else { return };
         let user: Vec<Value> = self.user.iter().filter_map(|(k, shown)| {
             let (p, m) = k.split_once(':')?;

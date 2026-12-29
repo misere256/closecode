@@ -14,8 +14,8 @@ const machine = require("./machine");
 // Above this many accounts the popover shows a search field.
 const SEARCH_FROM = 6;
 const LIST_MAX_H = 280;
-const ROW = Object.freeze({ size: 13, lineHeight: 18, color: "text-strong" });
-const DETAIL = Object.freeze({ size: 12, lineHeight: 16, color: "text-weak" });
+const ROW = Object.freeze({ size: 13, lineHeight: 18, color: "text-strong", truncate: true, shrink: true, minW: 0 });
+const DETAIL = Object.freeze({ size: 12, lineHeight: 16, color: "text-weak", truncate: true, shrink: true, minW: 0 });
 const HEAD = Object.freeze({ size: 12, lineHeight: 16, color: "text-weak", tracking: 0.05 });
 
 module.exports = plugin.defineWindow((ctx) => {
@@ -399,12 +399,12 @@ module.exports = plugin.defineWindow((ctx) => {
                 };
             }
             const warned = limited || v.current.account.problem != null;
-            const label = v.current.pinned ? v.current.account.label : I18n.T("pillDefault", { account: v.current.account.label });
+            const title = I18n.T("pillTitle", { provider: v.list[v.integration].name });
             return {
-                label,
+                label: v.current.account.label,
                 icon: warned ? "warning" : "user",
                 tone: warned ? "warning" : undefined,
-                title: I18n.T("pillTitle", { provider: v.list[v.integration].name }),
+                title: v.current.pinned ? title : `${title} · ${I18n.T("defaultAccount")}`,
             };
         },
         renderMenu(viewHandle, props) {
@@ -420,12 +420,13 @@ module.exports = plugin.defineWindow((ctx) => {
                     const entry = v.list[v.integration];
                     const busy = machine.busy(state, server, props.sessionId);
                     const now = Date.now();
+                    const usage = machine.usage(state, server, props.directory || "") || {};
                     const query = search.Text().trim().toLowerCase();
                     const shown = query === ""
                         ? entry.accounts
                         : entry.accounts.filter((a) => a.label.toLowerCase().includes(query) || a.id.toLowerCase().includes(query));
                     const children = [
-                        ui.text(I18n.T("menuTitle", { provider: entry.name, count: entry.accounts.length }), HEAD, { key: "accounts-head" }),
+                        ui.text(I18n.T("menuTitle", { provider: entry.name, count: entry.accounts.length }), Object.assign({ px: 8 }, HEAD), { key: "accounts-head" }),
                     ];
                     if (entry.accounts.length > SEARCH_FROM) {
                         children.push(ui.field({
@@ -442,11 +443,12 @@ module.exports = plugin.defineWindow((ctx) => {
                     const rows = shown.map((account, index) => {
                         const selected = account.id === v.current.account.id;
                         const until = machine.limitedUntil(state, server, account.id, now);
+                        // Why it cannot serve now comes first, in place of how it signs in.
+                        const trouble = account.problem != null ? I18n.T("rotationNeedsAuth") : until != null ? untilText(until) : null;
                         const detail = [
-                            account.problem != null ? I18n.T("rotationNeedsAuth") : null,
+                            trouble,
                             index === 0 && query === "" ? I18n.T("defaultAccount") : null,
-                            methodText(account.method),
-                            until != null ? untilText(until) : null,
+                            trouble == null ? methodText(account.method) : null,
                         ].filter((part) => part).join(" · ");
                         return ui.option({
                             direction: "row",
@@ -463,14 +465,16 @@ module.exports = plugin.defineWindow((ctx) => {
                             radius: 6,
                             onPress: () => pin(props, v.integration, account.id),
                         }, [
-                            ui.icon(until != null || account.problem != null ? "warning" : selected ? "check" : "user", {
-                                size: 14,
-                                color: until != null || account.problem != null ? "status-warning" : selected ? "text-interactive" : "icon-weak",
+                            ui.icon(trouble != null ? "warning" : selected ? "check" : `provider:${v.integration}`, {
+                                size: 16,
+                                color: trouble != null ? "status-warning" : selected ? "text-interactive" : "icon-weak",
                             }),
                             ui.col({ grow: 1, shrink: true, minW: 0, gap: 2 }, [
                                 ui.text(account.label, ROW),
                                 detail ? ui.text(detail, DETAIL) : null,
                             ]),
+                            // What each account has left, as in the sidebar.
+                            env.indicator(usage[account.id]),
                         ]);
                     });
                     children.push(ui.listbox({ key: "accounts-list", w: "full", maxH: LIST_MAX_H, scrollY: true, gap: 2, label: I18n.T("menuTitle", { provider: entry.name, count: entry.accounts.length }) }, rows.length > 0 ? rows : [ui.text(I18n.T("noMatch"), DETAIL, { key: "accounts-empty", px: 8, py: 6 })]));
@@ -495,8 +499,8 @@ module.exports = plugin.defineWindow((ctx) => {
                             onPress: () => pin(props, v.integration, null),
                         }));
                     }
-                    children.push(ui.row({ key: "accounts-actions", w: "full", gap: 8, wrap: true, pt: 4 }, actions));
-                    return ui.col({ key: "accounts-panel", w: "full", gap: 8, pt: 4, px: 8, pb: 8 }, children);
+                    children.push(ui.row({ key: "accounts-actions", w: "full", gap: 8, wrap: true, px: 8, pt: 4 }, actions));
+                    return ui.col({ key: "accounts-panel", w: "full", gap: 6, pt: 6, px: 4, pb: 10 }, children);
                 },
             );
         },

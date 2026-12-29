@@ -164,6 +164,8 @@ pub mod model_entry {
     pub const KEY_INTEGRATION: Key = Key::new("integration");
     pub const KEY_FREE: Key = Key::new("free");
     pub const KEY_PAID: Key = Key::new("paid");
+    pub const KEY_LISTED: Key = Key::new("listed");
+    pub const KEY_ROW: Key = Key::new("row");
 }
 
 impl EncodeVal for spec::ModelEntry {
@@ -175,7 +177,9 @@ impl EncodeVal for spec::ModelEntry {
         let v_integration = self.integration.map(|v| v.encode_val(ctx));
         let v_free = self.free.encode_val(ctx);
         let v_paid = self.paid.encode_val(ctx);
-        record(ctx, 7, |out| {
+        let v_listed = self.listed.encode_val(ctx);
+        let v_row = self.row.encode_val(ctx);
+        record(ctx, 9, |out| {
             out.key_val(model_entry::KEY_PROVIDER_ID, v_provider_id);
             out.key_val(model_entry::KEY_MODEL_ID, v_model_id);
             out.key_val(model_entry::KEY_NAME, v_name);
@@ -183,6 +187,8 @@ impl EncodeVal for spec::ModelEntry {
             if let Some(v) = v_integration { out.key_val(model_entry::KEY_INTEGRATION, v); }
             out.key_val(model_entry::KEY_FREE, v_free);
             out.key_val(model_entry::KEY_PAID, v_paid);
+            out.key_val(model_entry::KEY_LISTED, v_listed);
+            out.key_val(model_entry::KEY_ROW, v_row);
         })
     }
 }
@@ -425,21 +431,5 @@ impl EncodeVal for spec::QrCode {
             out.key_val(qr_code::KEY_MODULES, v_modules);
             out.key_val(qr_code::KEY_ICON, v_icon);
         })
-    }
-}
-
-/// Static property keys for `ReadResult` (zero dynamic key interning).
-pub mod read_result {
-    use rune_psychoscript::bridge::Key;
-    pub const KEY_TEXT: Key = Key::new("text");
-    pub const KEY_ERROR: Key = Key::new("error");
-}
-
-impl EncodeData for spec::ReadResult {
-    fn encode_data(self) -> Data {
-        let mut out = BTreeMap::new();
-        if let Some(v) = self.text { out.insert(read_result::KEY_TEXT.as_str().to_owned(), v.encode_data()); }
-        if let Some(v) = self.error { out.insert(read_result::KEY_ERROR.as_str().to_owned(), v.encode_data()); }
-        Data::Map(out)
     }
 }

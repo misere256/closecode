@@ -26,5 +26,6 @@
   "addFolder": "Ajouter un dossier",
   "remove": "Retirer",
   "escape": "Seules les commandes de l'agent sont concernées : vos propres terminaux ne le sont pas. Le bac à sable est propre à Windows.",
-  "cmdOpen": "Ouvrir les autorisations"
+  "cmdOpen": "Ouvrir les autorisations",
+  "commands": "Commandes de l'agent"
 }

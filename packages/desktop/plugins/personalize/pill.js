@@ -5,8 +5,8 @@
 const ui = require("@opencode/ui");
 
 const KEY = "conversation";
-const MUTED = Object.freeze({ size: 12, lineHeight: 16, color: "text-weak", w: "full", wrap: true });
-const HEAD = Object.freeze({ size: 12, lineHeight: 16, color: "text-weak", tracking: 0.05 });
+const MUTED = Object.freeze({ size: 13, weight: "regular", lineHeight: 18, tracking: -0.04, color: "text-muted", w: "full", wrap: true });
+const HEAD = Object.freeze({ size: 13, weight: "medium", lineHeight: 16, color: "text-chrome" });
 
 module.exports = function install(env) {
     const { ctx, I18n, Server, Toast, failure, redraw, changed } = env;
@@ -96,9 +96,8 @@ module.exports = function install(env) {
                 task.spawn(() => editor.SetText(text));
             }
             return view.Memo(`conv-${sessionId}`, `${changed.Version()}:${editor.Version()}:${I18n.Locale().id}`, () =>
-                ui.col({ key: "conv-menu", w: "full", gap: 8, pt: 4, px: 8, pb: 8 }, [
-                    ui.text(I18n.T("convTitle"), HEAD),
-                    ui.text(I18n.T("convDesc"), MUTED),
+                ui.col({ key: "conv-menu", w: "full", gap: 12, px: 8, py: 8 }, [
+                    ui.col({ w: "full", gap: 6 }, [ui.text(I18n.T("convTitle"), HEAD), ui.text(I18n.T("convDesc"), MUTED)]),
                     ui.field({
                         key: "conv-field",
                         editor,
@@ -110,14 +109,14 @@ module.exports = function install(env) {
                         disabled: e.saving,
                     }),
                     ui.row({ key: "conv-actions", w: "full", align: "center", gap: 8 }, [
-                        ui.button({ key: "conv-project", text: I18n.T("convProject"), size: "small", variant: "ghost", onPress: () => { Popover.Close(); env.openProject("instructions"); } }),
+                        ui.button({ key: "conv-project", text: I18n.T("convProject"), size: "small", variant: "ghost-muted", ml: -8, onPress: () => { Popover.Close(); env.openProject("instructions"); } }),
                         ui.row({ grow: 1 }, []),
-                        e.text ? ui.button({ key: "conv-clear", text: I18n.T("convClear"), size: "small", variant: "ghost", disabled: e.saving, onPress: () => save(sessionId, "") }) : null,
+                        e.text ? ui.button({ key: "conv-clear", text: I18n.T("convClear"), size: "small", variant: "ghost-muted", disabled: e.saving, onPress: () => save(sessionId, "") }) : null,
                         ui.button({
                             key: "conv-save",
                             text: I18n.T("save"),
                             size: "small",
-                            variant: "primary",
+                            variant: "contrast",
                             disabled: e.saving || editor.Text().trim() === (e.text || ""),
                             onPress: () => save(sessionId, editor.Text()),
                         }),

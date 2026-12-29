@@ -184,6 +184,11 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
 - Partout où un modèle se choisit, son niveau de raisonnement aussi : ordre des comptes, comptes et modèle d'un agent
   (`models.js` des plugins `accounts` et `personalize`), rôles des modèles. Dans votre conversation, le niveau choisi sous le
   champ de saisie l'emporte sur celui de l'agent ; un niveau que le modèle n'a plus est ignoré.
+- Partout où un modèle se choisit, seuls ceux activés dans Paramètres › Modèles sont proposés, plus celui déjà choisi. Un
+  modèle listé sous deux identifiants (l'alias `opus` et `claude-opus-5-6`) n'a qu'une ligne, dont l'interrupteur agit sur
+  les deux. La règle est dans `opencode-pickers/src/rows.rs` ; les plugins la lisent par `Models.List()` (`listed`, `row`)
+  et `Models.Changed`, ajoutés au contrat. Reconnecter un compte ne réactive pas les modèles désactivés. Le serveur ne
+  connaît pas ces interrupteurs : sans modèle choisi, un compte qui prend le relais sert le premier modèle de son fournisseur.
 - La liste des comptes (`AccountRotation.info`) montre aussi un compte dont le fournisseur n'a encore aucun modèle, avec
   ce qui lui manque ; ce compte ne prend jamais le relais d'un autre. Test : `account-rotation.test.ts`.
 
@@ -244,14 +249,18 @@ neuve ; il porte surtout sur les relectures de la conversation principale, donc 
 - Commande « Changer de compte » dans la palette.
 - Paramètres › Comptes (`rotation.js`, première partie de la page) : tous les comptes, tous fournisseurs confondus, dans l'ordre où
   ils prennent le relais. On les réordonne par glisser-déposer ou avec les flèches ; un interrupteur par compte le
-  retire de la bascule automatique (il reste choisissable dans la pastille), deux menus choisissent le modèle qu'il sert, et son niveau de raisonnement,
+  retire de la bascule automatique (il reste choisissable dans la pastille), un menu choisit le modèle qu'il sert et son niveau de raisonnement,
   quand il relaie un autre fournisseur, et un interrupteur général coupe la rotation : CloseCode demande alors quel compte prend la suite. Chaque changement est
   enregistré aussitôt. « Répartir les agents sur plusieurs comptes » règle `spread`. Le bouton ⚙ d'une ligne ouvre les paramètres du compte. Commande « Comptes : ordre de rotation » dans la palette.
 - Barre latérale (`sidebar.js`) : une section « Comptes » liste chaque compte connecté, tous fournisseurs
-  confondus, avec une barre par fenêtre de quota (pourcentage utilisé, délai avant réinitialisation ; orange à
-  80 %, rouge à 100 %), relue chaque minute et après chaque étape. Le bouton « + » ouvre l'ajout de compte.
-- Paramètres d'un compte (bouton ⚙ de sa ligne, fenêtre séparée des paramètres de l'app) : nom, connexion
-  (fournisseur, méthode, offre) et reconnexion, compte par défaut, usage détaillé, déconnexion avec confirmation.
+  confondus, une ligne chacun, avec le logo du fournisseur (icône `provider:<id>`, ajoutée au contrat des plugins) : un petit anneau montre la fenêtre de quota la plus utilisée (orange à 80 %, rouge à
+  100 %), une pièce un compte à solde, et un triangle un compte limité ou à reconnecter. Un clic ouvre le détail : une
+  barre par fenêtre (pourcentage, délai avant réinitialisation) ou le solde, relus chaque minute et après chaque étape.
+  Le menu des comptes de la zone de saisie a le même anneau. Le bouton « + » ouvre l'ajout de compte.
+- Paramètres d'un compte (depuis son détail ou le bouton ⚙ de l'ordre de passage, fenêtre séparée des paramètres de l'app) :
+  nom, compte par défaut, données et entraînement, usage détaillé, reconnexion, déconnexion avec confirmation. Le titre et
+  les boutons restent en place, le milieu défile quand la fenêtre est basse.
+- Glisser-déposer des plugins (`plugin_host/ui/dnd.rs`) : une page redessinée sans que ses lignes changent (un menu s'ouvre par-dessus) n'oublie plus où elles sont.
 - Un compte ne porte aucun réglage d'agent : il décide seulement qui sert l'appel. Les instructions, skills, serveurs
   MCP et plugins sont communs à tous les comptes, globaux (`~/.config/opencode`) ou propres au projet.
 - Ce qui n'existe pas côté API et n'est donc pas repris : la mémoire de ChatGPT, les projets et connecteurs de
@@ -265,10 +274,14 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   suppression), serveurs MCP (`mcp.servers`, local ou distant, variables d'environnement ou en-têtes, interrupteur
   `disabled`, état et erreur en direct ; les serveurs venus d'ailleurs sont listés à part) et plugins (`plugins`).
   Commandes « Personnalisation : … » dans la palette.
+- Apparence : `kit.js` porte les mesures et composants communs aux onglets (sections, listes, formulaires, recherche),
+  repris des pages de l'app (`features/settings/src/rows.rs`, `pages/`). Un formulaire ouvert prend la place de son onglet.
+  Les plugins `sandbox`, `computer`, `transfer` et `devices` suivent les mêmes mesures, chacun avec ses constantes, car
+  les plugins ne partagent pas de code.
 - Ce qui est propre à un projet (son `AGENTS.md`, ses agents, ses skills, sa mémoire, ses serveurs MCP, ses plugins) se règle dans les
   réglages de ce projet, onglet Personnalisation : la même page, dessinée pour lui (`props.directory`,
   `project::PLUGIN_PAGE` dans `features/settings/src/pages/project.rs`). On y arrive par Projets, par « Instructions
-  du projet… » dans le menu « + » d'une conversation, par sa pastille « Consignes » ou par la palette
+  du projet… » dans le menu « + » d'une conversation, par sa pastille « Instructions » ou par la palette
   (« Personnalisation : ce projet »). `Layout.OpenSettings("project-extensions#<dossier>")` l'ouvre depuis un plugin.
 - Onglet Agents (`agents.js`, `packages/core/src/customize/agents.ts`) : créer, modifier, désactiver ou supprimer un
   agent, commun (`<config>/agents/<id>.md`) ou propre au projet (`.opencode/agents/<id>.md`). Le formulaire règle son
@@ -293,7 +306,7 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
 - Serveur : `packages/core/src/customize.ts` écrit les fichiers (jsonc-parser, commentaires conservés) ;
   `packages/server/src/handlers/config.ts` refuse l'écriture quand le dossier n'est pas sur la machine du
   serveur. Le serveur surveille ces fichiers : un changement vaut dès l'étape suivante.
-- Consignes d'une conversation : pastille « Consignes » au-dessus de la zone de saisie, enregistrées comme entrée
+- Instructions d'une conversation : pastille « Instructions » au-dessus de la zone de saisie, enregistrées comme entrée
   d'instructions de la session (`/api/experimental/session/:id/instructions/entries/conversation`).
 - Paramètres › Agent (descriptif seulement) est remplacé par cette page.
 - Elle remplace aussi Paramètres › Extensions d'OpenCode, qui n'est plus listée, et l'onglet Extensions d'un projet.

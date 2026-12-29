@@ -86,7 +86,11 @@ impl Pickers {
                 query.is_empty()
                     || search::score(&query, &[m.group.as_ref(), m.name.as_ref(), m.id()]).is_some()
             })
+            // CloseCode (see FORK.md): one row for a model its provider lists under several ids.
+            .map(|m| self.row_of(m, ""))
             .collect();
+        let mut seen: FxHashSet<&str> = FxHashSet::default();
+        models.retain(|m| seen.insert(m.key.as_ref()));
         models.sort_by(|a, b| {
             host::cmp_provider_rank(a, b).then_with(|| super::order::newest_first(a, b))
         });
@@ -143,8 +147,7 @@ impl Pickers {
     }
 
     pub(super) fn set_manage_shown(&mut self, keys: Vec<String>, shown: bool) {
-        self.prefs
-            .set_visibility(keys.iter().map(String::as_str), shown);
+        self.set_shown(keys.iter().map(String::as_str), shown);
     }
 }
 

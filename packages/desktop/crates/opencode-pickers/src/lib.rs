@@ -32,6 +32,7 @@ mod parse_stream;
 pub mod prefs;
 pub mod presets;
 pub mod provider_box;
+mod rows;
 pub use opencode_search::model_search as search;
 mod shared;
 pub mod view;
@@ -542,18 +543,6 @@ impl Pickers {
     /// Picking the model `key` now runs it with `effort` ("" for its default).
     pub fn stage_effort(&mut self, key: &str, effort: &str) {
         self.staged.insert(key.to_owned(), effort.to_owned());
-    }
-
-    /// Whether the model is listed: as Manage models set it, else as Desktop lists it by default
-    /// (`models.tsx:128-140`).
-    pub fn visible(&self, m: &Model) -> bool {
-        self.prefs.visibility(&m.key).unwrap_or(!m.hidden())
-    }
-
-    /// Whether a default-collapsed model (`!visible(m)`) may still be discovered by an explicit
-    /// picker search: only active catalog models not explicitly hidden in Manage models.
-    pub(crate) fn discoverable_in_search(&self, m: &Model) -> bool {
-        !m.is_speed() && m.hidden() && self.prefs.visibility(&m.key).is_none()
     }
 
     /// What the selected model reads itself (Desktop's `composer/attachments/destination.ts`).

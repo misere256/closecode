@@ -6,9 +6,12 @@
 const plugin = require("@opencode/plugin");
 const ui = require("@opencode/ui");
 
-const MUTED = Object.freeze({ size: 13, lineHeight: 18, color: "text-muted", w: "full", wrap: true });
-const NAME = Object.freeze({ size: 13, lineHeight: 18, color: "text-strong", truncate: true, shrink: true, minW: 0 });
-const PATH = Object.freeze({ size: 12, lineHeight: 16, color: "text-muted", truncate: true, shrink: true, minW: 0 });
+// The app's own measures: `features/settings/src/rows.rs`. The settings page that holds this one draws its title, 16
+// above: the introduction comes up by 8 to sit as close to it as a description does.
+const TITLE = Object.freeze({ size: 13, weight: "medium", lineHeight: 16, tracking: -0.04, color: "text-chrome", truncate: true, shrink: true, minW: 0 });
+const MUTED = Object.freeze({ size: 13, weight: "regular", lineHeight: 18, tracking: -0.04, color: "text-muted", w: "full", wrap: true });
+const NOTE = Object.freeze({ size: 12, weight: "regular", lineHeight: 16, color: "text-faint", w: "full", wrap: true });
+const DETAIL = Object.freeze({ size: 12, lineHeight: 16, color: "text-muted", truncate: true, shrink: true, minW: 0 });
 
 module.exports = plugin.defineWindow((ctx) => {
     const I18n = ctx.GetService("I18n");
@@ -113,32 +116,27 @@ module.exports = plugin.defineWindow((ctx) => {
         await load();
     }
 
-    // Rows of one card, a rule between them.
     function ruled(rows) {
         return rows.flatMap((row, i) => (i > 0 ? [ui.divider({ key: `rule-${i}` }), row] : [row]));
     }
 
+    // The approved applications' row, then one row an application.
     function applications() {
-        const rows = store.apps.map((app) =>
-            ui.row({ key: `computer-app-${app.ids[0]}`, w: "full", align: "center", gap: 8, px: 12, py: 8 }, [
-                ui.col({ grow: 1, shrink: true, minW: 0, gap: 2 }, [ui.text(app.name, NAME), ui.text(app.place, PATH)]),
+        return [
+            ui.settingsRow({ id: "computer-apps", title: I18n.T("apps"), description: I18n.T(store.apps.length > 0 ? "appsDescription" : "appsEmpty") }),
+        ].concat(store.apps.map((app) =>
+            ui.row({ key: `computer-app-${app.ids[0]}`, w: "full", minH: 48, py: 14, gap: 16, align: "center" }, [
+                ui.col({ grow: 1, shrink: true, minW: 0, gap: 4 }, [ui.text(app.name, TITLE), app.place ? ui.text(app.place, Object.assign({ mono: true }, DETAIL)) : null]),
                 ui.button({
                     key: `computer-app-${app.ids[0]}-remove`,
                     text: I18n.T("remove"),
-                    size: "small",
-                    variant: "ghost",
+                    variant: "ghost-muted",
+                    mr: -8,
                     disabled: store.saving,
                     onPress: () => task.spawn(() => forget(app)),
                 }),
             ]),
-        );
-        return ui.col({ key: "computer-apps", w: "full", gap: 8 }, [
-            ui.text(I18n.T("apps"), NAME),
-            ui.text(I18n.T(rows.length > 0 ? "appsDescription" : "appsEmpty"), MUTED),
-            rows.length > 0
-                ? ui.col({ key: "computer-app-rows", w: "full", radius: 8, fill: "surface-1", border: "border-weak" }, ruled(rows))
-                : null,
-        ]);
+        ));
     }
 
     function body() {
@@ -146,15 +144,15 @@ module.exports = plugin.defineWindow((ctx) => {
             return ui.text(I18n.T("loading"), MUTED);
         }
         if (store.phase === "failed") {
-            return ui.col({ key: "computer-failed", w: "full", gap: 8, align: "start" }, [
+            return ui.col({ key: "computer-failed", w: "full", gap: 16, align: "start" }, [
                 ui.text(I18n.T("loadFailed", { error: store.error }), Object.assign({}, MUTED, { color: "status-danger" })),
-                ui.button({ key: "computer-retry", text: I18n.T("retry"), size: "small", onPress: () => task.spawn(load) }),
+                ui.button({ key: "computer-retry", text: I18n.T("retry"), variant: "neutral", onPress: () => task.spawn(load) }),
             ]);
         }
-        return ui.col({ key: "computer-body", w: "full", gap: 14 }, [
+        return ui.col({ key: "computer-body", w: "full", gap: 16 }, [
             ui.settingsList({ key: "computer-settings" }, [
                 ui.settingsRow(
-                    { id: "computer-on", title: I18n.T("toggle"), description: I18n.T("toggleDescription") },
+                    { id: "computer-on", title: I18n.T("toggle"), description: `${I18n.T("toggleDescription")} ${I18n.T("caution")}` },
                     ui.switch({
                         key: "computer-on-switch",
                         label: I18n.T("toggle"),
@@ -163,10 +161,8 @@ module.exports = plugin.defineWindow((ctx) => {
                         onChange: (event) => task.spawn(() => save(event != null && event.checked === true)),
                     }),
                 ),
-            ]),
-            ui.text(I18n.T("levels"), MUTED),
-            ui.text(I18n.T("caution"), MUTED),
-            applications(),
+            ].concat(applications())),
+            ui.text(I18n.T("levels"), NOTE),
         ]);
     }
 
@@ -187,7 +183,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 task.spawn(load);
             }
             return view.Memo("computer-page", `${changed.Version()}:${I18n.Locale().id}`, () =>
-                ui.col({ key: "computer-page", w: "full", gap: 14 }, [ui.text(I18n.T("intro"), MUTED), body()]),
+                ui.col({ key: "computer-page", w: "full", gap: 16 }, [ui.text(I18n.T("intro"), Object.assign({ mt: -8 }, MUTED)), body()]),
             );
         },
     });

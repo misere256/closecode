@@ -5,10 +5,6 @@
 const ui = require("@opencode/ui");
 const { CATALOG } = require("./catalog");
 
-const TITLE = Object.freeze({ size: 13, lineHeight: 18, color: "text-strong", weight: "medium" });
-const BODY = Object.freeze({ size: 13, lineHeight: 18, color: "text-strong" });
-const MUTED = Object.freeze({ size: 13, lineHeight: 18, color: "text-muted", w: "full", wrap: true });
-const MONO = Object.freeze({ size: 12, lineHeight: 16, color: "text-muted", mono: true, truncate: true, shrink: true, minW: 0 });
 const SERVER_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
 // A catalog entry's blank to fill, such as <GITHUB_TOKEN>: the form won't save while one is left.
 const BLANK = /<[A-Z_]+>/;
@@ -117,53 +113,8 @@ module.exports = function install(env) {
         return [Object.values(ed).map((e) => e.Version()).join("."), skills.version(), agents.version(), memory.version()].join(".");
     }
 
-    // What the page edits: what every project shares, or the project whose settings show it.
-    function scope() {
-        return store.directory ? "project" : "global";
-    }
-
-    // On a project's page: what every project shares is one click away, on the general page.
-    function sharedHint(text, tab) {
-        return ui.row({ key: `shared-${tab}`, w: "full", align: "center", gap: 12, pt: 4 }, [
-            ui.text(I18n.T(text), Object.assign({}, MUTED, { grow: 1, shrink: true, minW: 0 })),
-            ui.button({ key: `shared-${tab}-open`, text: I18n.T("sharedOpen"), size: "small", variant: "ghost", onPress: () => env.openAt(tab) }),
-        ]);
-    }
-
-    function confirmButton(id, onConfirm) {
-        const asking = form.confirm === id;
-        return ui.button({
-            key: `${id}-remove`,
-            text: asking ? I18n.T("confirmRemove") : I18n.T("remove"),
-            size: "small",
-            variant: asking ? "danger" : "ghost",
-            disabled: store.busy,
-            onPress: () => {
-                if (asking) {
-                    form.confirm = null;
-                    onConfirm();
-                } else {
-                    form.confirm = id;
-                    redraw();
-                }
-            },
-        });
-    }
-
-    function card(key, children) {
-        return ui.col({ key, w: "full", gap: 8, px: 12, py: 10, radius: 8, fill: "surface-1", border: "border-weak" }, children);
-    }
-
-    // Rows of one card, a rule between them.
-    function ruled(rows) {
-        return rows.flatMap((row, i) => (i > 0 ? [ui.divider({ key: `rule-${i}` }), row] : [row]));
-    }
-
-    function sectionHead(key, title, action) {
-        return ui.row({ key, w: "full", align: "center", gap: 8 }, [ui.text(title, Object.assign({ grow: 1 }, TITLE)), action || null]);
-    }
-
-    const kit = { TITLE, MUTED, MONO, card, ruled, sectionHead, confirmButton, sharedHint, scope, form };
+    const kit = require("./kit")(Object.assign({ form }, env));
+    const { MUTED, NOTE, MONO, scope } = kit;
     const skills = require("./skills")(env, kit);
     const agents = require("./agents")(env, kit);
     const memory = require("./memory")(env, kit);
@@ -172,39 +123,43 @@ module.exports = function install(env) {
     function instructionsCard(scope) {
         const entry = (store.snapshot.instructions || []).find((i) => i.scope === scope);
         const editor = ed[scope];
-        const dirty = !same(editor.Text(), loaded[scope]);
-        return card(`instr-${scope}`, [
-            ui.text(scope === "global" ? I18n.T("instrGlobalTitle") : I18n.T("instrProjectTitle"), TITLE),
-            ui.text(scope === "global" ? I18n.T("instrGlobalDesc") : I18n.T("instrProjectDesc", { project: store.snapshot.project }), MUTED),
-            ui.field({
-                key: `instr-${scope}-field`,
-                editor,
-                multiline: true,
-                placeholder: scope === "global" ? I18n.T("instrGlobalPlaceholder") : I18n.T("instrProjectPlaceholder"),
-                label: scope === "global" ? I18n.T("instrGlobalTitle") : I18n.T("instrProjectTitle"),
-                w: "full",
-                minH: 140,
-                disabled: store.busy,
-            }),
-            ui.row({ key: `instr-${scope}-actions`, w: "full", align: "center", gap: 8 }, [
-                ui.text(entry ? entry.path : "", Object.assign({ grow: 1 }, MONO)),
-                ui.button({
-                    key: `instr-${scope}-save`,
-                    text: I18n.T("save"),
-                    size: "small",
-                    variant: "primary",
-                    disabled: store.busy || !dirty,
-                    onPress: () => mutate("PUT", "/instructions", { scope, text: editor.Text() }, I18n.T("instrSaved")),
+        const title = I18n.T(scope === "global" ? "instrGlobalTitle" : "instrProjectTitle");
+        return ui.settingsList({ key: `instr-${scope}` }, [
+            kit.labelled(
+                `instr-${scope}`,
+                title,
+                kit.input(`instr-${scope}-field`, editor, title, {
+                    multiline: true,
+                    placeholder: I18n.T(scope === "global" ? "instrGlobalPlaceholder" : "instrProjectPlaceholder"),
+                    minH: 180,
+                    disabled: store.busy,
                 }),
-            ]),
+                I18n.T(scope === "global" ? "instrGlobalDesc" : "instrProjectDesc", { project: store.snapshot.project }),
+                [ui.row({ key: `instr-${scope}-actions`, w: "full", align: "center", gap: 16 }, [
+                    ui.text(entry ? entry.path : "", Object.assign({ grow: 1 }, MONO)),
+                    ui.button({
+                        key: `instr-${scope}-save`,
+                        text: I18n.T("save"),
+                        variant: "contrast",
+                        disabled: store.busy || same(editor.Text(), loaded[scope]),
+                        onPress: () => mutate("PUT", "/instructions", { scope, text: editor.Text() }, I18n.T("instrSaved")),
+                    }),
+                ])],
+            ),
         ]);
     }
 
     function instructionsTab() {
-        return ui.col({ key: "tab-instructions", w: "full", gap: 12 }, [
-            instructionsCard(scope()),
-            scope() === "project" ? sharedHint("instrSharedHint", "instructions") : ui.text(I18n.T("projectHint"), MUTED),
-            ui.text(I18n.T("conversationHint"), MUTED),
+        const project = scope() === "project";
+        return ui.col({ key: "tab-instructions", w: "full", gap: 32 }, [
+            ui.col({ key: "instr-section", w: "full", gap: 16 }, [
+                instructionsCard(scope()),
+                ui.col({ w: "full", gap: 4 }, [
+                    project ? null : ui.text(I18n.T("projectHint"), NOTE),
+                    ui.text(I18n.T("conversationHint"), NOTE),
+                ]),
+            ]),
+            project ? kit.shared("instrSharedHint", "instructions") : null,
         ]);
     }
 
@@ -217,6 +172,7 @@ module.exports = function install(env) {
         ed.mcpTarget.SetText(type === "remote" ? config.url || "" : joinCommand(Array.isArray(config.command) ? config.command : []));
         ed.mcpPairs.SetText(pairsText(type === "remote" ? config.headers : config.environment));
         redraw();
+        kit.focus(server ? ed.mcpTarget : ed.mcpName);
     }
 
     // Fills the "Add a server" form from a catalog entry; the user reviews it and saves.
@@ -226,25 +182,17 @@ module.exports = function install(env) {
         ed.mcpTarget.SetText(entry.target);
         ed.mcpPairs.SetText(entry.pairs);
         redraw();
+        kit.focus(BLANK.test(entry.target) ? ed.mcpTarget : entry.pairs ? ed.mcpPairs : ed.mcpName);
     }
 
     function catalogSection(configured) {
-        const rows = CATALOG.map((entry) => {
-            const added = configured.has(entry.name);
-            return ui.row({ key: `cat-${entry.id}`, w: "full", align: "center", gap: 10, px: 12, py: 8 }, [
-                ui.col({ grow: 1, shrink: true, minW: 0, gap: 2 }, [
-                    ui.text(entry.name, BODY),
-                    ui.text(I18n.T(entry.desc), MUTED),
-                ]),
-                added
+        return kit.section("mcp-catalog", { title: I18n.T("catTitle"), description: I18n.T("catDesc") }, [
+            kit.list("mcp-catalog-list", CATALOG.map((entry) => kit.row(`cat-${entry.id}`, [
+                kit.words(entry.name, I18n.T(entry.desc)),
+                configured.has(entry.name)
                     ? ui.badge({ text: I18n.T("catAdded"), variant: "success" })
-                    : ui.button({ key: `cat-${entry.id}-add`, text: I18n.T("add"), size: "small", icon: "plus", disabled: store.busy, onPress: () => openPreset(entry) }),
-            ]);
-        });
-        return ui.col({ key: "mcp-catalog", w: "full", gap: 6, pt: 6 }, [
-            ui.text(I18n.T("catTitle"), TITLE),
-            ui.text(I18n.T("catDesc"), MUTED),
-            ui.col({ key: "mcp-catalog-list", w: "full", radius: 8, fill: "surface-1", border: "border-weak" }, ruled(rows)),
+                    : ui.button({ key: `cat-${entry.id}-add`, text: I18n.T("add"), variant: "neutral", disabled: store.busy, onPress: () => openPreset(entry) }),
+            ]))),
         ]);
     }
 
@@ -265,42 +213,34 @@ module.exports = function install(env) {
 
     function serverForm() {
         const f = form.mcp;
+        const remote = f.type === "remote";
         const name = ed.mcpName.Text().trim();
         const target = ed.mcpTarget.Text().trim();
-        const validTarget = f.type === "remote" ? /^https?:\/\/\S+$/.test(target) : splitCommand(target).length > 0;
+        const validTarget = remote ? /^https?:\/\/\S+$/.test(target) : splitCommand(target).length > 0;
         const blank = BLANK.test(target) || BLANK.test(ed.mcpPairs.Text());
-        const valid = SERVER_NAME.test(name) && validTarget && !blank;
-        return card("mcp-form", [
-            ui.text(f.editing ? I18n.T("mcpEdit", { name: f.editing }) : I18n.T("mcpNew"), TITLE),
-            ui.field({ key: "mcp-name", editor: ed.mcpName, placeholder: I18n.T("mcpNamePlaceholder"), label: I18n.T("mcpName"), w: "full", size: "small", disabled: !!f.editing, invalid: name !== "" && !SERVER_NAME.test(name) }),
-            ui.segmented({
+        const targetLabel = I18n.T(remote ? "mcpUrl" : "mcpCommand");
+        const pairsLabel = I18n.T(remote ? "mcpHeaders" : "mcpEnv");
+        return kit.formSection("mcp-form", f.editing ? I18n.T("mcpEdit", { name: f.editing }) : I18n.T("mcpNew"), [
+            kit.labelled("mcp-name", I18n.T("mcpName"), kit.input("mcp-name", ed.mcpName, I18n.T("mcpName"), { placeholder: I18n.T("mcpNamePlaceholder"), disabled: !!f.editing, invalid: name !== "" && !SERVER_NAME.test(name) })),
+            ui.settingsRow({ id: "mcp-type-row", title: I18n.T("mcpType") }, ui.segmented({
                 key: "mcp-type",
                 value: f.type,
                 items: [{ id: "local", label: I18n.T("mcpLocal") }, { id: "remote", label: I18n.T("mcpRemote") }],
                 onChange: (ev) => { f.type = ev.value; redraw(); },
-            }),
-            ui.text(f.type === "remote" ? I18n.T("mcpRemoteHelp") : I18n.T("mcpLocalHelp"), MUTED),
-            ui.field({ key: "mcp-target", editor: ed.mcpTarget, mono: true, placeholder: f.type === "remote" ? "https://example.com/mcp" : "npx -y @modelcontextprotocol/server-github", label: f.type === "remote" ? I18n.T("mcpUrl") : I18n.T("mcpCommand"), w: "full", size: "small", invalid: target !== "" && !validTarget }),
-            ui.field({ key: "mcp-pairs", editor: ed.mcpPairs, multiline: true, mono: true, placeholder: f.type === "remote" ? "Authorization=Bearer …" : "GITHUB_TOKEN=…", label: f.type === "remote" ? I18n.T("mcpHeaders") : I18n.T("mcpEnv"), w: "full", minH: 64 }),
-            ui.text(f.type === "remote" ? I18n.T("mcpHeadersHelp") : I18n.T("mcpEnvHelp"), MUTED),
-            blank ? ui.text(I18n.T("catBlank"), Object.assign({}, MUTED, { color: "status-warning" })) : null,
-            ui.row({ key: "mcp-form-actions", w: "full", align: "center", gap: 8 }, [
-                ui.row({ grow: 1 }, []),
-                ui.button({ key: "mcp-cancel", text: I18n.T("cancel"), size: "small", variant: "ghost", onPress: () => { form.mcp = null; redraw(); } }),
-                ui.button({
-                    key: "mcp-save",
-                    text: I18n.T("save"),
-                    size: "small",
-                    variant: "primary",
-                    disabled: store.busy || !valid,
-                    onPress: () => {
-                        const body = { scope: f.scope, name, config: serverConfig(f) };
-                        form.mcp = null;
-                        mutate("PUT", "/mcp", body, I18n.T("mcpSaved", { name }));
-                    },
-                }),
-            ]),
-        ]);
+            })),
+            kit.labelled("mcp-target", targetLabel, kit.input("mcp-target", ed.mcpTarget, targetLabel, { mono: true, placeholder: remote ? "https://example.com/mcp" : "npx -y @modelcontextprotocol/server-github", invalid: target !== "" && !validTarget }), I18n.T(remote ? "mcpRemoteHelp" : "mcpLocalHelp")),
+            kit.labelled(
+                "mcp-pairs",
+                pairsLabel,
+                kit.input("mcp-pairs", ed.mcpPairs, pairsLabel, { multiline: true, mono: true, placeholder: remote ? "Authorization=Bearer …" : "GITHUB_TOKEN=…", minH: 64 }),
+                I18n.T(remote ? "mcpHeadersHelp" : "mcpEnvHelp"),
+                blank ? [ui.text(I18n.T("catBlank"), Object.assign({}, MUTED, { color: "status-warning" }))] : [],
+            ),
+        ], kit.formActions("mcp", SERVER_NAME.test(name) && validTarget && !blank, () => { form.mcp = null; redraw(); }, () => {
+            const body = { scope: f.scope, name, config: serverConfig(f) };
+            form.mcp = null;
+            mutate("PUT", "/mcp", body, I18n.T("mcpSaved", { name }));
+        }));
     }
 
     // `/api/mcp` lists `{ name, status: { status, error? } }`.
@@ -323,146 +263,122 @@ module.exports = function install(env) {
         return ui.badge({ text: I18n.T(label), variant, label: status.error || undefined });
     }
 
+    function serverRow(server, live) {
+        const id = `mcp-${server.scope}-${server.name}`;
+        const config = server.config || {};
+        // A server switched off reads as off, whatever its last run left behind.
+        const status = config.disabled === true ? { status: "disabled" } : stateOf(live);
+        const detail = config.type === "remote" ? config.url || "" : joinCommand(Array.isArray(config.command) ? config.command : []);
+        return kit.row(id, [
+            kit.words(server.name, [
+                ui.text(detail, MONO),
+                status && status.status === "needs_auth" ? ui.text(I18n.T("mcpAuthHint"), MUTED) : null,
+                status && status.status === "failed" && status.error ? ui.text(status.error, Object.assign({}, MUTED, { color: "status-danger" })) : null,
+            ], [statusBadge(status)]),
+            status && status.status === "needs_auth"
+                ? ui.button({ key: `${id}-signin`, text: I18n.T("mcpSignIn"), variant: "neutral", onPress: () => env.Commands.Run("details.mcp-sign-in", JSON.stringify({ name: server.name, directory: store.directory || "" })) })
+                : null,
+            kit.entryActions(id, () => openServer(server), () => mutate("POST", "/mcp/remove", { scope: server.scope, name: server.name }, I18n.T("mcpRemoved", { name: server.name }))),
+            ui.switch({
+                key: `${id}-enabled`,
+                checked: config.disabled !== true,
+                label: I18n.T("mcpEnabled"),
+                disabled: store.busy,
+                onChange: () => mutate("PUT", "/mcp", { scope: server.scope, name: server.name, config: Object.assign({}, config, { disabled: config.disabled !== true }) }),
+            }),
+        ]);
+    }
+
     function mcpTab() {
+        if (form.mcp) {
+            return serverForm();
+        }
         const all = store.snapshot.servers || [];
         const servers = all.filter((s) => s.scope === scope());
         const statuses = new Map(store.statuses.map((s) => [s.name, s]));
         const configured = new Set(all.map((s) => s.name));
-        const rows = servers.map((server) => {
-            const id = `mcp-${server.scope}-${server.name}`;
-            const config = server.config || {};
-            // A server switched off reads as off, whatever its last run left behind.
-            const status = config.disabled === true ? { status: "disabled" } : stateOf(statuses.get(server.name));
-            const detail = config.type === "remote" ? config.url || "" : joinCommand(Array.isArray(config.command) ? config.command : []);
-            return card(id, [
-                ui.row({ key: `${id}-head`, w: "full", align: "center", gap: 8 }, [
-                    ui.text(server.name, BODY),
-                    statusBadge(status),
-                    ui.row({ grow: 1 }, []),
-                    ui.switch({
-                        key: `${id}-enabled`,
-                        checked: config.disabled !== true,
-                        label: I18n.T("mcpEnabled"),
-                        disabled: store.busy,
-                        onChange: () => mutate("PUT", "/mcp", { scope: server.scope, name: server.name, config: Object.assign({}, config, { disabled: config.disabled !== true }) }),
-                    }),
-                    ui.button({ key: `${id}-edit`, text: I18n.T("edit"), size: "small", variant: "ghost", disabled: store.busy, onPress: () => openServer(server) }),
-                    confirmButton(id, () => mutate("POST", "/mcp/remove", { scope: server.scope, name: server.name }, I18n.T("mcpRemoved", { name: server.name }))),
-                ]),
-                ui.text(detail, MONO),
-                status && status.status === "needs_auth"
-                    ? ui.row({ key: `${id}-auth`, w: "full", align: "center", gap: 8 }, [
-                        ui.text(I18n.T("mcpAuthHint"), Object.assign({ grow: 1 }, MUTED)),
-                        ui.button({ key: `${id}-signin`, text: I18n.T("mcpSignIn"), size: "small", onPress: () => env.Commands.Run("details.mcp-sign-in", JSON.stringify({ name: server.name, directory: store.directory || "" })) }),
-                    ])
-                    : null,
-                status && status.status === "failed" && status.error ? ui.text(status.error, Object.assign({}, MUTED, { color: "status-danger" })) : null,
-            ]);
-        });
         const project = scope() === "project";
         const others = project ? [] : store.statuses.filter((s) => !configured.has(s.name));
-        return ui.col({ key: "tab-mcp", w: "full", gap: 10 }, [
-            sectionHead("mcp-head", I18n.T("mcpTitle", { count: servers.length }), form.mcp ? null : ui.button({ key: "mcp-new", text: I18n.T("mcpNew"), size: "small", icon: "plus", onPress: () => openServer(null) })),
-            ui.text(I18n.T(project ? "mcpProjectDesc" : "mcpDesc"), MUTED),
-            form.mcp ? serverForm() : null,
-        ]
-            .concat(rows.length > 0 ? rows : [card("mcp-empty", [ui.text(I18n.T("mcpEmpty"), MUTED)])])
-            .concat(others.length > 0 ? [ui.text(I18n.T("mcpOthers"), Object.assign({}, MUTED, { pt: 6 }))] : [])
-            .concat(others.map((s) => ui.row({ key: `mcp-other-${s.name}`, w: "full", align: "center", gap: 8, px: 12 }, [ui.text(s.title || s.name, BODY), statusBadge(stateOf(s))])))
-            .concat(project ? [sharedHint("mcpSharedHint", "mcp")] : [])
-            .concat(form.mcp ? [] : [catalogSection(configured)]));
+        return ui.col({ key: "tab-mcp", w: "full", gap: 32 }, [
+            kit.section("mcp-own", {
+                title: I18n.T("tabMcp"),
+                count: servers.length,
+                description: I18n.T(project ? "mcpProjectDesc" : "mcpDesc"),
+                action: kit.addButton("mcp-new", I18n.T("mcpNew"), () => openServer(null)),
+            }, [servers.length > 0 ? kit.list("mcp-list", servers.map((s) => serverRow(s, statuses.get(s.name)))) : kit.empty("mcp-empty", I18n.T("mcpEmpty"))]),
+            others.length === 0 ? null : kit.section("mcp-others", { title: I18n.T("mcpOthers"), count: others.length, description: I18n.T("mcpOthersDesc") }, [
+                kit.list("mcp-others-list", others.map((s) => kit.row(`mcp-other-${s.name}`, [kit.words(s.title || s.name), statusBadge(stateOf(s))]))),
+            ]),
+            project ? kit.shared("mcpSharedHint", "mcp") : null,
+            catalogSection(configured),
+        ]);
     }
 
     // ---- Plugins ----
     function pluginsTab() {
         const plugins = (store.snapshot.plugins || []).filter((p) => p.scope === scope());
         const name = ed.plugin.Text().trim();
-        const rows = plugins.map((p) => {
-            const id = `plugin-${p.scope}-${p.package}`;
-            return card(id, [
-                ui.row({ key: `${id}-head`, w: "full", align: "center", gap: 8 }, [
-                    ui.text(p.package, Object.assign({ mono: true, shrink: true, minW: 0, truncate: true }, BODY)),
-                    ui.row({ grow: 1 }, []),
-                    confirmButton(id, () => mutate("POST", "/plugin/remove", { scope: p.scope, package: p.package }, I18n.T("pluginRemoved", { name: p.package }))),
-                ]),
-            ]);
-        });
-        return ui.col({ key: "tab-plugins", w: "full", gap: 10 }, [
-            sectionHead("plugins-head", I18n.T("pluginsTitle", { count: plugins.length })),
-            ui.text(I18n.T("pluginsDesc"), MUTED),
-            card("plugin-add", [
-                ui.field({ key: "plugin-name", editor: ed.plugin, mono: true, placeholder: I18n.T("pluginPlaceholder"), label: I18n.T("pluginName"), w: "full", size: "small", onSubmit: () => add() }),
-                ui.row({ key: "plugin-add-actions", w: "full", align: "center", gap: 8 }, [
-                    ui.row({ grow: 1 }, []),
-                    ui.button({ key: "plugin-add-btn", text: I18n.T("add"), size: "small", variant: "primary", disabled: store.busy || name === "", onPress: () => add() }),
-                ]),
-            ]),
-        ].concat(rows.length > 0 ? rows : [card("plugins-empty", [ui.text(I18n.T("pluginsEmpty"), MUTED)])])
-            .concat(scope() === "project" ? [sharedHint("pluginsSharedHint", "plugins")] : []));
-
-        function add() {
+        const add = () => {
             if (name === "") {
                 return;
             }
             ed.plugin.SetText("");
             mutate("PUT", "/plugin", { scope: scope(), package: name }, I18n.T("pluginAdded", { name }));
-        }
+        };
+        const rows = plugins.map((p) => {
+            const id = `plugin-${p.scope}-${p.package}`;
+            return kit.row(id, [
+                kit.words(p.package),
+                kit.entryActions(id, null, () => mutate("POST", "/plugin/remove", { scope: p.scope, package: p.package }, I18n.T("pluginRemoved", { name: p.package }))),
+            ]);
+        });
+        return ui.col({ key: "tab-plugins", w: "full", gap: 32 }, [
+            kit.section("plugins-own", { title: I18n.T("tabPlugins"), count: plugins.length, description: I18n.T("pluginsDesc") }, [
+                kit.list("plugins-list", (rows.length > 0 ? rows : [kit.row("plugins-empty", [ui.text(I18n.T("pluginsEmpty"), MUTED)])]).concat([
+                    kit.row("plugin-add", [
+                        ui.col({ grow: 1, shrink: true, minW: 0 }, [kit.input("plugin-name", ed.plugin, I18n.T("pluginName"), { mono: true, placeholder: I18n.T("pluginPlaceholder"), onSubmit: add })]),
+                        ui.button({ key: "plugin-add-btn", text: I18n.T("add"), variant: "neutral", disabled: store.busy || name === "", onPress: add }),
+                    ]),
+                ])),
+            ]),
+            scope() === "project" ? kit.shared("pluginsSharedHint", "plugins") : null,
+        ]);
     }
 
     // ---- Page ----
+    const danger = (text) => ui.text(text, Object.assign({}, MUTED, { color: "status-danger" }));
+
+    function content() {
+        if (store.snapshot) {
+            const open = { skills: skills.tab, agents: agents.tab, memory: memory.tab, mcp: mcpTab, plugins: pluginsTab }[store.tab] || instructionsTab;
+            return open();
+        }
+        if (store.error && !store.loading) {
+            return ui.col({ key: "load-failed", w: "full", gap: 16, align: "start" }, [
+                danger(I18n.T("loadFailed", { error: store.error })),
+                ui.button({ key: "load-retry", text: I18n.T("retry"), variant: "neutral", onPress: () => task.spawn(() => load(store.directory)) }),
+            ]);
+        }
+        return ui.text(I18n.T("loading"), MUTED);
+    }
+
     function body() {
         const snap = store.snapshot;
         if (snap && store.directory && !snap.project) {
-            return ui.col({ key: "personalize-page", w: "full", gap: 14 }, [card("no-project", [sharedHint("noProject", "instructions")])]);
+            return kit.shared("noProject", "instructions");
         }
-        const mine = (list) => {
-            const count = (list || []).filter((item) => item.scope === scope()).length;
-            return count > 0 ? String(count) : undefined;
-        };
-        const tabs = ui.tabs({
-            key: "personalize-tabs",
-            variant: "pill",
-            value: store.tab,
-            items: [
-                { id: "instructions", label: I18n.T("tabInstructions") },
-                { id: "agents", label: I18n.T("tabAgents"), badge: mine(snap && snap.agents) },
-                { id: "skills", label: I18n.T("tabSkills"), badge: mine(snap && snap.skills) },
-                { id: "memory", label: I18n.T("tabMemory"), badge: mine(snap && snap.memory && snap.memory.flatMap((item) => item.notes.map(() => item))) },
-                { id: "mcp", label: I18n.T("tabMcp"), badge: mine(snap && snap.servers) },
-                { id: "plugins", label: I18n.T("tabPlugins"), badge: mine(snap && snap.plugins) },
-            ],
-            onChange: (ev) => {
-                store.tab = ev.value;
-                form.confirm = null;
-                redraw();
-            },
-        });
-        let content;
-        if (!snap) {
-            content = store.error && !store.loading
-                ? ui.col({ key: "load-failed", w: "full", gap: 8, align: "start" }, [
-                    ui.text(I18n.T("loadFailed", { error: store.error }), Object.assign({}, MUTED, { color: "status-danger" })),
-                    ui.button({ key: "load-retry", text: I18n.T("retry"), size: "small", onPress: () => task.spawn(() => load(store.directory)) }),
-                ])
-                : ui.text(I18n.T("loading"), MUTED);
-        } else if (store.tab === "skills") {
-            content = skills.tab();
-        } else if (store.tab === "agents") {
-            content = agents.tab();
-        } else if (store.tab === "memory") {
-            content = memory.tab();
-        } else if (store.tab === "mcp") {
-            content = mcpTab();
-        } else if (store.tab === "plugins") {
-            content = pluginsTab();
-        } else {
-            content = instructionsTab();
-        }
-        return ui.col({ key: "personalize-page", w: "full", gap: 14 }, [
-            snap && !snap.editable ? ui.text(I18n.T("readOnly"), Object.assign({}, MUTED, { color: "status-warning" })) : null,
-            store.error && snap ? ui.text(I18n.T("loadFailed", { error: store.error }), Object.assign({}, MUTED, { color: "status-danger" })) : null,
-            tabs,
-            content,
+        const tabs = [["instructions", "tabInstructions"], ["agents", "tabAgents"], ["skills", "tabSkills"], ["memory", "tabMemory"], ["mcp", "tabMcp"], ["plugins", "tabPlugins"]];
+        return ui.col({ key: "personalize-page", w: "full", gap: 32 }, [
+            ui.col({ key: "personalize-top", w: "full", gap: 16 }, [
+                snap && !snap.editable ? ui.text(I18n.T("readOnly"), Object.assign({}, MUTED, { color: "status-warning" })) : null,
+                store.error && snap ? danger(I18n.T("loadFailed", { error: store.error })) : null,
+                kit.tabs(tabs.map(([id, label]) => ({ id, label: I18n.T(label) })), store.tab, (id) => {
+                    store.tab = id;
+                    form.confirm = null;
+                    redraw();
+                }),
+            ]),
+            content(),
         ]);
     }
 

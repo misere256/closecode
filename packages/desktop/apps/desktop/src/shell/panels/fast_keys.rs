@@ -352,6 +352,7 @@ pub(super) struct WatchedFastKey {
     new_worktree: (u64, u64),
     catalog: (u64, u64),
     catalogs_stamp: (u64, u64),
+    model_prefs: u64,
     picker_open: Option<&'static str>,
     source: (u64, u64),
     composer: (u64, u64),
@@ -496,6 +497,7 @@ pub(super) fn capture_watched_fast_key(app: &App, signal_mask: u32) -> WatchedFa
         },
         catalog: if watch_models { tracked_stamp(&app.composer_ext.pickers.catalog) } else { (0, 0) },
         catalogs_stamp: if watch_models { app.catalogs_stamp() } else { (0, 0) },
+        model_prefs: if watch_models { app.composer_ext.pickers.prefs.stamp() } else { 0 },
         picker_open: if signal_mask & WATCH_PICKER != 0 {
             app.composer_ext.pickers.open().map(crate::pickers::Kind::key)
         } else {
@@ -633,6 +635,7 @@ pub(super) fn plugin_watched_stamp(app: &App) -> (u64, u32) {
         (
             tracked_stamp(&app.composer_ext.pickers.catalog),
             app.catalogs_stamp(),
+            app.composer_ext.pickers.prefs.stamp(),
         )
             .hash(&mut h);
     }

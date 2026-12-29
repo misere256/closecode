@@ -651,7 +651,7 @@ pub(super) fn paint_drag(pk: &mut Pickers, key: &str, shown: bool, d: &mut Drag,
         return tx.live_only();
     };
     tx.instant();
-    pk.prefs.set_visibility(
+    pk.set_shown(
         effects.iter().map(|effect| effect.key.as_str()),
         first.visible,
     );

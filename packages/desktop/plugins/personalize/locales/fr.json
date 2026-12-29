@@ -42,7 +42,6 @@
   "skillBodyPlaceholder": "Les étapes à suivre, en Markdown.",
   "skillSaved": "Skill @{{name}} enregistré",
   "skillRemoved": "Skill @{{name}} supprimé",
-  "mcpTitle": "Serveurs MCP ({{count}})",
   "mcpDesc": "Des outils externes (GitHub, bases de données, navigateur…) que l'agent peut utiliser, avec tous les comptes et tous les modèles.",
   "mcpEmpty": "Aucun serveur MCP configuré ici.",
   "mcpNew": "Ajouter un serveur",
@@ -69,8 +68,7 @@
   "mcpNeedsAuth": "Connexion requise",
   "mcpAuthHint": "Ce serveur demande de vous connecter à votre compte chez lui : votre navigateur s'ouvre pour cela.",
   "mcpSignIn": "Se connecter",
-  "mcpOthers": "Ajoutés par une autre source (fichier .mcp.json, plugin, compte) :",
-  "pluginsTitle": "Plugins ({{count}})",
+  "mcpOthers": "Autres serveurs MCP",
   "pluginsDesc": "Des paquets npm qui ajoutent des outils, des fournisseurs ou des comportements au serveur. N'installez que des plugins de confiance : ils s'exécutent sur votre machine.",
   "pluginsEmpty": "Aucun plugin ajouté.",
   "pluginName": "Paquet",
@@ -108,7 +106,6 @@
   "projectHint": "Pour un seul projet : « Instructions du projet… » dans le menu + d'une conversation, ou Projets › le projet › Personnalisation.",
   "noDescription": "Sans description",
   "skillsFind": "Rechercher un skill ou une commande",
-  "skillsNone": "Aucun résultat.",
   "skillsOwn": "Vos skills",
   "skillsProject": "Skills de ce projet",
   "skillsProjectDesc": "Des savoir-faire propres à ce projet, enregistrés dans son dossier .opencode/skills.",
@@ -230,5 +227,10 @@
   "noteTextPlaceholder": "Ce que les agents doivent retenir. Les premiers mots servent de résumé.",
   "noteSaved": "Note enregistrée",
   "noteRemoved": "Note supprimée",
-  "noteTooLarge": "Trop longue pour être modifiée ici."
+  "noteTooLarge": "Trop longue pour être modifiée ici.",
+  "clear": "Effacer",
+  "noResults": "Aucun résultat pour « {{query}} »",
+  "sharedTitle": "Commun à tous les projets",
+  "mcpType": "Type",
+  "mcpOthersDesc": "Ajoutés par une autre source : un fichier .mcp.json, un plugin ou un compte."
 }

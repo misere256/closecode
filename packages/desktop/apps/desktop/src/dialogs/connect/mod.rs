@@ -275,7 +275,17 @@ impl ConnectHost for App {
     fn finish_picker_batch(&mut self) { self.composer_ext.pickers.sync_model_groups(); }
     fn reveal_models(&mut self, keys: &[String]) {
         crate::model_prefs::ensure_loaded(self);
-        self.composer_ext.pickers.prefs.set_visibility(keys.iter().map(String::as_str), true);
+        let pickers = &mut self.composer_ext.pickers;
+        // CloseCode (see FORK.md): another account, or a new sign-in, doesn't switch back on the models the user
+        // switched off, unless that leaves none of the provider's.
+        let off = |key: &str| pickers.prefs.visibility(key) == Some(false);
+        let kept: Vec<&str> = keys.iter().map(String::as_str).filter(|key| !off(key)).collect();
+        let shown = if kept.is_empty() { keys.iter().map(String::as_str).collect() } else { kept };
+        pickers.set_shown(shown, true);
+    }
+
+    fn model_listed(&self, model: &opencode_kit::model::Model) -> bool {
+        self.composer_ext.pickers.listed(model)
     }
 
     fn apply_connected_model(&mut self, key: &str, variant: Option<&str>, scope: Option<&str>, tx: &mut Tx) {

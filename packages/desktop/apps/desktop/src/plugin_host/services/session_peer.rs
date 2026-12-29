@@ -511,7 +511,7 @@ pub(super) fn build_theme(ctx: &mut HostCtx<'_>, vmx: &Rc<Vmx>, obj: Val) -> JsR
     lazy_signals(ctx, vmx, obj, theme_binding::SERVICE, theme_binding::SIGNALS)
 }
 
-type ModelsVersionCache = (opencode_kit::servers::ServerKey, (u64, u64), (u64, u64), u64);
+type ModelsVersionCache = (opencode_kit::servers::ServerKey, (u64, u64), (u64, u64, u64), u64);
 
 thread_local! {
     static MODELS_VERSION: std::cell::RefCell<Option<ModelsVersionCache>> = const { std::cell::RefCell::new(None) };
@@ -523,7 +523,10 @@ pub fn models_version(app: &App) -> u64 {
     // Register `Tracked` subscriptions on both catalog cells even on cache hit (`Dep::Models`).
     let p = &**catalog;
     let cat_stamp = (rune::Tracked::id(catalog), rune::Tracked::version(catalog));
-    let prov_stamp = app.catalogs_stamp();
+    let (prov_id, prov_ver) = app.catalogs_stamp();
+    let pickers = &app.composer_ext.pickers;
+    // CloseCode (see FORK.md): the prefs decide which models are listed, and which id stands for one.
+    let prov_stamp = (prov_id, prov_ver, pickers.prefs.stamp());
     let server = crate::servers::runtime::active(app);
     if let Some(ver) = MODELS_VERSION.with_borrow(|c| {
         c.as_ref()
@@ -535,7 +538,7 @@ pub fn models_version(app: &App) -> u64 {
     let mut h = std::hash::DefaultHasher::new();
     (p.models.len(), p.limits.len(), p.paid.len(), p.providers.len()).hash(&mut h);
     for m in &p.models {
-        (m.provider(), m.id(), &m.name, m.free()).hash(&mut h);
+        (m.provider(), m.id(), &m.name, m.free(), pickers.visible(m), pickers.row_of(m, "").id()).hash(&mut h);
     }
     if let Some(infos) = app.provider_infos(None) {
         infos.len().hash(&mut h);
@@ -615,7 +618,8 @@ impl models_binding::Service for ModelsHost {
         // Encode directly instead of rooting a per-server `TypedVal::snapshot("models:<srv>")`
         // array in the VM heap; callers (`plugins/usage`) scan transiently and drop the list.
         let list = with_app("Models.List", |app| {
-            let p = &app.composer_ext.pickers.catalog;
+            let pickers = &app.composer_ext.pickers;
+            let p = &pickers.catalog;
             let infos = app.provider_infos(None).unwrap_or_default();
             let integrations: rustc_hash::FxHashMap<&str, &str> = infos
                 .iter()
@@ -631,6 +635,8 @@ impl models_binding::Service for ModelsHost {
                     integration: integrations.get(m.provider()).map(|s| (*s).to_owned()),
                     free: m.free(),
                     paid: p.paid.contains(&m.key),
+                    listed: !m.is_speed() && pickers.visible(m),
+                    row: pickers.row_of(m, "").id().to_owned(),
                 })
                 .collect())
         })?;

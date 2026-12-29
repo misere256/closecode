@@ -3,7 +3,7 @@
 // over a session whose account reached a limit (`GET` / `PUT /api/experimental/rotation`, read by
 // `packages/core/src/account-rotation.ts`). Accounts are reordered by dragging them, or with the arrows beside each;
 // a switch per account keeps it out of the automatic switch (it stays available in the composer's account pill),
-// and menus choose the model, and its reasoning level, an account serves when it takes over from another provider's
+// and one menu chooses the model, and its reasoning level, an account serves when it takes over from another provider's
 // account. A switch at the top turns automatic switching off altogether. Every change is saved at once.
 
 const ui = require("@opencode/ui");
@@ -12,6 +12,9 @@ const NAME = Object.freeze({ size: 13, lineHeight: 18, color: "text-strong", wei
 const DETAIL = Object.freeze({ size: 12, lineHeight: 16, color: "text-muted", truncate: true, shrink: true, minW: 0 });
 const MUTED = Object.freeze({ size: 13, lineHeight: 18, color: "text-muted", w: "full", wrap: true });
 const RANK = Object.freeze({ size: 12, lineHeight: 16, color: "text-muted", tabular: true });
+const SERVES = Object.freeze({ size: 13, lineHeight: 16, color: "text-strong", truncate: true, shrink: true, minW: 0 });
+// The model of every account starts at the same place, whatever the length of its name.
+const SERVES_W = 216;
 const DRAG_GROUP = "closecode-rotation";
 // An account's model menu value for "the provider's first model".
 const DEFAULT_MODEL = "";
@@ -22,8 +25,9 @@ module.exports = function install(env) {
     const { ctx, I18n, Server, machine, state, currentServer, methodText, problemText, reconnect, untilText } = env;
     const Toast = ctx.GetService("Toast");
     const Layout = ctx.GetService("Layout");
+    const Menu = ctx.GetService("Menu");
     const changed = ctx.CreateSignal();
-    const models = require("./models")(I18n);
+    const models = require("./models")(I18n, ctx, redraw);
 
     // `phase`: idle (nothing read yet), loading, ready, failed. `info`: the server's rotation. `saving`: a save runs.
     const store = { phase: "idle", info: null, error: null, readAt: 0, saving: false, dragging: null };
@@ -138,43 +142,83 @@ module.exports = function install(env) {
         return ref ? `${ref.providerID}/${ref.id}` : DEFAULT_MODEL;
     }
 
-    // What the account serves with, on a line of its own under its name.
+    // What the account serves with, in one control as in the composer: the model, its level when one was chosen, and
+    // a menu for both.
     function modelMenu(entry, index) {
         const choices = (store.info.models && store.info.models[entry.integrationID]) || [];
         if (choices.length === 0) {
             return null;
         }
-        const options = [{ value: DEFAULT_MODEL, label: I18n.T("rotationModelDefault", { model: models.plain(choices[0].name) }) }];
-        for (const choice of choices) {
-            options.push({ value: modelKey(choice.ref), label: models.label(choice.name) });
-        }
-        // A model its provider no longer lists: shown until the user picks another.
-        if (!options.some((option) => option.value === modelKey(entry.model))) {
-            options.push({ value: modelKey(entry.model), label: entry.model.id });
-        }
-        const used = entry.model ? choices.find((choice) => modelKey(choice.ref) === modelKey(entry.model)) : choices[0];
+        const current = modelKey(entry.model);
+        const used = entry.model ? choices.find((choice) => modelKey(choice.ref) === current) : choices[0];
+        // A model its provider no longer lists shows by its id until the user picks another.
+        const name = used ? models.plain(used.name) : entry.model.id;
+        const byDefault = I18n.T("rotationModelDefault", { model: models.plain(choices[0].name) });
+        const variants = (used && used.variants) || [];
+        const variant = entry.model && variants.includes(entry.model.variant) ? entry.model.variant : null;
+        const level = variant ? models.level(variant) : I18n.T("reasoningDefault");
+        const reasoning = I18n.T("rotationReasoning", { level });
+        const described = [I18n.T("rotationServes", { model: entry.model ? name : byDefault })].concat(variants.length > 0 ? [reasoning] : []).join(" · ");
         const off = store.saving || !entry.enabled;
-        const reasoning = models.levels(`rotation-reasoning-${entry.credentialID}`, used && used.variants, entry.model && entry.model.variant, off, (variant) => {
-            // A level belongs to a model: picking one keeps the account on the model shown.
-            update(index, { model: Object.assign({}, used.ref, variant ? { variant } : {}) });
-        });
-        return ui.row({ key: `rotation-serves-${entry.credentialID}`, w: "full", align: "center", gap: 8, pl: 44 }, [ui.text(I18n.T("rotationModel"), DETAIL), ui.select({
-            key: `rotation-model-${entry.credentialID}`,
-            label: I18n.T("rotationModel"),
-            value: modelKey(entry.model),
-            options,
-            disabled: off,
-            w: 260,
-            shrink: true,
-            minW: 120,
-            onChange: (event) => {
-                if (!event || typeof event.value !== "string" || event.value === modelKey(entry.model)) {
-                    return;
-                }
-                const chosen = choices.find((choice) => modelKey(choice.ref) === event.value);
+        const key = `rotation-model-${entry.credentialID}`;
+        const choose = async () => {
+            const options = [{ value: DEFAULT_MODEL, label: byDefault }]
+                .concat(models.offered(choices, current).map((choice) => ({ value: modelKey(choice.ref), label: models.label(choice.name) })));
+            if (!options.some((option) => option.value === current)) {
+                options.push({ value: current, label: name });
+            }
+            const picked = await Menu.OpenAsync({
+                anchorKey: key,
+                label: I18n.T("rotationModel"),
+                // The menu's own width leaves the checked row too little room beside its check, which cuts a long name: allow
+                // 7 points a character and the row's padding and check.
+                minWidth: Math.min(420, Math.max(SERVES_W, 56 + 7 * Math.max(...options.map((option) => option.label.length)))),
+                items: [{ kind: "group", title: I18n.T("rotationModel") }]
+                    .concat(options.map((option) => ({ id: `model:${option.value}`, title: option.label, checked: option.value === current })))
+                    .concat(variants.length === 0 ? [] : [
+                        { kind: "separator" },
+                        {
+                            id: "reasoning",
+                            title: reasoning,
+                            children: [{ id: "level:", title: I18n.T("reasoningDefault"), checked: variant === null }]
+                                .concat(variants.map((id) => ({ id: `level:${id}`, title: models.level(id), checked: id === variant }))),
+                        },
+                    ]),
+            });
+            if (picked && picked.startsWith("model:") && picked !== `model:${current}`) {
+                const chosen = choices.find((choice) => `model:${modelKey(choice.ref)}` === picked);
                 update(index, { model: chosen ? chosen.ref : null });
-            },
-        }), reasoning && ui.text(I18n.T("reasoning"), DETAIL), reasoning]);
+            }
+            if (picked && picked.startsWith("level:") && picked !== `level:${variant || ""}`) {
+                // A level belongs to a model: picking one keeps the account on the model shown.
+                const wanted = picked.slice("level:".length);
+                update(index, { model: Object.assign({}, used.ref, wanted ? { variant: wanted } : {}) });
+            }
+        };
+        return ui.row({
+            key,
+            role: "button",
+            label: described,
+            help: described,
+            h: 24,
+            maxW: SERVES_W,
+            minW: 0,
+            shrink: true,
+            px: 8,
+            gap: 4,
+            align: "center",
+            radius: 4,
+            hover: "surface-hover",
+            press: "surface-press",
+            hoverTransition: "instant",
+            menuTrigger: true,
+            disabled: off,
+            onPress: choose,
+        }, [
+            ui.text(name, SERVES),
+            variant ? ui.text(level, Object.assign({}, SERVES, { color: "text-muted", shrink: false })) : null,
+            ui.icon("select-chevron", { size: 16, color: "icon-weak" }),
+        ]);
     }
 
     // The account's problem in full: the rotation only says there is one.
@@ -204,50 +248,52 @@ module.exports = function install(env) {
     function row(entry, index, count, now) {
         const busy = store.saving;
         const dragged = store.dragging === entry.credentialID;
-        const detail = [entry.provider, methodText(entry.method)];
         const problem = problemOf(entry);
+        const rankW = count > 9 ? 16 : 8;
+        const step = (key, icon, label, to) => ui.iconButton({
+            key: `rotation-${key}-${entry.credentialID}`,
+            icon,
+            label: I18n.T(label),
+            help: I18n.T(label),
+            w: 20,
+            h: 16,
+            size: "small",
+            variant: "ghost-muted",
+            disabled: busy || to < 0 || to >= count,
+            onPress: () => move(index, to),
+        });
         const head = ui.row({ key: `rotation-head-${entry.credentialID}`, w: "full", gap: 10, align: "center" }, [
             ui.icon("grip", { size: 14, color: "icon-weak" }),
-            ui.text(String(index + 1), RANK),
+            ui.text(String(index + 1), Object.assign({}, RANK, { minW: rankW })),
+            ui.icon(`provider:${entry.integrationID}`, { size: 16, color: "icon-base" }),
             ui.col({ grow: 1, shrink: true, minW: 0, gap: 2 }, [
-                ui.row({ gap: 6, align: "center", minW: 0 }, [ui.text(entry.label, NAME), status(entry, now)]),
-                ui.text(detail.join(" · "), DETAIL),
-                problem != null ? ui.text(problem, Object.assign({}, DETAIL, { truncate: false, wrap: true })) : null,
+                ui.row({ w: "full", gap: 6, align: "center", minW: 0 }, [ui.text(entry.label, NAME), status(entry, now)]),
+                ui.text([entry.provider, methodText(entry.method)].join(" · "), DETAIL),
             ]),
-            problem != null
-                ? ui.button({
-                    key: `rotation-reconnect-${entry.credentialID}`,
-                    text: I18n.T("reconnect"),
-                    size: "small",
-                    variant: "neutral",
-                    onPress: () => reconnect(entry.integrationID),
-                })
-                : null,
-            ui.iconButton({
-                key: `rotation-up-${entry.credentialID}`,
-                icon: "move-up",
-                label: I18n.T("rotationUp"),
-                size: "small",
-                variant: "ghost",
-                disabled: busy || index === 0,
-                onPress: () => move(index, index - 1),
-            }),
-            ui.iconButton({
-                key: `rotation-down-${entry.credentialID}`,
-                icon: "move-down",
-                label: I18n.T("rotationDown"),
-                size: "small",
-                variant: "ghost",
-                disabled: busy || index === count - 1,
-                onPress: () => move(index, index + 1),
-            }),
+            ui.row({ key: `rotation-serves-${entry.credentialID}`, w: "32%", maxW: SERVES_W, align: "center" }, [
+                problem == null
+                    ? modelMenu(entry, index)
+                    : ui.button({
+                        key: `rotation-reconnect-${entry.credentialID}`,
+                        text: I18n.T("reconnect"),
+                        size: "small",
+                        variant: "neutral",
+                        ml: 8,
+                        onPress: () => reconnect(entry.integrationID),
+                    }),
+            ]),
+            // Dragging is the usual way: the arrows show while the row is hovered or holds the focus.
+            ui.col({ key: `rotation-steps-${entry.credentialID}`, revealOnHover: true }, [
+                step("up", "move-up", "rotationUp", index - 1),
+                step("down", "move-down", "rotationDown", index + 1),
+            ]),
             ui.iconButton({
                 key: `rotation-account-${entry.credentialID}`,
                 icon: "settings-gear",
                 label: I18n.T("accountSettings", { account: entry.label }),
                 help: I18n.T("accountSettings", { account: entry.label }),
                 size: "small",
-                variant: "ghost",
+                variant: "ghost-muted",
                 onPress: () => env.openAccount(entry.integrationID, entry.credentialID),
             }),
             ui.switch({
@@ -264,8 +310,12 @@ module.exports = function install(env) {
             gap: 6,
             px: 12,
             py: 10,
+            hoverGroup: true,
             opacity: dragged ? 0.5 : entry.enabled ? 1 : 0.7,
-        }, [head, problem != null ? null : modelMenu(entry, index)]);
+        }, [
+            head,
+            problem != null ? ui.col({ w: "full", pl: 60 + rankW }, [ui.text(problem, Object.assign({}, DETAIL, { truncate: false, wrap: true, w: "full" }))]) : null,
+        ]);
         return ui.dropZone({
             key: `rotation-drop-${entry.credentialID}`,
             group: DRAG_GROUP,

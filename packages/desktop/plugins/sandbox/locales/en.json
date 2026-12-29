@@ -26,5 +26,6 @@
   "addFolder": "Add a folder",
   "remove": "Remove",
   "escape": "Only the agent's commands are affected, not your own terminals. The sandbox is Windows only.",
-  "cmdOpen": "Open permissions"
+  "cmdOpen": "Open permissions",
+  "commands": "Agent commands"
 }

@@ -74,6 +74,12 @@ impl SharedModels {
             .unwrap_or_default()
     }
 
+    /// Indices into `models` of the entries that are the model `key` under several ids; empty when it has one.
+    #[inline]
+    pub(crate) fn twin_indices(&self, key: &str) -> &[u32] {
+        self.0.twins.get(key).map_or(&[], |ids| ids)
+    }
+
     /// Temporary promotion (`experimental.promotion`) for `key`, if any.
     #[inline]
     pub fn promotion(&self, key: &str) -> Option<&ModelPromotion> {

@@ -5,8 +5,8 @@
 
 const ui = require("@opencode/ui");
 
-const NAME = Object.freeze({ size: 13, lineHeight: 18, color: "text-strong", mono: true, w: 184, truncate: true });
-const DETAIL = Object.freeze({ size: 13, lineHeight: 18, color: "text-muted", grow: 1, shrink: true, minW: 0, wrap: true, maxLines: 2 });
+const NAME = Object.freeze({ size: 13, lineHeight: 18, color: "text-chrome", mono: true, w: 184, truncate: true });
+const DETAIL = Object.freeze({ size: 13, weight: "regular", lineHeight: 18, tracking: -0.04, color: "text-muted", grow: 1, shrink: true, minW: 0, wrap: true, maxLines: 2 });
 const SKILL_NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 // What the built-in entries do, in the app's language: the server only describes them in English.
 const COMMANDS = Object.freeze({
@@ -30,13 +30,21 @@ function normalized(path) {
 
 module.exports = function install(env, kit) {
     const { ctx, I18n, store, Commands, Layout, mutate, redraw } = env;
-    const { TITLE, MUTED, card, ruled, sectionHead, confirmButton, form } = kit;
+    const { form } = kit;
     const ed = {
         skillName: ctx.CreateEditor(""),
         skillDesc: ctx.CreateEditor(""),
         skillBody: ctx.CreateEditor(""),
         find: ctx.CreateEditor(""),
     };
+    // As the app's own searches: Escape empties it, then leaves it.
+    ed.find.KeyPressed.Connect(() => {
+        if (ed.find.Text() === "") {
+            ed.find.Blur();
+            return;
+        }
+        ed.find.SetText("");
+    });
 
     function open(skill) {
         form.skill = skill ? { editing: skill.name } : { editing: null };
@@ -44,43 +52,27 @@ module.exports = function install(env, kit) {
         ed.skillDesc.SetText(skill ? skill.description : "");
         ed.skillBody.SetText(skill ? skill.body : "");
         redraw();
+        kit.focus(skill ? ed.skillDesc : ed.skillName);
     }
 
     function skillForm() {
         const f = form.skill;
         const name = ed.skillName.Text().trim();
         const valid = SKILL_NAME.test(name) && ed.skillDesc.Text().trim() !== "" && ed.skillBody.Text().trim() !== "";
-        return card("skill-form", [
-            ui.text(f.editing ? I18n.T("skillEdit", { name: f.editing }) : I18n.T("skillNew"), TITLE),
-            ui.field({ key: "skill-name", editor: ed.skillName, placeholder: I18n.T("skillNamePlaceholder"), label: I18n.T("skillName"), w: "full", size: "small", disabled: !!f.editing, invalid: name !== "" && !SKILL_NAME.test(name) }),
-            ui.text(I18n.T("skillNameHelp"), MUTED),
-            ui.field({ key: "skill-desc", editor: ed.skillDesc, placeholder: I18n.T("skillDescPlaceholder"), label: I18n.T("skillDesc"), w: "full", size: "small" }),
-            ui.field({ key: "skill-body", editor: ed.skillBody, multiline: true, placeholder: I18n.T("skillBodyPlaceholder"), label: I18n.T("skillBody"), w: "full", minH: 140 }),
-            ui.row({ key: "skill-form-actions", w: "full", align: "center", justify: "end", gap: 8 }, [
-                ui.button({ key: "skill-cancel", text: I18n.T("cancel"), size: "small", variant: "ghost", onPress: () => { form.skill = null; redraw(); } }),
-                ui.button({
-                    key: "skill-save",
-                    text: I18n.T("save"),
-                    size: "small",
-                    variant: "primary",
-                    disabled: store.busy || !valid,
-                    onPress: () => {
-                        const body = { scope: kit.scope(), name, description: ed.skillDesc.Text().trim(), body: ed.skillBody.Text() };
-                        form.skill = null;
-                        mutate("PUT", "/skill", body, I18n.T("skillSaved", { name }));
-                    },
-                }),
-            ]),
-        ]);
+        return kit.formSection("skill-form", f.editing ? I18n.T("skillEdit", { name: f.editing }) : I18n.T("skillNew"), [
+            kit.labelled("skill-name", I18n.T("skillName"), kit.input("skill-name", ed.skillName, I18n.T("skillName"), { placeholder: I18n.T("skillNamePlaceholder"), disabled: !!f.editing, invalid: name !== "" && !SKILL_NAME.test(name) }), I18n.T("skillNameHelp")),
+            kit.labelled("skill-desc", I18n.T("skillDesc"), kit.input("skill-desc", ed.skillDesc, I18n.T("skillDesc"), { placeholder: I18n.T("skillDescPlaceholder") })),
+            kit.labelled("skill-body", I18n.T("skillBody"), kit.input("skill-body", ed.skillBody, I18n.T("skillBody"), { multiline: true, placeholder: I18n.T("skillBodyPlaceholder"), minH: 180 })),
+        ], kit.formActions("skill", valid, () => { form.skill = null; redraw(); }, () => {
+            const body = { scope: kit.scope(), name, description: ed.skillDesc.Text().trim(), body: ed.skillBody.Text() };
+            form.skill = null;
+            mutate("PUT", "/skill", body, I18n.T("skillSaved", { name }));
+        }));
     }
 
     // One entry: its name in its own column, then at most two lines saying what it does.
     function line(key, name, detail, actions) {
-        return ui.row({ key, w: "full", align: "center", gap: 12, px: 12, py: 9 }, [
-            ui.text(name, NAME),
-            ui.text(detail || I18n.T("noDescription"), DETAIL),
-            actions ? ui.row({ key: `${key}-actions`, align: "center", gap: 4 }, actions) : null,
-        ]);
+        return kit.row(key, [ui.text(name, NAME), ui.text(detail || I18n.T("noDescription"), DETAIL), actions]);
     }
 
     // A section of entries matching the search: its title and count, what they are, and the entries in one card.
@@ -91,13 +83,8 @@ module.exports = function install(env, kit) {
         if (shown.length === 0 && (words !== "" || !empty)) {
             return null;
         }
-        return ui.col({ key, w: "full", gap: 8 }, [
-            sectionHead(`${key}-head`, `${title} (${shown.length})`, options && options.action),
-            ui.text(description, MUTED),
-            options && options.form,
-            shown.length > 0
-                ? ui.col({ key: `${key}-list`, w: "full", radius: 8, fill: "surface-1", border: "border-weak" }, ruled(shown.map((e) => line(e.key, e.name, e.detail, e.actions))))
-                : card(`${key}-empty`, [ui.text(empty, MUTED)]),
+        return kit.section(key, { title, count: shown.length, description, action: options && options.action }, [
+            shown.length > 0 ? kit.list(`${key}-list`, shown.map((e) => line(e.key, e.name, e.detail, e.actions))) : kit.empty(`${key}-empty`, empty),
         ]);
     }
 
@@ -108,10 +95,7 @@ module.exports = function install(env, kit) {
                 key: id,
                 name: `@${skill.name}`,
                 detail: skill.description,
-                actions: [
-                    ui.button({ key: `${id}-edit`, text: I18n.T("edit"), size: "small", variant: "ghost", disabled: store.busy, onPress: () => open(skill) }),
-                    confirmButton(id, () => mutate("POST", "/skill/remove", { scope: skill.scope, name: skill.name }, I18n.T("skillRemoved", { name: skill.name }))),
-                ],
+                actions: kit.entryActions(id, () => open(skill), () => mutate("POST", "/skill/remove", { scope: skill.scope, name: skill.name }, I18n.T("skillRemoved", { name: skill.name }))),
             };
         });
     }
@@ -132,6 +116,9 @@ module.exports = function install(env, kit) {
     }
 
     function tab() {
+        if (form.skill) {
+            return skillForm();
+        }
         const project = kit.scope() === "project";
         const own = (store.snapshot.skills || []).filter((s) => s.scope === kit.scope());
         const names = new Set((store.snapshot.skills || []).map((s) => s.name));
@@ -144,21 +131,16 @@ module.exports = function install(env, kit) {
         const app = project ? [] : Commands.Slash().filter((c) => !serverNames.has(c.name));
         const sections = [
             section("skills-own", I18n.T(project ? "skillsProject" : "skillsOwn"), I18n.T(project ? "skillsProjectDesc" : "skillsDesc"), ownEntries(own), {
-                action: form.skill ? null : ui.button({ key: "skill-new", text: I18n.T("skillNew"), size: "small", icon: "plus", onPress: () => open(null) }),
-                form: form.skill ? skillForm() : null,
+                action: kit.addButton("skill-new", I18n.T("skillNew"), () => open(null)),
                 empty: I18n.T(project ? "skillsProjectEmpty" : "skillsEmpty"),
             }),
             section("commands-agent", I18n.T(project ? "commandsProject" : "commandsAgent"), I18n.T(project ? "commandsProjectDesc" : "commandsAgentDesc"), commandEntries(commands)),
             section("skills-others", I18n.T(project ? "skillsProjectOthers" : "skillsOthers"), I18n.T(project ? "skillsProjectOthersDesc" : "skillsOthersDesc"), skillEntries(others)),
             section("commands-app", I18n.T("commandsApp"), I18n.T("commandsAppDesc"), app.map((c) => ({ key: `app-${c.name}`, name: `/${c.name}`, detail: c.description || c.title }))),
         ].filter(Boolean);
-        return ui.col({ key: "tab-skills", w: "full", gap: 24 }, [
-            project
-                ? null
-                : ui.field({ key: "skills-find", editor: ed.find, icon: "magnifying-glass", clearable: ed.find.Text() !== "", placeholder: I18n.T("skillsFind"), label: I18n.T("skillsFind"), w: "full", size: "small" }),
-        ]
-            .concat(sections.length > 0 ? sections : [ui.text(I18n.T("skillsNone"), MUTED)])
-            .concat(project ? [kit.sharedHint("skillsSharedHint", "skills")] : []));
+        return ui.col({ key: "tab-skills", w: "full", gap: 32 }, [project ? null : kit.search("skills-find", ed.find, I18n.T("skillsFind"))]
+            .concat(sections.length > 0 ? sections : [kit.noResults("skills-none", ed.find.Text().trim())])
+            .concat(project ? [kit.shared("skillsSharedHint", "skills")] : []));
     }
 
     return { tab, version: () => Object.values(ed).map((e) => e.Version()).join("."), reset: () => { ed.find.SetText(""); } };

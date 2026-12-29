@@ -7,8 +7,11 @@
 const plugin = require("@opencode/plugin");
 const ui = require("@opencode/ui");
 
-const MUTED = Object.freeze({ size: 13, lineHeight: 18, color: "text-muted", w: "full", wrap: true });
-const PATH = Object.freeze({ size: 12, lineHeight: 16, color: "text-strong", truncate: true, shrink: true, minW: 0 });
+// The app's own measures: `features/settings/src/rows.rs`.
+const TITLE = Object.freeze({ size: 13, weight: "medium", lineHeight: 16, tracking: -0.04, color: "text-chrome", truncate: true, shrink: true, minW: 0 });
+const MUTED = Object.freeze({ size: 13, weight: "regular", lineHeight: 18, tracking: -0.04, color: "text-muted", w: "full", wrap: true });
+const NOTE = Object.freeze({ size: 12, weight: "regular", lineHeight: 16, color: "text-faint", w: "full", wrap: true });
+const DETAIL = Object.freeze({ size: 12, lineHeight: 16, color: "text-muted", truncate: true, shrink: true, minW: 0 });
 const MODES = ["off", "workspace-write", "read-only"];
 
 module.exports = plugin.defineWindow((ctx) => {
@@ -115,47 +118,34 @@ module.exports = plugin.defineWindow((ctx) => {
         }
     }
 
+    // The folders' row, then one row a folder.
     function folders(mode) {
         const roots = store.settings.writable_roots || [];
-        const rows = roots.map((root) =>
-            ui.row({ key: `sandbox-root-${root}`, w: "full", align: "center", gap: 8, px: 12, py: 6 }, [
-                ui.text(root, PATH),
-                ui.row({ grow: 1 }, []),
-                ui.button({
-                    key: `sandbox-root-${root}-remove`,
-                    text: I18n.T("remove"),
-                    size: "small",
-                    variant: "ghost",
-                    disabled: store.saving,
-                    onPress: () => update({ writable_roots: roots.filter((r) => r !== root) }),
-                }),
-            ]),
-        );
-        return ui.col({ key: "sandbox-folders", w: "full", gap: 8 }, [
-            ui.row({ key: "sandbox-folders-head", w: "full", align: "center", gap: 8 }, [
-                ui.col({ grow: 1, shrink: true, minW: 0, gap: 2 }, [
-                    ui.text(I18n.T("folders"), Object.assign({}, PATH, { truncate: false })),
-                    ui.text(I18n.T("foldersDescription"), MUTED),
-                ]),
+        return [
+            ui.settingsRow(
+                { id: "sandbox-folders", title: I18n.T("folders"), description: I18n.T("foldersDescription") },
                 ui.button({
                     key: "sandbox-add-folder",
                     text: I18n.T("addFolder"),
-                    size: "small",
                     variant: "neutral",
                     icon: "plus",
                     disabled: store.saving || mode !== "workspace-write",
                     onPress: () => task.spawn(addFolder),
                 }),
+            ),
+        ].concat(roots.map((root) =>
+            ui.row({ key: `sandbox-root-${root}`, w: "full", minH: 48, py: 14, gap: 16, align: "center" }, [
+                ui.text(root, Object.assign({ grow: 1, mono: true }, DETAIL)),
+                ui.button({
+                    key: `sandbox-root-${root}-remove`,
+                    text: I18n.T("remove"),
+                    variant: "ghost-muted",
+                    mr: -8,
+                    disabled: store.saving,
+                    onPress: () => update({ writable_roots: roots.filter((r) => r !== root) }),
+                }),
             ]),
-            rows.length > 0
-                ? ui.col({ key: "sandbox-folder-rows", w: "full", radius: 8, fill: "surface-1", border: "border-weak" }, ruled(rows))
-                : null,
-        ]);
-    }
-
-    // Rows of one card, a rule between them.
-    function ruled(rows) {
-        return rows.flatMap((row, i) => (i > 0 ? [ui.divider({ key: `rule-${i}` }), row] : [row]));
+        ));
     }
 
     function body() {
@@ -163,13 +153,13 @@ module.exports = plugin.defineWindow((ctx) => {
             return ui.text(I18n.T("loading"), MUTED);
         }
         if (store.phase === "failed") {
-            return ui.col({ key: "sandbox-failed", w: "full", gap: 8, align: "start" }, [
+            return ui.col({ key: "sandbox-failed", w: "full", gap: 16, align: "start" }, [
                 ui.text(I18n.T("loadFailed", { error: store.error }), Object.assign({}, MUTED, { color: "status-danger" })),
-                ui.button({ key: "sandbox-retry", text: I18n.T("retry"), size: "small", onPress: () => task.spawn(load) }),
+                ui.button({ key: "sandbox-retry", text: I18n.T("retry"), variant: "neutral", onPress: () => task.spawn(load) }),
             ]);
         }
         const mode = MODES.includes(store.settings.mode) ? store.settings.mode : "off";
-        return ui.col({ key: "sandbox-body", w: "full", gap: 14 }, [
+        return ui.col({ key: "sandbox-body", w: "full", gap: 32 }, [
             ui.settingsList({ key: "approvals-settings" }, [
                 ui.settingsRow(
                     { id: "approvals-mode", title: I18n.T("approvals"), description: I18n.T(store.auto ? "approvals.auto.description" : "approvals.rules.description") },
@@ -187,36 +177,37 @@ module.exports = plugin.defineWindow((ctx) => {
                     }),
                 ),
             ]),
-            ui.text(I18n.T("intro"), MUTED),
-            ui.settingsList({ key: "sandbox-settings" }, [
-                ui.settingsRow(
-                    { id: "sandbox-mode", title: I18n.T("mode"), description: I18n.T(`mode.${mode}.description`) },
-                    ui.select({
-                        key: "sandbox-mode-select",
-                        label: I18n.T("mode"),
-                        value: mode,
-                        options: MODES.map((value) => ({ value, label: I18n.T(`mode.${value}`) })),
-                        disabled: store.saving,
-                        onChange: (event) => {
-                            if (event && typeof event.value === "string" && event.value !== mode) {
-                                update({ mode: event.value });
-                            }
-                        },
-                    }),
-                ),
-                ui.settingsRow(
-                    { id: "sandbox-network", title: I18n.T("network"), description: I18n.T("networkDescription") },
-                    ui.switch({
-                        key: "sandbox-network-switch",
-                        label: I18n.T("network"),
-                        checked: store.settings.network === true,
-                        disabled: store.saving || mode === "off",
-                        onChange: (event) => update({ network: event != null && event.checked === true }),
-                    }),
-                ),
+            ui.col({ key: "sandbox-commands", w: "full", gap: 16 }, [
+                ui.col({ w: "full", gap: 8 }, [ui.text(I18n.T("commands"), TITLE), ui.text(I18n.T("intro"), MUTED)]),
+                ui.settingsList({ key: "sandbox-settings" }, [
+                    ui.settingsRow(
+                        { id: "sandbox-mode", title: I18n.T("mode"), description: I18n.T(`mode.${mode}.description`) },
+                        ui.select({
+                            key: "sandbox-mode-select",
+                            label: I18n.T("mode"),
+                            value: mode,
+                            options: MODES.map((value) => ({ value, label: I18n.T(`mode.${value}`) })),
+                            disabled: store.saving,
+                            onChange: (event) => {
+                                if (event && typeof event.value === "string" && event.value !== mode) {
+                                    update({ mode: event.value });
+                                }
+                            },
+                        }),
+                    ),
+                    ui.settingsRow(
+                        { id: "sandbox-network", title: I18n.T("network"), description: I18n.T("networkDescription") },
+                        ui.switch({
+                            key: "sandbox-network-switch",
+                            label: I18n.T("network"),
+                            checked: store.settings.network === true,
+                            disabled: store.saving || mode === "off",
+                            onChange: (event) => update({ network: event != null && event.checked === true }),
+                        }),
+                    ),
+                ].concat(folders(mode))),
+                ui.text(I18n.T("escape"), NOTE),
             ]),
-            folders(mode),
-            ui.text(I18n.T("escape"), MUTED),
         ]);
     }
 
@@ -242,7 +233,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 task.spawn(load);
             }
             return view.Memo("sandbox-page", `${changed.Version()}:${I18n.Locale().id}`, () =>
-                ui.col({ key: "sandbox-page", w: "full", gap: 14 }, [body()]),
+                ui.col({ key: "sandbox-page", w: "full" }, [body()]),
             );
         },
     });

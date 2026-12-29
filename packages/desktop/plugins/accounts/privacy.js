@@ -76,10 +76,11 @@ module.exports = function install(env) {
         }
     }
 
-    function accountRow(integration, account, key, title) {
+    // `brief`: one line instead of the page's explanation, for the account's own dialog.
+    function accountRow(integration, account, key, title, brief) {
         const page = PAGES[integration] ? PAGES[integration][account.method] : null;
         return ui.settingsRow(
-            { id: key, title, description: I18n.T(page ? page.text : "privacyOther") },
+            { id: key, title, description: I18n.T(`${page ? page.text : "privacyOther"}${brief ? "Short" : ""}`) },
             page
                 ? ui.button({
                     key: `${key}-open`,
@@ -92,7 +93,7 @@ module.exports = function install(env) {
         );
     }
 
-    env.privacyRow = (integration, account, key) => accountRow(integration, account, key, I18n.T("privacyRow"));
+    env.privacyRow = (integration, account, key) => accountRow(integration, account, key, I18n.T("privacyRow"), true);
 
     function accounts() {
         const server = currentServer();
@@ -104,7 +105,9 @@ module.exports = function install(env) {
         }
         return ui.col({ key: "privacy-accounts", w: "full", gap: 8 }, [
             ui.settingsList({ key: "privacy-accounts-list" }, rows.map((row) =>
-                accountRow(row.integration, row.account, `privacy-account-${row.account.id}`, `${row.account.label} · ${row.provider}`))),
+                accountRow(row.integration, row.account, `privacy-account-${row.account.id}`,
+                    // "DeepSeek" already names its provider, "Travail" does not.
+                    row.account.label.includes(row.provider.split(" ")[0]) ? row.account.label : `${row.account.label} · ${row.provider}`))),
             ui.text(I18n.T("privacyAccountsHint"), MUTED),
         ]);
     }

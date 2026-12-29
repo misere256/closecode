@@ -687,6 +687,10 @@ pub fn resolve(plugin: &str, name: &str) -> IconSource {
     if let Some(file) = name.strip_prefix("file:") {
         return IconSource::Static(rune_theme_opencode::file_icons::file(file));
     }
+    // CloseCode (see FORK.md): `provider:<id>`, the logo the app's own lists draw for that provider.
+    if let Some(provider) = name.strip_prefix("provider:") {
+        return IconSource::Static(opencode_ui::provider_mark::mark(provider));
+    }
     // A render resolves the same few names many times: each thread remembers them until a
     // plugin or host names, withdraws, or evicts a named dynamic icon.
     let named = NAMED.load(Ordering::Relaxed);

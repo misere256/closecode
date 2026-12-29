@@ -375,13 +375,14 @@ fn build_menu(s: &dyn SettingsHost, agent_id: &str, select_label: &str, default_
         .gap(4.0)
         .item(Item::new("", default_label.to_owned()).checked(current.is_empty()));
 
-    // Allow picking any connected model for title generation or subagents, even ones hidden from the primary coding picker.
-    let groups = group_models(s.models(), "");
-    if groups.is_empty() {
-        return menu;
-    }
-
-    for (provider, items) in groups {
+    // CloseCode (see FORK.md): the models switched on in Settings › Models, as everywhere a model is chosen, and the one
+    // chosen now. Desktop offered every connected model here.
+    let chosen = parse_agent_model_ref(&current).map_or_else(String::new, |r| [&r.provider_id, ":", &r.model_id].concat());
+    for (provider, mut items) in group_models(s, "", &chosen) {
+        items.retain(|m| s.model_visible(m) || *m.key == *chosen);
+        if items.is_empty() {
+            continue;
+        }
         let group_label = items.first().map_or_else(|| provider.clone(), |m| m.group.to_string());
         let mut sub = Menu::new(group_label.clone());
         for m in items {

@@ -249,8 +249,11 @@ fn server(s: &dyn SettingsHost) -> Option<String> {
 pub(super) const POPULAR: [&str; 4] = ["openai", "anthropic", "claude-agent", "deepseek"];
 
 /// Groups non-speed models by provider in Desktop's order (popular providers first, then by
-/// provider display name, then by model name), optionally filtered by `query`.
-pub(super) fn group_models<'a>(models: &'a [Model], query: &str) -> Vec<(String, Vec<&'a Model>)> {
+/// provider display name, then by model name), optionally filtered by `query`. `current` is the model a
+/// menu has chosen (`provider:id`, or ""): CloseCode (see FORK.md), a model its provider lists under several
+/// ids has one row.
+pub(super) fn group_models<'a>(s: &'a dyn SettingsHost, query: &str, current: &str) -> Vec<(String, Vec<&'a Model>)> {
+    let models = s.models();
     if models.is_empty() {
         return Vec::new();
     }
@@ -263,8 +266,14 @@ pub(super) fn group_models<'a>(models: &'a [Model], query: &str) -> Vec<(String,
         {
             continue;
         }
+        let m = s.model_row(m, current);
         match out.last_mut() {
-            Some((p, items)) if p.as_str() == m.provider() => items.push(m),
+            // The ids of one model share its name, so they follow each other.
+            Some((p, items)) if p.as_str() == m.provider() => {
+                if !items.iter().rev().take_while(|x| x.name == m.name).any(|x| x.key == m.key) {
+                    items.push(m);
+                }
+            }
             _ => out.push((m.provider().to_owned(), vec![m])),
         }
     }
@@ -273,8 +282,7 @@ pub(super) fn group_models<'a>(models: &'a [Model], query: &str) -> Vec<(String,
 
 /// The models the search finds, each provider's together by name.
 fn groups(s: &dyn SettingsHost) -> Vec<(String, Vec<&Model>)> {
-    let query = s.settings_pages().search.text.trim();
-    group_models(s.models(), query)
+    group_models(s, s.settings_pages().search.text.trim(), "")
 }
 
 fn toggle_provider_fold(s: &mut dyn SettingsHost, provider: &str, tx: &mut Tx) {
