@@ -579,6 +579,18 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   Pas fait : le mode « élevé » de Codex (comptes Windows dédiés, pare-feu bloquant vraiment le réseau), qui demande
   les droits administrateur à l'installation.
 
+- **Programmes d'un projet, sur accord** (`packages/core/src/config/trust.ts`, plugin `sandbox/trust.js`) : OpenCode exécute dès
+  l'ouverture les extensions d'un dépôt (`.opencode/plugins`, `plugins`), ses serveurs MCP et les commandes de sa config
+  (`shell`, formateurs, `identities` de type `command`). CloseCode les retient jusqu'à une réponse, demandée une fois par
+  projet et modifiable dans Paramètres › Autorisations (`/api/experimental/customize/trust`).
+  - La réponse vaut pour le dossier principal du dépôt, donc aussi ses worktrees et ce qu'un `git pull` y ajoute. Elle est
+    dans les données de l'app (`project-trust.json`), jamais dans le dépôt. Un fichier illisible fait reposer la question.
+  - Ce que l'utilisateur ajoute lui-même à un projet depuis les Paramètres ne pose pas la question. Le dossier personnel et la
+    config commune ne sont pas concernés.
+  - Toute commande `serve` l'applique, y compris derrière l'interface en terminal, qui ne sait pas poser la question :
+    `OPENCODE_DISABLE_PROJECT_TRUST=1` le coupe. Embarqué par le SDK, le serveur garde le comportement d'OpenCode.
+  - Limite : un projet peut encore déclarer un fournisseur à lui, dont la clé est lue dans une variable ou un fichier.
+
 ### Confidentialité et identité
 
 - Aucune télémétrie. OpenCode n'embarque pas de service d'analyse, mais plusieurs envois restaient ; ils sont coupés :

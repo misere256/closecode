@@ -3011,6 +3011,32 @@ pub fn experimental_config_experimental_customize_provider_check(
     call
 }
 
+/// `GET /api/experimental/customize/trust` (`experimental.customize.trust.get`)
+pub fn experimental_config_experimental_customize_trust_get(
+    input: &ExperimentalConfigExperimentalCustomizeTrustGetInput,
+) -> Call<ExperimentalConfigExperimentalCustomizeTrustGetOutput> {
+    let mut call =
+        Call::new("GET", "/api/experimental/customize/trust".to_owned(), Reply::Json, 200, &[400, 401, 404, 503]);
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call
+}
+
+/// `PUT /api/experimental/customize/trust` (`experimental.customize.trust.set`)
+pub fn experimental_config_experimental_customize_trust_set(
+    input: &ExperimentalConfigExperimentalCustomizeTrustSetInput,
+) -> Call<()> {
+    let mut call =
+        Call::new("PUT", "/api/experimental/customize/trust".to_owned(), Reply::Empty, 204, &[400, 401, 404, 503]);
+    call.object();
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call.field("answer", &input.answer);
+    call
+}
+
 /// Builds a request from its operation name and JSON input, or returns `None` for an unknown operation.
 #[cfg(feature = "probe")]
 pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_json::Value>, String>> {
@@ -4537,6 +4563,21 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
                     id: field(input, "id")?,
                     url: field(input, "url")?,
                     key: field(input, "key")?,
+                },
+            )
+            .cast())
+        })()),
+        "experimental.config.experimental.customize.trust.get" => Some((|| {
+            Ok(experimental_config_experimental_customize_trust_get(
+                &ExperimentalConfigExperimentalCustomizeTrustGetInput { location: field(input, "location")? },
+            )
+            .cast())
+        })()),
+        "experimental.config.experimental.customize.trust.set" => Some((|| {
+            Ok(experimental_config_experimental_customize_trust_set(
+                &ExperimentalConfigExperimentalCustomizeTrustSetInput {
+                    location: field(input, "location")?,
+                    answer: field(input, "answer")?,
                 },
             )
             .cast())

@@ -184,6 +184,21 @@ export const ProviderInput = Schema.Struct({
   /** Its key, kept in the credential store and never in the file; unset, the one it has stays. */
   key: optional(Schema.String.check(Schema.isNonEmpty())),
 })
+export const TrustAnswer = Schema.Literals(["allowed", "refused"])
+export type TrustAnswer = typeof TrustAnswer.Type
+const TrustProgram = Schema.Struct({ name: Schema.String, runs: Schema.String })
+/** What the open project would run by itself, and whether the user lets it. */
+export const Trust = Schema.Struct({
+  /** The project's folder, which the answer is kept for. */
+  project: Schema.String,
+  /** Unset until the user answers; nothing in the project runs before. */
+  answer: optional(TrustAnswer),
+  plugins: Schema.Array(Schema.String),
+  servers: Schema.Array(TrustProgram),
+  commands: Schema.Array(TrustProgram),
+}).annotate({ identifier: "Customize.Trust" })
+export interface Trust extends Schema.Schema.Type<typeof Trust> {}
+export const TrustInput = Schema.Struct({ answer: TrustAnswer })
 export const ProviderRef = Schema.Struct({ scope: Scope, id: Schema.String })
 export const ProviderCheckInput = Schema.Struct({
   /** A saved provider, whose stored key is used when none is given. */

@@ -15797,6 +15797,45 @@ pub struct ExperimentalConfigExperimentalCustomizeProviderCheckOutput {
     pub discovery: Option<ConfigProviderDiscoveryFormat>,
 }
 
+/// Input of `Client::experimental_config_experimental_customize_trust_get`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalConfigExperimentalCustomizeTrustGetInput {
+    pub location: Option<LocationQueryInput>,
+}
+
+literal_enum! {
+CustomizeTrustAnswer {
+    Allowed => "allowed",
+    Refused => "refused",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct CustomizeTrustServersItem {
+    pub name: String,
+    pub runs: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct CustomizeTrust {
+    pub project: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answer: Option<CustomizeTrustAnswer>,
+    pub plugins: Vec<String>,
+    pub servers: Vec<CustomizeTrustServersItem>,
+    pub commands: Vec<CustomizeTrustServersItem>,
+}
+
+/// Output of `Client::experimental_config_experimental_customize_trust_get`.
+pub type ExperimentalConfigExperimentalCustomizeTrustGetOutput = CustomizeTrust;
+
+/// Input of `Client::experimental_config_experimental_customize_trust_set`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExperimentalConfigExperimentalCustomizeTrustSetInput {
+    pub location: Option<LocationQueryInput>,
+    pub answer: CustomizeTrustAnswer,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct InvalidRequestError {
     #[serde(rename = "_tag")]

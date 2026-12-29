@@ -77,7 +77,13 @@ export const layer = Layer.effect(
     return Service.of({
       operations: Effect.fn("ConfigPluginSource.operations")(function* () {
         const entries = yield* config.entries()
-        const operations = yield* scan(fs, location, entries)
+        // CloseCode (see FORK.md): a project's own plugins wait for the user's yes.
+        const withheld = config.trust ? yield* config.trust.withheld() : []
+        const operations = yield* scan(
+          fs,
+          location,
+          entries.filter((entry) => entry.type !== "directory" || !withheld.includes(entry.path)),
+        )
         yield* watchConfiguredSources(entries, operations)
         return operations
       }),

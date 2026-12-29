@@ -458,6 +458,10 @@ import type {
   ExperimentalConfigExperimentalCustomizeProviderRemoveOutput,
   ExperimentalConfigExperimentalCustomizeProviderCheckInput,
   ExperimentalConfigExperimentalCustomizeProviderCheckOutput,
+  ExperimentalConfigExperimentalCustomizeTrustGetInput,
+  ExperimentalConfigExperimentalCustomizeTrustGetOutput,
+  ExperimentalConfigExperimentalCustomizeTrustSetInput,
+  ExperimentalConfigExperimentalCustomizeTrustSetOutput,
 } from "./types.js"
 import { ClientError } from "./client-error.js"
 
@@ -2933,6 +2937,33 @@ export function make(options: ClientOptions) {
                     successStatus: 200,
                     declaredStatuses: [400, 401, 404, 503],
                     empty: false,
+                  },
+                  requestOptions,
+                ),
+            },
+            trust: {
+              get: (input?: ExperimentalConfigExperimentalCustomizeTrustGetInput, requestOptions?: RequestOptions) =>
+                request<ExperimentalConfigExperimentalCustomizeTrustGetOutput>(
+                  {
+                    method: "GET",
+                    path: `/api/experimental/customize/trust`,
+                    query: { location: input?.["location"] },
+                    successStatus: 200,
+                    declaredStatuses: [400, 401, 404, 503],
+                    empty: false,
+                  },
+                  requestOptions,
+                ),
+              set: (input: ExperimentalConfigExperimentalCustomizeTrustSetInput, requestOptions?: RequestOptions) =>
+                request<ExperimentalConfigExperimentalCustomizeTrustSetOutput>(
+                  {
+                    method: "PUT",
+                    path: `/api/experimental/customize/trust`,
+                    query: { location: input["location"] },
+                    body: { answer: input["answer"] },
+                    successStatus: 204,
+                    declaredStatuses: [400, 401, 404, 503],
+                    empty: true,
                   },
                   requestOptions,
                 ),

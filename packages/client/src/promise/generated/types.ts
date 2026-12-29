@@ -601,6 +601,14 @@ export type CustomizeProvider = {
   fileKey: boolean
 }
 
+export type CustomizeTrust = {
+  project: string
+  answer?: "allowed" | "refused"
+  plugins: Array<string>
+  servers: Array<{ name: string; runs: string }>
+  commands: Array<{ name: string; runs: string }>
+}
+
 export type LocationPublicRef = { directory: AbsolutePath }
 
 export type FileSystemWrite = { path: AbsolutePath }
@@ -6365,6 +6373,19 @@ export type ExperimentalConfigExperimentalCustomizeProviderCheckOutput = {
   models: number
   discovery?: ConfigProviderDiscoveryFormat
 }
+
+export type ExperimentalConfigExperimentalCustomizeTrustGetInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ExperimentalConfigExperimentalCustomizeTrustGetOutput = CustomizeTrust
+
+export type ExperimentalConfigExperimentalCustomizeTrustSetInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly answer: "allowed" | "refused"
+}
+
+export type ExperimentalConfigExperimentalCustomizeTrustSetOutput = void
 
 /** @deprecated Use `ExperimentalSessionStatsInput`. Removed in the next minor. */
 export type SessionStatsInput = ExperimentalSessionStatsInput

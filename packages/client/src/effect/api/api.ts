@@ -3836,6 +3836,29 @@ export type ExperimentalConfigExperimentalCustomizeProviderCheckOperation<E = ne
   input: ExperimentalConfigExperimentalCustomizeProviderCheckInput,
 ) => Effect.Effect<ExperimentalConfigExperimentalCustomizeProviderCheckOutput, E>
 
+export type ExperimentalConfigExperimentalCustomizeTrustGetInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+export type ExperimentalConfigExperimentalCustomizeTrustGetOutput = {
+  readonly project: string
+  readonly answer?: "allowed" | "refused" | undefined
+  readonly plugins: ReadonlyArray<string>
+  readonly servers: ReadonlyArray<{ readonly name: string; readonly runs: string }>
+  readonly commands: ReadonlyArray<{ readonly name: string; readonly runs: string }>
+}
+export type ExperimentalConfigExperimentalCustomizeTrustGetOperation<E = never> = (
+  input?: ExperimentalConfigExperimentalCustomizeTrustGetInput,
+) => Effect.Effect<ExperimentalConfigExperimentalCustomizeTrustGetOutput, E>
+
+export type ExperimentalConfigExperimentalCustomizeTrustSetInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly answer: "allowed" | "refused"
+}
+export type ExperimentalConfigExperimentalCustomizeTrustSetOutput = void
+export type ExperimentalConfigExperimentalCustomizeTrustSetOperation<E = never> = (
+  input: ExperimentalConfigExperimentalCustomizeTrustSetInput,
+) => Effect.Effect<ExperimentalConfigExperimentalCustomizeTrustSetOutput, E>
+
 export interface ExperimentalConfigApi<E = never> {
   readonly update: ExperimentalConfigUpdateOperation<E>
   readonly experimental: {
@@ -3867,6 +3890,10 @@ export interface ExperimentalConfigApi<E = never> {
         readonly save: ExperimentalConfigExperimentalCustomizeProviderSaveOperation<E>
         readonly remove: ExperimentalConfigExperimentalCustomizeProviderRemoveOperation<E>
         readonly check: ExperimentalConfigExperimentalCustomizeProviderCheckOperation<E>
+      }
+      readonly trust: {
+        readonly get: ExperimentalConfigExperimentalCustomizeTrustGetOperation<E>
+        readonly set: ExperimentalConfigExperimentalCustomizeTrustSetOperation<E>
       }
     }
   }

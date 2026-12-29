@@ -8,6 +8,8 @@ const plugin = require("@opencode/plugin");
 const ui = require("@opencode/ui");
 
 // The app's own measures: `features/settings/src/rows.rs`.
+const installTrust = require("./trust.js");
+
 const TITLE = Object.freeze({ size: 13, weight: "medium", lineHeight: 16, tracking: -0.04, color: "text-chrome", truncate: true, shrink: true, minW: 0 });
 const MUTED = Object.freeze({ size: 13, weight: "regular", lineHeight: 18, tracking: -0.04, color: "text-muted", w: "full", wrap: true });
 const NOTE = Object.freeze({ size: 12, weight: "regular", lineHeight: 16, color: "text-faint", w: "full", wrap: true });
@@ -43,6 +45,8 @@ module.exports = plugin.defineWindow((ctx) => {
         const json = res.json && typeof res.json === "object" ? res.json : null;
         return (json && (json.message || (json.error && json.error.message))) || res.error || `HTTP ${res.status}`;
     }
+
+    const trustRow = installTrust({ ctx, I18n, Server, Toast, failure, changed });
 
     async function load() {
         store.phase = "loading";
@@ -160,6 +164,7 @@ module.exports = plugin.defineWindow((ctx) => {
         }
         const mode = MODES.includes(store.settings.mode) ? store.settings.mode : "off";
         return ui.col({ key: "sandbox-body", w: "full", gap: 32 }, [
+            trustRow(),
             ui.settingsList({ key: "approvals-settings" }, [
                 ui.settingsRow(
                     { id: "approvals-mode", title: I18n.T("approvals"), description: I18n.T(store.auto ? "approvals.auto.description" : "approvals.rules.description") },

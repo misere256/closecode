@@ -454,6 +454,10 @@ import type {
   ExperimentalConfigExperimentalCustomizeProviderRemoveOutput,
   ExperimentalConfigExperimentalCustomizeProviderCheckInput,
   ExperimentalConfigExperimentalCustomizeProviderCheckOutput,
+  ExperimentalConfigExperimentalCustomizeTrustGetInput,
+  ExperimentalConfigExperimentalCustomizeTrustGetOutput,
+  ExperimentalConfigExperimentalCustomizeTrustSetInput,
+  ExperimentalConfigExperimentalCustomizeTrustSetOutput,
 } from "../api/api.js"
 import { ClientError } from "./client-error.js"
 
@@ -2877,6 +2881,20 @@ const EndpointExperimentalConfigExperimentalCustomizeProviderCheck =
       }).pipe(Effect.mapError(mapClientError)),
     )
 
+const EndpointExperimentalConfigExperimentalCustomizeTrustGet =
+  (raw: RawClient["server.config"]) => (input?: ExperimentalConfigExperimentalCustomizeTrustGetInput) =>
+    preserveEffect<ExperimentalConfigExperimentalCustomizeTrustGetOutput>()(
+      raw["customize.trust.get"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const EndpointExperimentalConfigExperimentalCustomizeTrustSet =
+  (raw: RawClient["server.config"]) => (input: ExperimentalConfigExperimentalCustomizeTrustSetInput) =>
+    preserveEffect<ExperimentalConfigExperimentalCustomizeTrustSetOutput>()(
+      raw["customize.trust.set"]({ query: { location: input["location"] }, payload: { answer: input["answer"] } }).pipe(
+        Effect.mapError(mapClientError),
+      ),
+    )
+
 const adaptGroupExperimentalConfig = (raw: RawClient["server.config"]) => ({
   update: EndpointExperimentalConfigUpdate(raw),
   experimental: {
@@ -2908,6 +2926,10 @@ const adaptGroupExperimentalConfig = (raw: RawClient["server.config"]) => ({
         save: EndpointExperimentalConfigExperimentalCustomizeProviderSave(raw),
         remove: EndpointExperimentalConfigExperimentalCustomizeProviderRemove(raw),
         check: EndpointExperimentalConfigExperimentalCustomizeProviderCheck(raw),
+      },
+      trust: {
+        get: EndpointExperimentalConfigExperimentalCustomizeTrustGet(raw),
+        set: EndpointExperimentalConfigExperimentalCustomizeTrustSet(raw),
       },
     },
   },

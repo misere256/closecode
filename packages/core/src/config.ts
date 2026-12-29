@@ -20,9 +20,11 @@ import { AbsolutePath } from "./schema.js"
 import { ConfigVariable } from "./config/variable.js"
 import { ConfigNormalize } from "./config/normalize.js"
 import { ConfigDiscovery } from "./config/discovery.js"
+import type { Customize } from "@opencode/schema/customize"
 import { ConfigWatch } from "./config/watch.js"
 import { ConfigIntegration } from "./config/integration.js"
 import { ConfigProjectProviders } from "./config/project-providers.js"
+import { ConfigTrust } from "./config/trust.js"
 import { ManagedPolicy } from "./managed-policy.js"
 import { Connection } from "@opencode/schema/connection"
 import { WellKnown } from "./wellknown.js"
@@ -76,6 +78,13 @@ export interface Interface {
     integrationID: ConfigIntegration.Document["integrationID"],
     document: ConfigIntegration.Document | undefined,
   ) => Effect.Effect<IntegrationResult>
+  /** CloseCode (see FORK.md): what the project would run by itself, and the user's answer about it. */
+  readonly trust?: {
+    readonly get: () => Effect.Effect<Customize.Trust>
+    readonly set: (answer: Customize.TrustAnswer) => Effect.Effect<void, FSUtil.Error>
+    /** The project's config folders whose plugins stay off for now. */
+    readonly withheld: () => Effect.Effect<readonly AbsolutePath[]>
+  }
 }
 
 export const Options = Schema.Struct({
@@ -86,6 +95,8 @@ export const Options = Schema.Struct({
   system: Schema.optional(Schema.Union([Schema.Boolean, Schema.String])),
   // false skips ~/.claude and project .claude dirs.
   claude: Schema.optional(Schema.Boolean),
+  // CloseCode (see FORK.md): true keeps a project's plugins, MCP servers and commands off until the user allows them.
+  trust: Schema.optional(Schema.Boolean),
   file: Schema.optional(Schema.String),
   content: Schema.optional(Schema.String),
   debounce: Schema.optional(Schema.DurationFromString),
@@ -162,6 +173,7 @@ export const layer = (options?: Options) =>
       const processes = yield* AppProcess.Service
       const app = yield* App.Service
       const overrides = yield* FlagResolve.Overrides
+      const trust = yield* ConfigTrust.Service
       const integrations = new Map<string, ConfigIntegration.Document>()
       // Integrations set their documents from outside this layer, so their reloads run with its services.
       const context = yield* Effect.context<FSUtil.Service | Global.Service | Location.Service>()
@@ -426,6 +438,11 @@ export const layer = (options?: Options) =>
             ),
           ),
         )
+        const project = [...direct, ...projectSupplementary].filter(
+          (entry) => !ConfigTrust.isPersonal(entry, globalService.home),
+        )
+        const trusted = !options?.trust || (yield* trust.get(location.project.canonical)) === "allowed"
+        const held = (entry: Document | Directory) => !trusted && project.includes(entry)
         const own = [
           ...managedPolicies,
           ...integrated.map((result) => result.document),
@@ -436,7 +453,9 @@ export const layer = (options?: Options) =>
         const below = [
           ...own,
           ...(yield* ConfigProjectProviders.keep(
-            [...direct, ...projectSupplementary],
+            [...direct, ...projectSupplementary].map((entry) =>
+              entry.type === "document" && held(entry) ? ConfigTrust.withhold(entry) : entry,
+            ),
             [...own, ...content, ...managedSettings],
           )),
         ]
@@ -455,13 +474,15 @@ export const layer = (options?: Options) =>
             ...(overlay?.present ? yield* loadDirectory(overlay.path, references).pipe(Effect.orDie) : []),
             ...above,
           ],
+          project,
+          withheld: project.flatMap((entry) => (entry.type === "directory" && held(entry) ? [entry.path] : [])),
           sources: effective,
           isInput: yield* ConfigWatch.inputs(effective, references),
         }
       })
 
       const initial = yield* ConfigDiscovery.discover(options)
-      let { configs, isInput, sources, integrationResults } = yield* load(initial)
+      let { configs, isInput, sources, integrationResults, project, withheld } = yield* load(initial)
       const updates = yield* PubSub.unbounded<Watcher.Update>()
       const reloads = yield* PubSub.sliding<void>(1)
       // Readiness rescans recover writes made before a watch attached.
@@ -505,11 +526,14 @@ export const layer = (options?: Options) =>
         const next = yield* load(yield* ConfigDiscovery.discover(options))
         isInput = next.isInput
         integrationResults = next.integrationResults
+        project = next.project
+        const trustChanged = !isDeepStrictEqual(withheld, next.withheld)
+        withheld = next.withheld
         yield* reconcile(next.sources)
         const compatibilityChanged =
           !isDeepStrictEqual(sources.claude, next.sources.claude) ||
           !isDeepStrictEqual(sources.agents, next.sources.agents)
-        if (isDeepStrictEqual(configs, next.configs) && !compatibilityChanged) return
+        if (isDeepStrictEqual(configs, next.configs) && !compatibilityChanged && !trustChanged) return
         sources = next.sources
         configs = next.configs
         yield* bus.publish(Event.Updated, {})
@@ -526,6 +550,13 @@ export const layer = (options?: Options) =>
         ),
         Effect.forkScoped({ startImmediately: true }),
       )
+      if (options?.trust)
+        yield* trust.changes().pipe(
+          Stream.runForEach(() =>
+            reload().pipe(Effect.catchCause((cause) => Effect.logError("failed to reload project trust", { cause }))),
+          ),
+          Effect.forkScoped({ startImmediately: true }),
+        )
       yield* bus.subscribe(Credential.Event.Switched).pipe(
         Stream.filterEffect((event) =>
           wellknown.entries().pipe(
@@ -603,6 +634,18 @@ export const layer = (options?: Options) =>
           }),
         changes: () => Stream.fromPubSub(updates),
         update,
+        trust: {
+          get: Effect.fn("Config.trust.get")(function* () {
+            const answer = options?.trust ? yield* trust.get(location.project.canonical) : "allowed"
+            return {
+              project: location.project.canonical,
+              ...(answer ? { answer } : {}),
+              ...(yield* ConfigTrust.programs(fs, location.project.directory, project)),
+            }
+          }),
+          set: (answer) => trust.set(location.project.canonical, answer),
+          withheld: () => Effect.sync(() => withheld),
+        },
         integration: Effect.fn("Config.integration")(
           function* (integrationID, document) {
             if (!isDeepStrictEqual(integrations.get(integrationID), document)) {
@@ -648,6 +691,7 @@ export function configured(options?: Options) {
       WellKnown.node,
       AppProcess.node,
       App.node,
+      ConfigTrust.node,
     ],
   })
 }

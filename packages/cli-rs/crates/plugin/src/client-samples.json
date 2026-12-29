@@ -237,5 +237,7 @@
 "experimental.config.experimental.customize.provider.list":{"location":{"directory":"s3"}},
 "experimental.config.experimental.customize.provider.save":{"location":{"directory":"s3"},"scope":"global","id":"s0","name":"s0","url":"s0","api":"openai","models":["s1"],"discovery":"openai","key":"s0"},
 "experimental.config.experimental.customize.provider.remove":{"location":{"directory":"s3"},"scope":"global","id":"s0"},
-"experimental.config.experimental.customize.provider.check":{"location":{"directory":"s3"},"id":"s0","url":"s0","key":"s0"}
+"experimental.config.experimental.customize.provider.check":{"location":{"directory":"s3"},"id":"s0","url":"s0","key":"s0"},
+"experimental.config.experimental.customize.trust.get":{"location":{"directory":"s3"}},
+"experimental.config.experimental.customize.trust.set":{"location":{"directory":"s3"},"answer":"allowed"}
 }

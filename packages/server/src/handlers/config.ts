@@ -59,6 +59,18 @@ export const ConfigHandler = HttpApiBuilder.group(Api, "server.config", (handler
         yield* Effect.tryPromise({ try: () => run(found), catch: unavailable })
       })
 
+    // CloseCode (see FORK.md): what the user adds to a project here themself needs no question, unless the project already
+    // holds something they haven't answered about.
+    const added = (scope: "global" | "project", change: ReturnType<typeof edit>) =>
+      Effect.gen(function* () {
+        const config = yield* Config.Service
+        const before = scope === "project" && config.trust ? yield* config.trust.get() : undefined
+        yield* change
+        if (!config.trust || !before || before.answer) return
+        if (before.plugins.length + before.servers.length + before.commands.length > 0) return
+        yield* config.trust.set("allowed").pipe(Effect.mapError(unavailable))
+      })
+
     return handlers
       .handle("config.get", () => Config.Service.use((config) => config.entries()))
       .handle(
@@ -98,7 +110,12 @@ export const ConfigHandler = HttpApiBuilder.group(Api, "server.config", (handler
       .handle("customize.agent.remove", (ctx) => edit((r) => Customize.removeAgent(r, ctx.payload)))
       .handle("customize.memory.save", (ctx) => edit((r) => Customize.saveNote(r, ctx.payload)))
       .handle("customize.memory.remove", (ctx) => edit((r) => Customize.removeNote(r, ctx.payload)))
-      .handle("customize.mcp.save", (ctx) => edit((r) => Customize.saveServer(r, ctx.payload)))
+      .handle("customize.mcp.save", (ctx) =>
+        added(
+          ctx.payload.scope,
+          edit((r) => Customize.saveServer(r, ctx.payload)),
+        ),
+      )
       .handle("customize.mcp.remove", (ctx) => edit((r) => Customize.removeServer(r, ctx.payload)))
       .handle(
         "customize.provider.list",
@@ -162,7 +179,28 @@ export const ConfigHandler = HttpApiBuilder.group(Api, "server.config", (handler
           return yield* CustomizeProviders.check(http, app, { url: ctx.payload.url, key })
         }),
       )
-      .handle("customize.plugin.add", (ctx) => edit((r) => Customize.addPlugin(r, ctx.payload)))
+      .handle("customize.plugin.add", (ctx) =>
+        added(
+          ctx.payload.scope,
+          edit((r) => Customize.addPlugin(r, ctx.payload)),
+        ),
+      )
+      .handle(
+        "customize.trust.get",
+        Effect.fnUntraced(function* () {
+          const config = yield* Config.Service
+          if (!config.trust) return yield* Effect.fail(unavailable("Project programs can't be read here"))
+          return yield* config.trust.get()
+        }),
+      )
+      .handle(
+        "customize.trust.set",
+        Effect.fnUntraced(function* (ctx) {
+          const config = yield* Config.Service
+          if (!config.trust) return yield* Effect.fail(unavailable("Project programs can't be changed here"))
+          yield* config.trust.set(ctx.payload.answer).pipe(Effect.mapError(unavailable))
+        }),
+      )
       .handle("customize.plugin.remove", (ctx) => edit((r) => Customize.removePlugin(r, ctx.payload)))
   }),
 )

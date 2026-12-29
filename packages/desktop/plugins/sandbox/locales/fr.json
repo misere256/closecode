@@ -27,5 +27,19 @@
   "remove": "Retirer",
   "escape": "Seules les commandes de l'agent sont concernées : vos propres terminaux ne le sont pas. Le bac à sable est propre à Windows.",
   "cmdOpen": "Ouvrir les autorisations",
-  "commands": "Commandes de l'agent"
+  "commands": "Commandes de l'agent",
+  "trust.short": "Programmes du projet",
+  "trust.title": "Autoriser « {{project}} » à lancer ses propres programmes ?",
+  "trust.body": "Ce projet contient des programmes qui démarrent tout seuls sur votre PC, avec accès à vos fichiers. Ne les autorisez que si vous faites confiance à son auteur.",
+  "trust.later": "Si vous refusez, le projet s'ouvre normalement, sans eux. Vous pourrez changer d'avis dans Paramètres › Autorisations.",
+  "trust.plugins": "Extensions",
+  "trust.servers": "Serveurs MCP",
+  "trust.commands": "Commandes",
+  "trust.allow": "Autoriser",
+  "trust.refuse": "Ne pas autoriser",
+  "trust.review": "Choisir",
+  "trust.allowed": "Autorisés",
+  "trust.refused": "Refusés",
+  "trust.row": "Programmes de « {{project}} »",
+  "trust.rowDescription": "Les extensions, serveurs MCP et commandes que ce projet lance tout seul."
 }

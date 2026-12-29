@@ -309,4 +309,37 @@ export const ConfigGroup = HttpApiGroup.make("server.config")
         }),
       ),
   )
+  .add(
+    HttpApiEndpoint.get("customize.trust.get", "/api/experimental/customize/trust", {
+      query: LocationQuery,
+      success: Customize.Trust,
+      error: ServiceUnavailableError,
+    })
+      .annotateMerge(locationQueryOpenApi)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "experimental.customize.trust.get",
+          summary: "Get project programs",
+          description:
+            "Experimental: may change without compatibility guarantees. List the plugins, MCP servers and commands the open project would run by itself, and whether the user lets it.",
+        }),
+      ),
+  )
+  .add(
+    HttpApiEndpoint.put("customize.trust.set", "/api/experimental/customize/trust", {
+      query: LocationQuery,
+      payload: Customize.TrustInput,
+      success: HttpApiSchema.NoContent,
+      error: ServiceUnavailableError,
+    })
+      .annotateMerge(locationQueryOpenApi)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "experimental.customize.trust.set",
+          summary: "Allow or refuse project programs",
+          description:
+            "Experimental: may change without compatibility guarantees. Let the open project run its plugins, MCP servers and commands, or keep them off.",
+        }),
+      ),
+  )
   .annotateMerge(OpenApi.annotations({ title: "config", description: "Location-scoped configuration routes." }))

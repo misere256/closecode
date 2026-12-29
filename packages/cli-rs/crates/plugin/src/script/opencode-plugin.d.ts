@@ -1898,6 +1898,20 @@ declare module "opencode:plugin" {
     }
   }
 
+  export type CustomizeTrust = {
+    project: string
+    answer?: "allowed" | "refused"
+    plugins: string[]
+    servers: Array<{
+      name: string
+      runs: string
+    }>
+    commands: Array<{
+      name: string
+      runs: string
+    }>
+  }
+
   export type EnvSecretID = string
 
   /** POSIX-style uppercase environment variable name (e.g. ELEVENLABS_API_KEY). */
@@ -5430,6 +5444,15 @@ declare module "opencode:plugin" {
                 name: string
                 description: string
                 body: string
+              }) => Promise<void>
+            }
+            trust: {
+              get: (input?: {
+                location?: { directory?: string }
+              }) => Promise<CustomizeTrust>
+              set: (input: {
+                location?: { directory?: string }
+                answer: "allowed" | "refused"
               }) => Promise<void>
             }
           }
