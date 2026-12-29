@@ -25,6 +25,7 @@ import { ConfigCommandPlugin } from "../config/plugin/command.js"
 import { ConfigFormatterPlugin } from "../config/plugin/formatter.js"
 import { ConfigIdentityPlugin } from "../config/plugin/identity.js"
 import { ConfigInstructionPlugin } from "../config/plugin/instruction.js"
+import { ConfigRulesPlugin } from "../config/plugin/rules.js"
 import { ConfigMcpPlugin } from "../config/plugin/mcp.js"
 import { ConfigObservers } from "../config/plugin/observers.js"
 import { ConfigProviderPlugin } from "../config/plugin/provider.js"
@@ -295,6 +296,8 @@ const pre = [
 
 const post = [
   ConfigInstructionPlugin.Plugin,
+  // Fork (see FORK.md): after the instructions, which it adds to.
+  ConfigRulesPlugin.Plugin,
   ConfigReferencePlugin.Plugin,
   ConfigAgentPlugin.Plugin,
   BrowserPlugin,

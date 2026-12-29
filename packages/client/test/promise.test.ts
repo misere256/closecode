@@ -58,6 +58,9 @@ test("exposes every standard HTTP API group", () => {
     "voice",
     "integration",
     "mcp",
+    "transfer",
+    "devices",
+    "webpush",
     "file",
     "skill",
     "persistentPty",
@@ -74,6 +77,7 @@ test("exposes every standard HTTP API group", () => {
     "location",
     "migration",
     "usage",
+    "rotation",
     "flag",
     "config",
   ])
@@ -86,6 +90,7 @@ test("exposes every standard HTTP API group", () => {
     "export",
     "skill",
     "wait",
+    "files",
     "contextUsage",
     "contextRaw",
     "asset",
@@ -93,7 +98,7 @@ test("exposes every standard HTTP API group", () => {
     "log",
   ])
   expect(Object.keys(client.experimental.voice)).toEqual(["models", "session"])
-  expect(Object.keys(client.experimental.usage)).toEqual(["limits"])
+  expect(Object.keys(client.experimental.usage)).toEqual(["limits", "accounts"])
   expect(Object.keys(client.experimental.mcp)).toEqual(["add", "remove", "connect", "disconnect", "app", "client"])
   expect(Object.keys(client.experimental.integration.wellknown)).toEqual(["add"])
   expect(Object.keys(client.experimental.file)).toEqual(["write", "watch", "unwatch"])
@@ -189,6 +194,7 @@ test("nests a method under client.experimental exactly when its route is experim
     "session.skill",
     "session.stats",
     "session.wait",
+    "usage.accounts",
     "usage.limits",
     "voice.models",
     "voice.session",

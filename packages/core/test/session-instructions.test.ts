@@ -83,6 +83,7 @@ const testLayer = AppNodeBuilder.build(
     Tool.node,
     PluginHooks.node,
     SessionInstructions.node,
+    InstructionDiscovery.node,
     Machines.node,
     Skill.node,
     Global.node,
@@ -144,6 +145,33 @@ const seedSynthetic = (sessionID: Session.ID, paths: string[]) =>
   })
 
 describe("SessionInstructions", () => {
+  it.live("adds a rule once a file it is written for is read, once per session", () =>
+    Effect.gen(function* () {
+      const location = yield* Location.Service
+      const dir = location.directory
+      const discovery = yield* InstructionDiscovery.Service
+      const rulePath = path.join(dir, ".opencode", "rules", "api.md")
+      yield* discovery.transform((editor) =>
+        editor.rule({ path: rulePath, content: "api rules", base: dir, paths: ["src/**/*.ts"] }),
+      )
+      yield* mkdir(path.join(dir, "src", "api"))
+      yield* writeAgents(path.join(dir, "readme.md"), "readme")
+      yield* writeAgents(path.join(dir, "src", "api", "a.ts"), "a")
+      yield* writeAgents(path.join(dir, "src", "b.ts"), "b")
+      const session = yield* Session.Service
+      const registry = yield* Tool.Service
+      const sessionID = (yield* session.create({ location: Location.Ref.make({ directory: dir }) })).id
+
+      yield* executeTool(registry, readCall(sessionID, "call-other", "readme.md"))
+      expect(yield* synthetics(sessionID)).toHaveLength(0)
+      yield* executeTool(registry, readCall(sessionID, "call-a", "src/api/a.ts"))
+      yield* executeTool(registry, readCall(sessionID, "call-b", "src/b.ts"))
+      const added = yield* synthetics(sessionID)
+      expect(added).toHaveLength(1)
+      expect(added[0]!.text).toBe(`Instructions from: ${rulePath}\napi rules`)
+    }),
+  )
+
   it.live("injects AGENTS.md files above a read, excludes the Location root, and dedups across reads", () =>
     Effect.gen(function* () {
       const location = yield* Location.Service

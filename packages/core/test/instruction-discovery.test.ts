@@ -7,6 +7,7 @@ import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
 import { Bus } from "@opencode/core/bus"
 import { Config } from "@opencode/core/config"
 import { ConfigInstructionPlugin } from "@opencode/core/config/plugin/instruction"
+import { ConfigRulesPlugin } from "@opencode/core/config/plugin/rules"
 import { Environment } from "@opencode/core/environment/index"
 import { Watcher } from "@opencode/core/filesystem/watcher"
 import { InstructionDiscovery } from "@opencode/core/instruction-discovery"
@@ -206,6 +207,66 @@ describe("InstructionDiscovery", () => {
       expect(structural).toContain("New instructions apply from:\nInstructions from: /repo/packages/AGENTS.md\npackage")
       expect(structural).not.toContain("Instructions from: /global/AGENTS.md\nglobal")
     }).pipe(Effect.provide(AppNodeBuilder.build(LayerNode.group([InstructionDiscovery.node, Bus.node])))),
+  )
+})
+
+describe("ConfigRulesPlugin.Plugin", () => {
+  it.live("loads global and project rules, keeps those for some files apart, and rescans on change", () =>
+    tmpdirScoped().pipe(
+      Effect.flatMap((tmp) => {
+        const global = path.join(tmp.path, "global")
+        const home = path.join(tmp.path, "home")
+        const project = path.join(home, "repo")
+        const everywhere = path.join(global, "rules", "french.md")
+        const claude = path.join(home, ".claude", "rules", "user.md")
+        const own = path.join(project, ".opencode", "rules", "style.md")
+        const shadowed = path.join(project, ".claude", "rules", "style.md")
+        const scoped = path.join(project, ".claude", "rules", "web", "css.md")
+        const write = (target: string, content: string) =>
+          Effect.promise(async () => {
+            await fs.mkdir(path.dirname(target), { recursive: true })
+            await fs.writeFile(target, content)
+          })
+        return Effect.gen(function* () {
+          yield* write(everywhere, "french")
+          yield* write(claude, "user")
+          yield* write(shadowed, "shadowed")
+          yield* write(scoped, '---\npaths: "**/*.css"\n---\ncss')
+          yield* ConfigRulesPlugin.Plugin.effect(host())
+          const discovery = yield* InstructionDiscovery.Service
+          expect(yield* discovery.list()).toEqual([
+            file(everywhere, "french"),
+            file(claude, "user"),
+            file(shadowed, "shadowed"),
+          ])
+          expect(yield* discovery.rules()).toEqual([
+            { path: scoped, content: "css", base: project, paths: ["**/*.css"] },
+          ])
+
+          // The project had no .opencode folder: its creation is what the plugin waits for.
+          yield* write(own, "own")
+          yield* emitAndWait({ type: "create", path: path.join(project, ".opencode") })
+          expect(yield* discovery.list()).toContainEqual(file(own, "own"))
+          expect(yield* discovery.list()).not.toContainEqual(file(shadowed, "shadowed"))
+          yield* write(own, "changed")
+          yield* emitAndWait({ type: "update", path: own })
+          expect(yield* discovery.list()).toContainEqual(file(own, "changed"))
+        }).pipe(
+          Effect.provide(
+            instructionLayer({
+              config: global,
+              home,
+              locationServiceLayer: Layer.succeed(
+                Location.Service,
+                Location.Service.of(
+                  location({ directory: AbsolutePath.make(project) }, { projectDirectory: AbsolutePath.make(project) }),
+                ),
+              ),
+            }),
+          ),
+        )
+      }),
+    ),
   )
 })
 

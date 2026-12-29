@@ -147,6 +147,8 @@ pub(super) fn build(
         return built;
     }
 
+    // Fork (see FORK.md): the text takes the whole box, so a click under its last line reaches it too.
+    let box_h = a.number("minH").filter(|h| h.is_finite() && *h > 0.0).map_or(80.0, |h| h as f32);
     let font = TextStyle::new(13.0, 440.0).mono().lh(line_height);
     let is_aux = seed.is_some();
     let mut input = session_view::style::field(edit, font)
@@ -160,8 +162,12 @@ pub(super) fn build(
         .grow(1.0)
         .shrink()
         .min_w(0.0)
+        .min_h((box_h - 18.0).max(line_height))
         .dir(text_dir)
         ;
+    if let Some(label) = a.string("label").filter(|s| !s.is_empty()) {
+        input = input.label(label.to_owned());
+    }
     if invalid {
         input = input.invalid(true);
     }

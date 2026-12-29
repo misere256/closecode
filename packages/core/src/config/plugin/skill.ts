@@ -20,9 +20,9 @@ type Source = Skill.DirectorySource | Skill.UrlSource
 
 /**
  * Watches skill sources and coalesces bursts of file events into one serialized rescan.
- * The skill plugin and the `.claude`/`.agents` compatibility plugin each own one pipeline.
+ * The skill plugin, the `.claude`/`.agents` compatibility plugin and the rules plugin each own one pipeline.
  */
-const sourceWatches = Effect.fnUntraced(function* () {
+export const sourceWatches = Effect.fnUntraced(function* () {
   const watcher = yield* Watcher.Service
   const watches = yield* FiberMap.make<string>()
   const changes = yield* PubSub.sliding<string>(1)

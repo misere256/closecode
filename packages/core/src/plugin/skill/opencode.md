@@ -52,6 +52,11 @@ Common fields: `model`, `default_agent`, `permissions`, `agents`,
 `commands`, `plugins`, `providers`, `mcp`, `skills`, `instructions`,
 `references`, `formatter`, `lsp`.
 
+Rules are Markdown files in `.opencode/rules/` (project) or `rules/` in the
+global config directory. They always apply, unless their front matter lists
+`paths` patterns (relative to the project): then they apply once a matching file
+is read. `.claude/rules/` is read the same way.
+
 Config changes apply live without a restart; OpenCode watches config files and
 reloads agents, commands, skills, MCP servers, and plugins on save (and the TUI
 watches `cli.json`). Use `/reload` to force a full reload. Don't tell the

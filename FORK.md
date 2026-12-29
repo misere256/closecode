@@ -260,6 +260,7 @@ neuve ; il porte surtout sur les relectures de la conversation principale, donc 
 - Paramètres d'un compte (depuis son détail ou le bouton ⚙ de l'ordre de passage, fenêtre séparée des paramètres de l'app) :
   nom, compte par défaut, données et entraînement, usage détaillé, et déconnexion avec confirmation, ou reconnexion et retrait si sa connexion a expiré. Le titre et
   les boutons restent en place, le milieu défile quand la fenêtre est basse.
+- Champs à chasse fixe de plusieurs lignes (`plugin_host/ui/code_field.rs`) : toute la boîte prend le clic, pas seulement la première ligne.
 - Glisser-déposer des plugins (`plugin_host/ui/dnd.rs`) : une page redessinée sans que ses lignes changent (un menu s'ouvre par-dessus) n'oublie plus où elles sont.
 - Un compte ne porte aucun réglage d'agent : il décide seulement qui sert l'appel. Les instructions, skills, serveurs
   MCP et plugins sont communs à tous les comptes, globaux (`~/.config/opencode`) ou propres au projet.
@@ -283,6 +284,11 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   `project::PLUGIN_PAGE` dans `features/settings/src/pages/project.rs`). On y arrive par Projets, par « Instructions
   du projet… » dans le menu « + » d'une conversation, par sa pastille « Instructions » ou par la palette
   (« Personnalisation : ce projet »). `Layout.OpenSettings("project-extensions#<dossier>")` l'ouvre depuis un plugin.
+- Dossiers de règles (`core/src/config/plugin/rules.ts`, format dans `core/src/rules.ts`), sans réglage dans l'app :
+  `<config>/rules` et `~/.claude/rules` pour tous les projets ; `.opencode/rules` et `.claude/rules` de la racine du projet
+  au dossier ouvert. À nom égal, celle d'`.opencode` l'emporte. Sans `paths` dans l'en-tête, une règle s'ajoute aux
+  instructions ; avec, elle rejoint la conversation une fois, quand l'agent lit un fichier visé
+  (`SessionInstructions.applyRules`). Un projet servi depuis une autre machine n'en a pas.
 - Onglet Agents (`agents.js`, `packages/core/src/customize/agents.ts`) : créer, modifier, désactiver ou supprimer un
   agent, commun (`<config>/agents/<id>.md`) ou propre au projet (`.opencode/agents/<id>.md`). Le formulaire règle son
   nom, quand faire appel à lui (ce que lisent les autres agents pour lui déléguer), son brief, son modèle, où
