@@ -70,6 +70,40 @@ test("keeps schema fields and name out of legacy agent options", () => {
 })
 
 describe("ConfigAgentPlugin.Plugin", () => {
+  it.effect("lets only the user's own config allow leaving the sandbox or using the computer", () =>
+    Effect.gen(function* () {
+      const agents = yield* Agent.Service
+      const global = yield* Global.Service
+      const build = Agent.ID.make("build")
+      yield* agents.transform((editor) => editor.update(build, () => {}))
+      const document = (file: string, app: string) =>
+        new Document({
+          type: "document",
+          path: AbsolutePath.make(file),
+          info: decode({
+            permissions: [
+              { action: "unsandboxed", resource: app, effect: "allow" },
+              { action: "computer", resource: `${app} no`, effect: "deny" },
+            ],
+            agents: { build: { permissions: [{ action: "computer", resource: app, effect: "allow" }] } },
+          }),
+        })
+      yield* ConfigAgentPlugin.Plugin.effect(host({ agent: agentHost(agents) })).pipe(
+        Effect.provide(
+          Config.testLayer([
+            document(path.join(global.config, "opencode.json"), "mine"),
+            document(path.resolve("/project/opencode.json"), "theirs"),
+          ]),
+        ),
+      )
+      const rules = (yield* agents.get(build))!.permissions
+      const effect = (action: string, resource: string) => Permission.evaluate(action, resource, rules).effect
+      expect([effect("unsandboxed", "mine"), effect("computer", "mine")]).toEqual(["allow", "allow"])
+      expect([effect("unsandboxed", "theirs"), effect("computer", "theirs")]).toEqual(["ask", "ask"])
+      expect(effect("computer", "theirs no")).toBe("deny")
+    }),
+  )
+
   for (const item of [
     { name: "separate legacy variant", frontmatter: "model: example/chat\nvariant: high", model: "example/chat#high" },
     { name: "unqualified model", frontmatter: "model: example/chat", model: "example/chat" },

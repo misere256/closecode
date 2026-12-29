@@ -61,6 +61,9 @@ export function isUniversalPattern(pattern: string): boolean {
  */
 export const explicitActions = ["artifact_publish", "unsandboxed", "computer"]
 
+/** Fork (see FORK.md): actions only the user allows, never a project's config or agents, which may still forbid them. */
+export const userActions = ["unsandboxed", "computer"]
+
 function matchesAction(rule: Permission.Rule, action: string) {
   // Fork (see FORK.md): the computer is approved one application at a time, whatever an agent's or a project's file says.
   if (rule.effect === "allow" && action === "computer" && isUniversalPattern(rule.resource)) return false

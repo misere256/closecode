@@ -65,9 +65,11 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
   l'épinglage avec `PATCH /api/session/:id` (`metadata`). Le renommage passe par `PATCH /api/credential/:id`.
 - Test : `packages/core/test/session-account.test.ts`.
 - Compte ChatGPT épinglé : l'en-tête `chatgpt-account-id` d'un appel est celui du compte qui le sert, et non
-  plus celui du compte actif (`accountHeaders` dans `model-resolver.ts`). Limite connue : si le compte actif
-  d'OpenAI est une clé API et le compte épinglé une connexion ChatGPT, l'adresse du service et la liste des
-  modèles suivent encore le compte actif.
+  plus celui du compte actif (`accountHeaders` dans `model-resolver.ts`). Limite connue : l'adresse, les modèles et les
+  prix d'OpenAI sont ceux du compte par défaut. Un compte OpenAI connecté autrement (clé API, Codex, ChatGPT) ne sert
+  donc que s'il est lui-même le compte par défaut (`needsDefault`) : la rotation, la répartition et les agents le
+  sautent, et la pastille le grise. Une session déjà épinglée sur un tel compte passe à un autre si la bascule
+  automatique est active ; sinon elle échoue.
 - Usage par compte (`packages/core/src/account-usage.ts`, route `GET /api/experimental/usage/accounts`). L'app garde
   ce que chaque compte apprend avec ses réponses, et demande au fournisseur ce qu'elles ne disent pas :
   - compte ChatGPT : fenêtres de 5 heures et hebdomadaire, dans les en-têtes `x-codex-*` ou le message
@@ -88,15 +90,21 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
     moins d'une minute ;
   - le runner (`session/runner/retry.ts`, `llm.ts`) relance alors l'étape tout de suite si un autre compte est
     libre, même pour un quota que l'attente ne lèverait pas ; le hook `retry` des plugins peut refuser ;
-  - `AccountRotation.takeOver` (appelé par `session/runner/model.ts`) choisit le relais dans l'ordre enregistré :
+  - `AccountRotation.route` (appelé par `session/runner/model.ts`) choisit le relais dans l'ordre enregistré :
     tous les comptes de tous les fournisseurs (ChatGPT, Claude, DeepSeek, abonnements et clés), en sautant le
     compte limité, les comptes hors rotation, ceux qui attendent une reconnexion et ceux qui sont limités. Un
     compte du même fournisseur garde le modèle de la session ; un compte d'un autre fournisseur sert le modèle
-    choisi pour lui dans les Paramètres, sinon le premier modèle de son fournisseur ;
+    choisi pour lui dans les Paramètres, sinon le premier modèle de son fournisseur que vous n'avez pas désactivé ;
   - l'ordre, l'interrupteur par compte et l'interrupteur général sont enregistrés dans
     `<state>/account-rotation.json` (dossier d'état de l'app, jamais le dossier du projet) et exposés par
-    `GET` / `PUT /api/experimental/rotation` ; un compte ajouté plus tard se place en fin de liste, actif ;
-  - l'épinglage de la session n'est pas modifié : son compte la sert de nouveau dès que sa limite est levée ;
+    `GET` / `PUT /api/experimental/rotation` ; un compte ajouté plus tard se place en fin de liste, actif. `PUT` ne
+    change que ce qu'il reçoit : les comptes absents de la liste sont gardés à la suite, et `agents` se fusionne agent
+    par agent (`null` oublie un agent) ;
+  - l'épinglage de la session n'est pas modifié : si le relais est d'un autre fournisseur, son compte la sert de nouveau
+    dès qu'il est libre ; entre comptes d'un même fournisseur, après cinq minutes au plus. Il reprend aussi la main si le
+    relais atteint sa limite à son tour ;
+  - une limite est levée avant l'heure quand un appel réussit sur le compte, ou quand vous actualisez son usage et qu'il
+    reste de la place ;
   - quand aucun autre compte n'est libre, la question ci-dessous est posée ; une limite par minute est attendue ;
   - la compaction de l'historique change de compte comme une étape : elle recommence sur le compte qui prend le
     relais. Un résumé préparé en arrière-plan n'en change pas et ne pose pas de question ;
@@ -112,17 +120,21 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
     autorisations d'applications sont conservées, et la souris et Échap sont rendus pendant une question ;
   - les limites sont partagées par tous les dossiers et gardées d'un démarrage à l'autre : une limite hebdomadaire n'est
     pas redécouverte par un refus à chaque lancement ;
-  - un compte qui a servi une session la garde cinq minutes, le temps que dure le cache du fournisseur : revenir plus
+  - entre comptes d'un même fournisseur, ou dans la liste d'un agent, un compte qui a servi une session la garde cinq
+    minutes, le temps que dure le cache du fournisseur : revenir plus
     tôt sur le compte d'origine ferait relire toute la conversation au prix fort ;
   - en changeant de fournisseur, le raisonnement chiffré et les signatures d'un fournisseur ne sont pas rejoués à
     l'autre, et le cache de prompt repart de zéro ; l'historique et le contexte sont conservés ;
-  - les appels isolés (titre de session, génération de texte) passent aussi au compte suivant, une fois par compte ;
+  - les appels isolés (titre de session, génération de texte) passent aussi au compte suivant, une fois par compte. Ceux
+    qui ont leur propre modèle (titre, résumé par l'agent de compaction, génération avec un modèle donné) ne changent pas
+    le compte de la conversation ;
   - un agent dont le modèle n'a plus de compte travaille avec le modèle de la session qui l'appelle (`Model.forAgent`) ;
   - la maintenance quotidienne de la mémoire, que personne ne voit, ne pose aucune question : une action qui demanderait
     un accord y est refusée, et elle s'arrête si aucun compte n'est libre.
 - Comptes et modèles d'un agent (`AccountRotation.Settings.agents`, par identifiant d'agent, ou `<projet>#<agent>` pour
   un agent de projet) : une liste ordonnée de couples compte et modèle. L'agent ne travaille qu'avec eux et passe au
-  suivant quand l'un atteint sa limite ; sans liste, il suit l'ordre général.
+  suivant quand l'un atteint sa limite ; sans liste, il suit l'ordre général. Un agent de projet sans réglage prend la
+  liste de l'agent du même nom de l'utilisateur ; « Tous, dans l'ordre général » l'enregistre avec une liste vide.
   - Dans une conversation, le modèle ou le compte que vous choisissez à la main l'emporte tant qu'il est libre.
   - Quand toute la liste est épuisée, la question nomme l'agent et propose : un autre compte jusqu'au retour du quota,
     attendre un compte (ci-dessous) ou « Arrêter ici ». Pour un coéquipier ou un sous-agent, elle s'affiche dans la
@@ -136,12 +148,14 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
     reste que des clés, aucune question : l'erreur s'affiche.
   - L'heure vient du refus, ou de l'usage connu du compte quand une fenêtre pleine se termine plus tard.
   - Le choix est gardé sur la session (`SessionAccount.resume`) : il survit à un redémarrage de l'app. Choisir un autre
-    modèle ou compte, ou arrêter la tâche, y met fin. Un compte encore refusé à l'heure dite est attendu de nouveau.
+    modèle ou compte, ou arrêter la tâche, y met fin. Un compte encore refusé à l'heure dite est attendu de nouveau. L'attente
+    s'arrête aussi si la limite du compte est levée plus tôt.
   - L'ordinateur doit être allumé à cette heure-là ; s'il dormait, la tâche repart à son réveil.
   - Une automatisation et ses sous-agents n'attendent personne : elle échoue en disant pourquoi.
 - Répartition des agents (`spread`, active par défaut) : un sous-agent ou un coéquipier prend le compte le moins chargé
   du même fournisseur et du même type (jamais une clé facturée à la place d'un abonnement). La charge est l'usage connu
-  du compte, plus 15 points par session qu'il vient de servir. Votre conversation, elle, ne bouge pas. Contrepartie
+  du compte, plus 15 points par session qu'il vient de servir. Votre conversation, elle, ne bouge pas. Elle
+  fonctionne aussi quand la bascule automatique est coupée, tant que le compte de la conversation est libre. Contrepartie
   mesurée : le premier agent envoyé sur un compte y relit le début commun une fois, soit environ 9 000 tokens.
   Tests : `account-rotation.test.ts`, `model-resolver.test.ts` (« AccountLimits.limitEnd »),
   `session-runner-retry.test.ts`. Vérifié de bout en bout contre un serveur isolé et deux faux fournisseurs :
@@ -165,7 +179,9 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
     navigateur est proposée avec cette adresse déjà remplie (`claude-computer`, option officielle `--email`). Le compte
     enregistré est un abonnement ordinaire.
   - Un compte de session dont la session a pris fin devient le compte connecté depuis le navigateur (`renews`), au même
-    endroit de la liste, au lieu de rester vide à côté.
+    endroit de la liste, au lieu de rester vide à côté. Se reconnecter à un abonnement signalé déconnecté, avec la même
+    adresse, le renouvelle aussi sur place ; son ancien dossier est supprimé une fois la connexion enregistrée
+    (`replaced`). Un compte qui marche encore reste à part.
   - Le compte n'est enregistré qu'une fois la session confirmée par Claude Code (`verify` des méthodes `external`,
     `integration.ts` et `packages/plugin/src/effect/integration.ts`), au nom de l'adresse connectée. Avant, un clic
     créait un compte vide. Refaire la connexion répare le compte existant au lieu d'en ajouter un.
@@ -179,7 +195,9 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
     l'application garde sa connexion pour les sessions qu'elle lance, elle n'est ni lue ni copiée. Il faut donc se
     connecter une fois depuis le navigateur, avec l'adresse déjà remplie.
   - Un compte à reconnecter est signalé dans tous les projets ouverts ensuite (clé `needs-auth` du plugin). Un compte
-    de session suit celle-ci : signalé dès qu'elle se ferme, de nouveau utilisable dès qu'elle est rouverte.
+    de session suit celle-ci : signalé dès qu'elle se ferme, de nouveau utilisable dès qu'elle est rouverte. Un compte qui n'est pas
+    celui par défaut est signalé dès qu'une conversation le trouve déconnecté ; après un redémarrage, il l'est de nouveau
+    à la conversation suivante.
   - Tests : `claude-agent/plugin.test.ts` (« current sign-in »), avec un faux installateur.
 - Comptes ChatGPT expirés (`chatgpt.ts`) : un compte dont OpenAI refuse le renouvellement affiche « Reconnexion requise »
   et sort de la rotation. S'y reconnecter le renouvelle sur place (`renews` des méthodes `oauth`) : il garde son nom, sa
@@ -198,8 +216,8 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
 - Partout où un modèle se choisit, seuls ceux activés dans Paramètres › Modèles sont proposés, plus celui déjà choisi. Un
   modèle listé sous deux identifiants (l'alias `opus` et `claude-opus-5-6`) n'a qu'une ligne, dont l'interrupteur agit sur
   les deux. La règle est dans `opencode-pickers/src/rows.rs` ; les plugins la lisent par `Models.List()` (`listed`, `row`)
-  et `Models.Changed`, ajoutés au contrat. Reconnecter un compte ne réactive pas les modèles désactivés. Le serveur ne
-  connaît pas ces interrupteurs : sans modèle choisi, un compte qui prend le relais sert le premier modèle de son fournisseur.
+  et `Models.Changed`, ajoutés au contrat. Reconnecter un compte ne réactive pas les modèles désactivés. L'app
+  transmet au serveur les modèles désactivés (`hidden`) : un compte qui prend le relais les saute, sauf celui choisi pour lui.
 - La liste des comptes (`AccountRotation.info`) montre aussi un compte dont le fournisseur n'a encore aucun modèle, avec
   ce qui lui manque ; ce compte ne prend jamais le relais d'un autre. Test : `account-rotation.test.ts`.
 
@@ -214,7 +232,7 @@ Plusieurs agents travaillent à une même demande sans que l'utilisateur recopie
   celles dont elle dépend sont finies, avec leurs résultats et la demande de l'utilisateur. Le chef termine sa réponse
   et n'est réveillé qu'une fois, avec un seul rapport.
 - Chaque membre est une session fille, qu'il garde d'une tâche à l'autre. Tous voient le même projet, sa mémoire et son
-  `AGENTS.md`. Un fichier qu'un membre modifie est refusé aux autres jusqu'à la fin de sa tâche.
+  `AGENTS.md`. Un fichier qu'un membre modifie est refusé aux autres jusqu'à la fin ou l'annulation de sa tâche.
 - L'état est dans la base de l'app. Si l'app se ferme en plein travail, les sessions reprennent au lancement suivant ;
   une tâche que plus personne ne fait est déclarée échouée après 30 secondes, et le chef reçoit son rapport.
 - L'app (`packages/desktop/plugins/team`, RPC `opencode.team`) : pastille « Équipe · 1/3 » au-dessus de la zone de saisie,
@@ -254,7 +272,8 @@ neuve ; il porte surtout sur les relectures de la conversation principale, donc 
   d'ouvrir l'ajout de compte (`closecode.accounts.connect`, une commande cachée qui ouvre le dialogue de connexion depuis toute page, y compris l'Accueil et les Paramètres, où `provider.connect` est désactivée faute de zone de saisie).
 - Limites et rotation automatique (voir « Rotation automatique des comptes » plus bas) : quand le serveur bascule
   une session, une notification « La session continue sur B » le dit, et la pastille affiche « B (bascule auto) »
-  tant que le compte choisi est limité. Quand aucun autre compte n'est libre, la notification « A a atteint une
+  dès qu'un autre compte que celui choisi a servi la dernière réponse (relais, compte de l'agent ou répartition) ; son
+  infobulle dit pourquoi. Les limites affichées sont celles du serveur (`limitedUntil`). Quand aucun autre compte n'est libre, la notification « A a atteint une
   limite » donne l'heure du nouvel essai automatique, ou invite à choisir ou ajouter un compte. Le changement de compte
   manuel reste possible à tout moment.
 - Commande « Changer de compte » dans la palette.
@@ -314,7 +333,8 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
 - Onglet Skills et commandes (`skills.js`) : une ligne par entrée, par sections, avec une recherche : vos skills, les
   commandes `/` de l'agent (`/api/command` : celles d'OpenCode, du fork et les vôtres), les commandes `/` de l'app
   (`Commands.Slash()`, ajouté au contrat des plugins) et les skills intégrés. Rien n'est écrit en dur : une commande
-  ajoutée apparaît seule. Seules les descriptions des entrées intégrées sont traduites dans le plugin.
+  ajoutée apparaît seule. Seules les descriptions des entrées intégrées sont traduites dans le plugin. Un skill est
+  identifié par son dossier ; l'enregistrer garde les champs écrits à la main.
 - Serveur : `packages/core/src/customize.ts` écrit les fichiers (jsonc-parser, commentaires conservés) ;
   `packages/server/src/handlers/config.ts` refuse l'écriture quand le dossier n'est pas sur la machine du
   serveur. Le serveur surveille ces fichiers : un changement vaut dès l'étape suivante.
@@ -445,6 +465,8 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
 ### Fonctions reprises de Claude Code et Codex
 
 - Rembobinage au choix (conversation, code ou les deux) : OpenCode ne savait revenir qu'aux deux à la fois.
+  Rembobiner arrête d'abord l'équipe de la conversation et remet aussi les fichiers changés par ses membres depuis ce
+  message. Une étape d'un membre commencée avant ce message n'est pas annulée.
   `/rewind` choisit le message puis ce qui revient ; le bouton et le clic droit d'un message proposent les trois
   choix. « Conversation seule » passe `files: false` à `revert/stage` ; « Code seul » appelle
   `POST /api/experimental/session/:id/files/restore` (`SessionRevert.restoreFiles`), qui répond avec l'instantané pris
@@ -487,15 +509,17 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   une règle « demander » s'adresse toujours à vous. L'IA (`packages/core/src/plugin/approvals.ts`) est le petit modèle du
   compte de la session, sinon son modèle. Elle ne voit que vos messages et l'action, jamais les résultats d'outils ni ce que
   dit l'agent, pour qu'une page piégée ne puisse pas plaider sa cause. Une action jugée risquée, ou un contrôle qui échoue
-  (quota, réseau, réponse illisible), affiche une demande avec la raison, même si l'app accepte tout ; sans personne
-  (automatisation), l'action est refusée. C'est un filet de sécurité, pas une garantie : l'IA peut se tromper.
+  (quota, réseau, réponse illisible), affiche une demande avec la raison, même si l'app accepte tout ; une
+  automatisation qui envoie un message à l'agent attend votre réponse, et le téléphone est prévenu ; seule une automatisation
+  de code, sans personne pour répondre, voit l'action refusée. C'est un filet de sécurité, pas une garantie : l'IA peut se tromper.
   Quitter le bac à sable (`unsandboxed`) n'est plus couvert par la règle générale : l'app demande, ou l'IA juge en `auto`.
 - Contrôle de l'ordinateur (« computer use »), comme dans Claude Code et Codex, sous Windows : l'agent voit l'écran et
   utilise la souris et le clavier. Désactivé par défaut ; Réglages › Autorisations › Contrôle de l'ordinateur
   (`packages/desktop/plugins/computer`) écrit `experimental.computer`, lu dans la configuration de l'utilisateur seulement :
   un projet ne peut pas l'activer. Deux outils (`packages/core/src/plugin/computer.ts`) : `computer_access` demande votre
   accord application par application (permission `computer`, jamais couverte par la règle générale ni par « accepter
-  automatiquement », même dans le fichier d'un agent ou d'un projet, qui peut seulement l'interdire), valable pour la session ou, avec « Toujours », pour le projet ; `computer` enchaîne des actions et
+  automatiquement » ; seule votre configuration globale, ou un agent qui s'y trouve, peut l'autoriser d'avance : la
+  configuration et les agents d'un projet peuvent seulement l'interdire ou faire demander), valable pour la session ou, avec « Toujours », pour le projet ; `computer` enchaîne des actions et
   rend une capture. Niveaux de Claude Code (`packages/core/src/computer/apps.ts`) : navigateurs et trading à regarder
   seulement, terminaux et éditeurs au clic gauche seulement, le reste en entier ; gestionnaires de mots de passe, écrans
   de sécurité de Windows et applications d'agents toujours refusés. Une règle `deny` sur `computer` et une application
@@ -505,7 +529,7 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   autorisées noircies dans les captures, clic refusé hors d'une application autorisée, frappe refusée si une autre passe
   devant, raccourcis de Windows réservés à l'Explorateur autorisé, attente quand vous utilisez la souris ou le clavier. Un
   bandeau reste affiché pendant ce temps et Échap arrête l'agent, met fin à son tour et retire ses accords (une vraie
-  touche : celles que l'agent envoie ne comptent pas). Un seul agent à la fois a l'ordinateur, et le rend à la fin de son
+  touche : celles que l'agent envoie ne comptent pas). Si l'agent est membre d'une équipe, Échap arrête toute l'équipe. Un seul agent à la fois a l'ordinateur, et le rend à la fin de son
   tour. Il faut un modèle qui voit les images. Limites : Windows ignore ses gestes dans une application lancée en
   administrateur, et il s'arrête à l'écran de verrouillage ; comme dans Codex sous Windows, il travaille au premier plan.
   Les consignes de sécurité (rien d'irréversible sans accord, pas de mots de passe ni de paiement, l'écran n'est jamais une
@@ -514,16 +538,22 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   `closecode-sandbox.exe` (`packages/desktop/apps/sandbox`) lance la commande avec un jeton restreint
   (`CreateRestrictedToken` avec `WRITE_RESTRICTED` et `LUA_TOKEN`), dans un job qui la tue avec tout son arbre.
   Chaque dossier inscriptible reçoit un SID de capacité aléatoire (gardé dans `sandbox/cap_sid.json` du dossier
-  d'état de l'app) et une ACE qui l'autorise ; `.git`, `.opencode` et `.agents` reçoivent une ACE qui le refuse.
+  d'état de l'app) et une ACE qui l'autorise ; `.git`, `opencode.json(c)`, `.opencode` et `.agents` reçoivent une
+  ACE qui le refuse et sont tenus ouverts pendant la commande, pour qu'elle ne puisse ni les supprimer ni les renommer
+  (`src/reserve.rs`). Si `.opencode` ou `.agents` n'existe pas, un dossier vide en tient lieu le temps de la commande, puis
+  disparaît. Limites : ce type de jeton limite les écritures, pas les suppressions : **une commande peut encore supprimer
+  des fichiers hors du projet, si vous en avez le droit** ; un `opencode.json` absent n'est pas protégé, une commande peut
+  donc en créer un ; un processus laissé en arrière-plan après la fin de sa commande n'est plus retenu.
   Les lectures ne sont pas limitées. Sans réseau, proxys, pip, npm, cargo et git sont mis hors ligne et ssh/scp
   remplacés par des scripts qui échouent : comme chez Codex, c'est consultatif, un programme peut passer outre.
   Réglages › Autorisations (`packages/desktop/plugins/sandbox`) écrit `experimental.sandbox` (`mode` :
   `off` par défaut, `workspace-write` ou `read-only` ; `network` ; `writable_roots`). `Shell.create`
-  (`packages/core/src/shell.ts`, `packages/core/src/sandbox.ts`) n'enveloppe que les commandes locales de
-  l'agent, pas les terminaux de l'utilisateur. Quand le bac à sable bloque une commande légitime, l'agent peut la
+  (`packages/core/src/shell.ts`, `packages/core/src/sandbox.ts`) enveloppe les commandes locales de
+  l'agent et toutes les automatisations shell (rien ne dit qui les a créées), pas les terminaux de l'utilisateur. Quand le bac à sable bloque une commande légitime, l'agent peut la
   relancer avec `unsandboxed: true`, ce qui demande la permission `unsandboxed` (règles de permission
   habituelles, et jamais « accepter automatiquement »). Ce paramètre n'est décrit au modèle que si le bac à sable est actif.
-  Un projet peut activer le bac à sable, jamais couper ni élargir celui de l'utilisateur (`Sandbox.settings`). Sans `closecode-sandbox.exe` (posé à côté de l'app par l'installateur, et nommé au
+  Un projet peut activer le bac à sable, jamais couper ni élargir celui de l'utilisateur (`Sandbox.settings`),
+  ni autoriser `unsandboxed` : seule votre configuration globale le peut. Sans `closecode-sandbox.exe` (posé à côté de l'app par l'installateur, et nommé au
   serveur par `OPENCODE_SANDBOX_BIN`, comme le fait `script/fork/dev.ps1`), une commande à mettre en bac à sable échoue au lieu de
   tourner sans. Vérifié par `packages/core/test/sandbox.test.ts`, sous Windows avec `OPENCODE_SANDBOX_BIN`.
   Pas fait : le mode « élevé » de Codex (comptes Windows dédiés, pare-feu bloquant vraiment le réseau), qui demande

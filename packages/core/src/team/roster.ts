@@ -6,7 +6,7 @@ export * as SessionTeam from "./roster.js"
 
 import { Session } from "@opencode/schema/session"
 import { makeLocationNode } from "@opencode/util/effect/app-node"
-import { Context, Effect, Layer, Option, Schema } from "effect"
+import { Context, type Duration, Effect, Layer, Option, Schema, type Scope } from "effect"
 import { Agent } from "../agent.js"
 import { Instructions } from "../instructions/index.js"
 import RULES from "./rules.txt"
@@ -58,41 +58,61 @@ export interface Team {
 export interface Interface {
   /** The team a Session leads or works in. */
   readonly load: (session: Session.Info) => Effect.Effect<Team | undefined>
+  /** Ends all work of the team this Session leads, without a report, and returns once its members are idle. */
+  readonly stop: (root: Session.ID) => Effect.Effect<void>
+  /** How long a boot has to take up the members an earlier process left at work. */
+  readonly recovery: Duration.Input
+  /** Lets the plugin that runs teams say how one is stopped. */
+  readonly onStop: (stop: (root: Session.ID) => Effect.Effect<void>) => Effect.Effect<void, never, Scope.Scope>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/SessionTeam") {}
 
-const layer = Layer.effect(
-  Service,
-  Effect.gen(function* () {
-    const agents = yield* Agent.Service
+const layer = (recovery: Duration.Input) =>
+  Layer.effect(
+    Service,
+    Effect.gen(function* () {
+      const agents = yield* Agent.Service
+      const stops = new Set<(root: Session.ID) => Effect.Effect<void>>()
 
-    const known = Effect.fnUntraced(function* (lead: string, ids: ReadonlyArray<string>) {
-      const found = yield* Effect.forEach([...new Set(ids)], (id) => agents.get(Agent.ID.make(id)))
-      return found.filter((agent) => agent !== undefined).filter((agent) => agent.id !== lead)
-    })
+      const known = Effect.fnUntraced(function* (lead: string, ids: ReadonlyArray<string>) {
+        const found = yield* Effect.forEach([...new Set(ids)], (id) => agents.get(Agent.ID.make(id)))
+        return found.filter((agent) => agent !== undefined).filter((agent) => agent.id !== lead)
+      })
 
-    return Service.of({
-      load: Effect.fn("SessionTeam.load")(function* (session) {
-        const member = marker(session)
-        if (member) {
-          const lead = yield* agents.get(Agent.ID.make(member.lead))
-          if (!lead) return undefined
-          return { root: member.root, self: member.id, lead, agents: yield* known(member.lead, member.agents) }
-        }
-        // A subagent works alone.
-        if (session.parentID !== undefined) return undefined
-        const selected = yield* agents.select(session.agent)
-        if (!selected.info) return undefined
-        const list = yield* known(selected.id, [...(selected.info.team ?? []), ...named(session)])
-        if (list.length === 0) return undefined
-        return { root: session.id, self: selected.id, lead: selected.info, agents: list }
-      }),
-    })
-  }),
-)
+      return Service.of({
+        recovery,
+        load: Effect.fn("SessionTeam.load")(function* (session) {
+          const member = marker(session)
+          if (member) {
+            const lead = yield* agents.get(Agent.ID.make(member.lead))
+            if (!lead) return undefined
+            return { root: member.root, self: member.id, lead, agents: yield* known(member.lead, member.agents) }
+          }
+          // A subagent works alone.
+          if (session.parentID !== undefined) return undefined
+          const selected = yield* agents.select(session.agent)
+          if (!selected.info) return undefined
+          const list = yield* known(selected.id, [...(selected.info.team ?? []), ...named(session)])
+          if (list.length === 0) return undefined
+          return { root: session.id, self: selected.id, lead: selected.info, agents: list }
+        }),
+        stop: Effect.fn("SessionTeam.stop")((root) =>
+          Effect.forEach([...stops], (stop) => stop(root), { discard: true }),
+        ),
+        onStop: (stop) =>
+          Effect.acquireRelease(
+            Effect.sync(() => void stops.add(stop)),
+            () => Effect.sync(() => void stops.delete(stop)),
+          ),
+      })
+    }),
+  )
 
-export const node = makeLocationNode({ service: Service, layer, deps: [Agent.node] })
+export const configured = (options: { readonly recovery: Duration.Input }) =>
+  makeLocationNode({ service: Service, layer: layer(options.recovery), deps: [Agent.node] })
+// Long enough on a slow computer too.
+export const node = configured({ recovery: "30 seconds" })
 
 const describe = (agent: Agent.Info) => [`${agent.id} (${agent.name})`, agent.description].filter(Boolean).join(": ")
 

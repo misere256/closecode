@@ -14,6 +14,7 @@ import { ConfigAgentV1 } from "../../v1/config/agent.js"
 import { ConfigMigrateV1 } from "../../v1/config/migrate.js"
 import { Global } from "@opencode/util/global"
 import { Permission } from "../../permission.js"
+import { PermissionPolicy } from "../../permission/policy.js"
 import type { FileAccess } from "../../file-access.js"
 import type { ReadTool } from "../../tool/plugin/read.js"
 import type { EditTool } from "../../tool/plugin/edit.js"
@@ -60,9 +61,14 @@ export const Plugin = define({
       load,
       reload: ctx.agent.reload(),
     })
+    /** The rules a document may set. One with no file is the user's own, as is everything in the global config folder. */
+    const settable = (document: Document, rules: Permission.Ruleset = []) =>
+      document.path === undefined || FSUtil.contains(global.config, document.path)
+        ? rules
+        : rules.filter((rule) => rule.effect !== "allow" || !PermissionPolicy.userActions.includes(rule.action))
     yield* ctx.agent.transform((editor) => {
       const permissions = expandPermissions(
-        loaded.documents.flatMap((document) => document.info.permissions ?? []),
+        loaded.documents.flatMap((document) => settable(document, document.info.permissions)),
         global.home,
       )
       const configuredDefault = Config.latest(loaded.documents, "default_agent")
@@ -102,7 +108,7 @@ export const Plugin = define({
             if (item.steps !== undefined) agent.steps = item.steps
             if (item.team !== undefined) agent.team = item.team.map((member) => Agent.ID.make(member))
             if (item.permissions !== undefined) {
-              agent.permissions.push(...expandPermissions(item.permissions, global.home))
+              agent.permissions.push(...expandPermissions(settable(document, item.permissions), global.home))
             }
           })
         }

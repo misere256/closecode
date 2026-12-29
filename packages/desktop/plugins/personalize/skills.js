@@ -19,7 +19,6 @@ const COMMANDS = Object.freeze({
 });
 const SKILLS = Object.freeze({
     opencode: "skillDescOpencode",
-    report: "skillDescReport",
     browser: "skillDescBrowser",
     "codemode-agents": "skillDescCodemode",
 });

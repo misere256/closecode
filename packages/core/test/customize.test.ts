@@ -74,13 +74,69 @@ describe("Customize", () => {
       body: "Read the diff.\n",
     })
     const text = await readFile(path.join(r.global, "skills", "review", "SKILL.md"), "utf8")
-    expect(text).toContain('description: "Review code: find bugs"')
+    expect(text).toContain("description: 'Review code: find bugs'")
     const snap = await Customize.snapshot(r, true)
     expect(snap.skills).toHaveLength(1)
     expect(snap.skills[0]!.description).toBe("Review code: find bugs")
     expect(snap.skills[0]!.body.trim()).toBe("Read the diff.")
     await Customize.removeSkill(r, { scope: "global", name: "review" })
     expect((await Customize.snapshot(r, true)).skills).toHaveLength(0)
+  })
+
+  test("keeps what a hand-written skill says beyond the form, under its folder's name", async () => {
+    const r = await roots()
+    const file = path.join(r.global, "skills", "review", "SKILL.md")
+    await mkdir(path.dirname(file), { recursive: true })
+    const head =
+      "---\nname: Code review\ndescription: >-\n  Reads the diff\n  first\nallowed-tools: [read, grep]\n---\n"
+    await writeFile(file, `${head}\nRead.\n`)
+    const [found] = (await Customize.snapshot(r, true)).skills
+    expect(found).toMatchObject({ name: "review", description: "Reads the diff first", body: "Read.\n" })
+    await Customize.saveSkill(r, { scope: "global", name: found!.name, description: "Reads it all", body: "Read all." })
+    const text = await readFile(file, "utf8")
+    expect(text).toContain("name: Code review")
+    expect(text).toContain("description: Reads it all")
+    expect(text).toMatch(/allowed-tools:\s+- read\s+- grep/)
+    expect((await Customize.snapshot(r, true)).skills).toHaveLength(1)
+
+    // One it can't read is left as it is.
+    const broken = "---\nname: [review\n---\nRead.\n"
+    await writeFile(file, broken)
+    const lost = Customize.saveSkill(r, { scope: "global", name: "review", description: "New", body: "New." })
+    expect(
+      await lost.then(
+        () => "saved",
+        () => "refused",
+      ),
+    ).toBe("refused")
+    expect(await readFile(file, "utf8")).toBe(broken)
+  })
+
+  test("a built-in agent keeps its own name and mode when its file gives none", async () => {
+    const r = await roots()
+    const file = path.join(r.global, "agents", "general.md")
+    await mkdir(path.dirname(file), { recursive: true })
+    await writeFile(file, "---\nmodel: acme/large\n---\n")
+    const [found] = (await Customize.snapshot(r, true)).agents
+    await Customize.saveAgent(r, agent({ ...found, model: "acme/small" }), new Set(["general"]))
+    const text = await readFile(file, "utf8")
+    expect(text).toContain("acme/small")
+    expect(text).not.toMatch(/mode:|title:/)
+  })
+
+  test("servers saved at the same time are all kept", async () => {
+    const r = await roots()
+    const names = Array.from({ length: 8 }, (_, index) => `server-${index}`)
+    await Promise.all(
+      names.map((name) =>
+        Customize.saveServer(r, {
+          scope: "global",
+          name,
+          config: { type: "remote", url: "https://example.test" } as never,
+        }),
+      ),
+    )
+    expect((await Customize.snapshot(r, true)).servers.map((server) => server.name).toSorted()).toEqual(names)
   })
 
   test("instructions: writes AGENTS.md, empty text removes it", async () => {

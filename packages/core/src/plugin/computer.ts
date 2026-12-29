@@ -17,6 +17,7 @@ import { Model } from "../model.js"
 import { Permission } from "../permission.js"
 import { Session } from "../session.js"
 import { SessionStore } from "../session/store.js"
+import { SessionTeam } from "../team/roster.js"
 import { toolFailure } from "../tool/runtime.js"
 import { Locale } from "../util/locale.js"
 import type { PluginInternal } from "./internal.js"
@@ -102,11 +103,6 @@ export const enabled = (entries: readonly Entry[], globalConfig: string) =>
 
 type Invocation = Parameters<typeof Permission.invocation>[0]
 
-interface Holder {
-  readonly helper: ComputerHelper.Helper
-  timer?: ReturnType<typeof setTimeout>
-}
-
 export const Plugin = define({
   id: "opencode.computer",
   effect: Effect.fn("ComputerPlugin")(function* (ctx) {
@@ -120,45 +116,24 @@ export const Plugin = define({
     const permission = yield* Permission.Service
     const sessions = yield* Session.Service
     const store = yield* SessionStore.Service
+    const teams = yield* SessionTeam.Service
 
     const granted = new Map<SessionID, Map<string, ComputerApps.App>>()
-    const holders = new Map<SessionID, Holder>()
     /** What to tell the user about a pending request, by the tool call that made it. */
     const messages = new Map<string, string>()
     const escapes = yield* Queue.unbounded<SessionID>()
 
-    const release = (sessionID: SessionID) => {
-      const holder = holders.get(sessionID)
-      if (!holder) return
-      holders.delete(sessionID)
-      clearTimeout(holder.timer)
-      holder.helper.close()
-    }
+    const helpers = ComputerHelper.pool(
+      (sessionID) => ComputerHelper.start(file, () => void Queue.offerUnsafe(escapes, SessionID.make(sessionID))),
+      IDLE_MS,
+    )
 
-    const helper = Effect.fnUntraced(function* (sessionID: SessionID) {
-      const current = holders.get(sessionID)
-      if (current) return current
-      const holder: Holder = {
-        helper: yield* Effect.tryPromise({
-          try: () => ComputerHelper.start(file, () => void Queue.offerUnsafe(escapes, sessionID)),
-          catch: (error) => new ToolFailure({ message: error instanceof Error ? error.message : String(error) }),
-        }),
-      }
-      holders.set(sessionID, holder)
-      return holder
-    })
-
-    const call = Effect.fnUntraced(function* (sessionID: SessionID, request: ComputerHelper.Request) {
-      const holder = yield* helper(sessionID)
-      clearTimeout(holder.timer)
-      holder.timer = setTimeout(() => release(sessionID), IDLE_MS)
-      holder.timer.unref()
-      return yield* Effect.tryPromise({
-        try: () => holder.helper.call(request),
+    const call = (sessionID: SessionID, request: ComputerHelper.Request) =>
+      Effect.tryPromise({
+        try: () => helpers.call(sessionID, request),
         catch: (error) => new ToolFailure({ message: error instanceof Error ? error.message : String(error) }),
         // Stopping the session stops what its agent is doing on screen.
-      }).pipe(Effect.onInterrupt(() => Effect.sync(() => release(sessionID))))
-    })
+      }).pipe(Effect.onInterrupt(() => Effect.sync(() => helpers.release(sessionID))))
 
     const grants = (sessionID: SessionID): ComputerHelper.Grants =>
       Object.fromEntries(
@@ -310,9 +285,12 @@ export const Plugin = define({
     yield* Stream.fromQueue(escapes).pipe(
       Stream.runForEach((sessionID) =>
         Effect.gen(function* () {
-          release(sessionID)
+          helpers.release(sessionID)
           granted.delete(sessionID)
           const session = yield* store.get(sessionID)
+          const member = session && SessionTeam.marker(session)
+          // Its team stops as a whole: the lead would hand the work to another member.
+          if (member) yield* teams.stop(member.root)
           yield* sessions.interrupt(sessionID)
           // A subagent's caller would only start it again.
           if (session?.parentID) yield* sessions.interrupt(session.parentID)
@@ -335,15 +313,15 @@ export const Plugin = define({
           Effect.sync(() => {
             // A question can wait for hours, and the user needs the mouse and Escape to answer it: the agent gives the
             // computer back, and takes it again with its next action.
-            if (event.type === "form.created") return release(SessionID.make(event.data.form.sessionID))
-            release(event.data.sessionID)
+            if (event.type === "form.created") return helpers.release(event.data.form.sessionID)
+            helpers.release(event.data.sessionID)
             accounts.needImages.delete(event.data.sessionID)
             if (event.type === "session.deleted") granted.delete(event.data.sessionID)
           }),
         ),
         Effect.forkScoped({ startImmediately: true }),
       )
-    yield* Effect.addFinalizer(() => Effect.sync(() => [...holders.keys()].forEach(release)))
+    yield* Effect.addFinalizer(() => Effect.sync(helpers.close))
 
     const settings = yield* ConfigEntryObserver.observe(config, ctx.event, ctx.tool.reload(), (entries) =>
       enabled(entries, global.config),

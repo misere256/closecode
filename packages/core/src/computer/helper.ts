@@ -54,6 +54,38 @@ export function apps(file: string) {
 }
 
 /**
+ * One helper per session, however many calls need it at once. Giving it back while it starts closes it as soon as it
+ * has, and it does nothing more.
+ */
+export function pool(open: (session: string) => Promise<Helper>, idle: number) {
+  const holders = new Map<string, { readonly helper: Promise<Helper>; timer?: ReturnType<typeof setTimeout> }>()
+  const release = (session: string) => {
+    const holder = holders.get(session)
+    if (!holder) return
+    holders.delete(session)
+    clearTimeout(holder.timer)
+    holder.helper.then(
+      (helper) => helper.close(),
+      () => undefined,
+    )
+  }
+  const call = async (session: string, request: Request) => {
+    const holder = holders.get(session) ?? { helper: open(session) }
+    holders.set(session, holder)
+    clearTimeout(holder.timer)
+    holder.timer = setTimeout(() => release(session), idle)
+    holder.timer.unref()
+    const helper = await holder.helper.catch((error) => {
+      if (holders.get(session) === holder) release(session)
+      throw error
+    })
+    if (holders.get(session) !== holder) throw new Error("Computer use ended.")
+    return helper.call(request)
+  }
+  return { call, release, close: () => [...holders.keys()].forEach(release) }
+}
+
+/**
  * Starts the helper. `stopped` runs when the user presses Escape. Rejects when another agent has the computer: one
  * mouse serves one of them.
  */

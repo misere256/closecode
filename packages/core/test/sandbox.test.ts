@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { existsSync } from "fs"
 import fs from "node:fs/promises"
 import path from "path"
-import { Effect, Layer } from "effect"
+import { Effect, Fiber, Layer } from "effect"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
 import { Config } from "@opencode/core/config"
 import { Environment } from "@opencode/core/environment/index"
@@ -50,8 +50,6 @@ test("a project never turns off or loosens the sandbox the user turned on", () =
   expect(Sandbox.settings([project()], home)).toBeUndefined()
 })
 
-const toolCall = { sessionID: "ses_sandbox", assistantMessageID: "msg_sandbox", callID: "call_sandbox" }
-
 const shells = (directory: string, sandbox: ConfigExperimental.Info["sandbox"]) =>
   AppNodeBuilder.build(Shell.node, [
     Location.node.replace(
@@ -77,8 +75,7 @@ const run = (command: string, input: { readonly agent: boolean; readonly unsandb
       shell: process.env.ComSpec ?? "cmd.exe",
       command,
       timeout: 0,
-      ...(input.agent ? { toolCall } : {}),
-      ...(input.unsandboxed ? { unsandboxed: true } : {}),
+      ...input,
     })
     return yield* shell.wait(info.id)
   })
@@ -101,6 +98,32 @@ live("the agent's commands write in the project and nowhere else", () =>
     expect(existsSync(path.join(project, ".git", "probe.txt"))).toBe(false)
     expect(existsSync(path.join(root, "escaped.txt"))).toBe(true)
     expect(existsSync(path.join(root, "mine.txt"))).toBe(true)
+  }),
+)
+
+live("the agent's commands can't change its own settings, and leave nothing behind", () =>
+  Effect.gen(function* () {
+    const project = (yield* tmpdirScoped()).path
+    yield* Effect.promise(async () => {
+      await fs.writeFile(path.join(project, "opencode.json"), "{}")
+      await fs.mkdir(path.join(project, ".git"))
+    })
+    yield* Effect.gen(function* () {
+      expect((yield* run("echo x> opencode.json", { agent: true })).exit).not.toBe(0)
+      expect((yield* run("del opencode.json & echo x> opencode.json", { agent: true })).exit).not.toBe(0)
+      expect((yield* run("rmdir .git", { agent: true })).exit).not.toBe(0)
+      // One command ending doesn't free what another still holds.
+      const other = yield* run("ping -n 3 127.0.0.1 > nul & mkdir .opencode\\agents", { agent: true }).pipe(
+        Effect.forkChild,
+      )
+      yield* Effect.sleep("500 millis")
+      expect((yield* run("mkdir .opencode\\agents", { agent: true })).exit).not.toBe(0)
+      expect((yield* run("rmdir .agents & echo x> .agents", { agent: true })).exit).not.toBe(0)
+      expect((yield* Fiber.join(other)).exit).not.toBe(0)
+      expect((yield* run("mkdir src & echo in> src\\inside.txt", { agent: true })).exit).toBe(0)
+    }).pipe(Effect.provide(shells(project, { mode: "workspace-write" })))
+    expect(yield* Effect.promise(() => fs.readFile(path.join(project, "opencode.json"), "utf8"))).toBe("{}")
+    expect((yield* Effect.promise(() => fs.readdir(project))).toSorted()).toEqual([".git", "opencode.json", "src"])
   }),
 )
 

@@ -68,7 +68,8 @@ export const start = Effect.fnUntraced(function* (
   const select = yield* ShellSelect.Service
   const program = yield* select.resolve({ priority: "compat" })
   const info = yield* shell.create(
-    { command: action.command, cwd: directory, shell: program, metadata: { sessionID: owner.id } },
+    // Who created the automation isn't recorded, so each one is taken for an agent's.
+    { command: action.command, cwd: directory, shell: program, metadata: { sessionID: owner.id }, agent: true },
     (input) =>
       Effect.sync(() => {
         // Hooks can set the environment, but the stored command and its working directory are fixed.

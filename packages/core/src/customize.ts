@@ -7,9 +7,13 @@ export * as Customize from "./customize.js"
 
 import path from "node:path"
 import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises"
+import { Effect } from "effect"
+import matter from "gray-matter"
 import { applyEdits, modify, parse } from "jsonc-parser"
 import { Customize as Schema } from "@opencode/schema/customize"
 import type { Mcp } from "@opencode/schema/mcp"
+import { Config } from "./config.js"
+import { ConfigMarkdown } from "./config/markdown.js"
 import { CustomizeAgents } from "./customize/agents.js"
 import { MemoryNotes } from "./memory-notes.js"
 
@@ -83,41 +87,18 @@ async function readConfig(file: string) {
   return { text, value: isRecord(value) ? value : {} }
 }
 
-async function editConfig(file: string, edit: (text: string, value: Record<string, unknown>) => string) {
-  const { text, value } = await readConfig(file)
-  const updated = edit(text, value)
-  await mkdir(path.dirname(file), { recursive: true })
-  await writeFile(file, updated.endsWith("\n") ? updated : `${updated}\n`)
+function editConfig(file: string, edit: (text: string, value: Record<string, unknown>) => string) {
+  const write = async () => {
+    const { text, value } = await readConfig(file)
+    const updated = edit(text, value)
+    await mkdir(path.dirname(file), { recursive: true })
+    await writeFile(file, updated.endsWith("\n") ? updated : `${updated}\n`)
+  }
+  return Effect.runPromise(Config.writing.withLock(path.dirname(file))(Effect.promise(write)))
 }
 
 const pluginName = (entry: unknown) =>
   typeof entry === "string" ? entry : isRecord(entry) && typeof entry.package === "string" ? entry.package : undefined
-
-/** A front matter value: plain when it is safe as YAML, quoted otherwise. */
-function yamlValue(value: string) {
-  return /^[\w .,()/'-]*$/.test(value) && value.trim() === value && value !== "" ? value : JSON.stringify(value)
-}
-
-function readFrontMatter(text: string) {
-  const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text)
-  if (!match) return { fields: {} as Record<string, string>, body: text }
-  const fields: Record<string, string> = {}
-  for (const line of match[1]!.split(/\r?\n/)) {
-    const field = /^([A-Za-z_-]+):\s*(.*)$/.exec(line)
-    if (!field) continue
-    const raw = field[2]!.trim()
-    let value = raw
-    if (raw.startsWith('"')) {
-      try {
-        value = String(JSON.parse(raw))
-      } catch {
-        value = raw.slice(1, -1)
-      }
-    } else if (raw.startsWith("'") && raw.endsWith("'")) value = raw.slice(1, -1).replaceAll("''", "'")
-    fields[field[1]!] = value
-  }
-  return { fields, body: text.slice(match[0].length).replace(/^\r?\n/, "") }
-}
 
 async function readSkills(roots: Roots, scope: Schema.Scope) {
   const directory = skillsDir(roots, scope)
@@ -128,13 +109,14 @@ async function readSkills(roots: Roots, scope: Schema.Scope) {
     const file = path.join(directory, entry.name, "SKILL.md")
     const text = await readText(file)
     if (text === undefined) continue
-    const { fields, body } = readFrontMatter(text)
+    const content = ConfigMarkdown.parseOption(text)
     skills.push(
       Schema.Skill.make({
         scope,
-        name: fields.name || entry.name,
-        description: fields.description ?? "",
-        body,
+        // Its folder names it, as for the skills agents load.
+        name: entry.name,
+        description: typeof content?.data.description === "string" ? content.data.description.trim() : "",
+        body: content ? content.content.replace(/^\r?\n/, "") : text,
         path: file,
       }),
     )
@@ -195,10 +177,11 @@ export async function saveInstructions(roots: Roots, input: typeof Schema.Instru
 
 export async function saveSkill(roots: Roots, input: typeof Schema.SkillInput.Type) {
   const file = path.join(skillsDir(roots, input.scope), input.name, "SKILL.md")
-  const description = input.description.replace(/\s+/g, " ").trim()
-  const text = `---\nname: ${input.name}\ndescription: ${yamlValue(description)}\n---\n\n${input.body.trim()}\n`
+  const current = await readText(file)
+  const kept = current === undefined ? { data: { name: input.name } } : ConfigMarkdown.parse(current)
+  const data = { ...kept.data, description: input.description.replace(/\s+/g, " ").trim() }
   await mkdir(path.dirname(file), { recursive: true })
-  await writeFile(file, text)
+  await writeFile(file, matter.stringify(`\n${input.body.trim()}\n`, data))
 }
 
 export async function removeSkill(roots: Roots, input: typeof Schema.SkillRef.Type) {

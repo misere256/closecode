@@ -53,7 +53,7 @@ export async function save(directory: string, input: typeof Customize.AgentInput
     current?.id ??
     Slug.unique(Slug.make(input.name, "agent"), (slug) => taken.has(slug) || existing.some((file) => file.id === slug))
   const description = input.description.replace(/\s+/g, " ").trim()
-  const { variant: _, ...kept } = current?.data ?? { body: "instructions" }
+  const { variant: _, ...kept }: Record<string, unknown> = current?.data ?? { body: "instructions" }
   const data: Record<string, unknown> = {
     ...kept,
     title: input.name.trim(),
@@ -70,6 +70,9 @@ export async function save(directory: string, input: typeof Customize.AgentInput
   if (!input.disabled) delete data.disabled
   if (input.permissions.length === 0) delete data.permissions
   if (input.team?.length === 0) delete data.team
+  // What the page shows for a field the file leaves out isn't a choice: a built-in agent keeps its own name and mode.
+  if (current && kept.mode === undefined && input.mode === "primary") delete data.mode
+  if (current && kept.title === undefined && data.title === current.id) delete data.title
   const file = current?.path ?? path.join(directory, "agents", `${id}.md`)
   await mkdir(path.dirname(file), { recursive: true })
   await writeFile(file, matter.stringify(`\n${input.brief.trim()}\n`, data))

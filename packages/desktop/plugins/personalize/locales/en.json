@@ -130,7 +130,6 @@
   "cmdDescGoal": "Keep working until an objective is met [pause, resume or clear]",
   "cmdDescAutomation": "Create an automation, or list, update, pause, resume and delete the project's",
   "skillDescOpencode": "Answer questions about OpenCode, which CloseCode is built on: configuration, plugins, API",
-  "skillDescReport": "Report an OpenCode bug: diagnostics, then a GitHub issue",
   "skillDescBrowser": "Use the in-app browser: read pages, click, fill forms, take screenshots",
   "skillDescCodemode": "Start and coordinate subagents from a script",
   "convProject": "Project instructions",

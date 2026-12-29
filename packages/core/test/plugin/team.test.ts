@@ -18,10 +18,12 @@ import { AbsolutePath } from "@opencode/core/schema"
 import { Session } from "@opencode/core/session"
 import { SessionRunnerModel } from "@opencode/core/session/runner/model"
 import { TeamBoard } from "@opencode/core/team/board"
+import { SessionTeam } from "@opencode/core/team/roster"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import { Global } from "@opencode/util/global"
 import { Deferred, Effect, Layer, Option, Schedule, Schema, Stream } from "effect"
 import { languageModel } from "../../../ai/test/lib/model"
+import { initGit } from "../fixture/git"
 import { tempGlobalLayer } from "../fixture/global"
 import { offlineModels } from "../fixture/models"
 import { tmpdirScoped } from "../fixture/tmpdir"
@@ -35,6 +37,7 @@ const it = testEffect(
     AppNodeBuilder.build(LayerNode.group([Session.node, LocationServiceMap.node, KV.node]), [
       Global.node.replace(tempGlobalLayer),
       offlineModels,
+      SessionTeam.node.replace(SessionTeam.configured({ recovery: "2 seconds" })),
       Watcher.node.replace(Watcher.configured({ enabled: false })),
       LayerNodePlatform.aiClient.replace(llmLayer),
       SessionRunnerModel.node.replace(
@@ -71,7 +74,7 @@ const team = {
 type Name = keyof typeof team
 const names: ReadonlyArray<Name> = ["chief", "designer", "writer", "tester"]
 
-const start = Effect.fnUntraced(function* (agent: string) {
+const start = Effect.fnUntraced(function* (agent: string, id?: Session.ID) {
   const tmp = yield* tmpdirScoped()
   yield* Effect.promise(async () => {
     const folder = path.join(tmp.path, ".opencode", "agents")
@@ -81,6 +84,7 @@ const start = Effect.fnUntraced(function* (agent: string) {
   })
   const sessions = yield* Session.Service
   const session = yield* sessions.create({
+    ...(id ? { id } : {}),
     location: { directory: AbsolutePath.make(tmp.path) },
     title: "Shop",
     agent: Agent.ID.make(agent),
@@ -260,6 +264,115 @@ describe("team plugin", () => {
       yield* settled(session.id)
       expect(asked.of("writer")[1]?.last).toContain("belongs to the task designer is working on")
       expect(yield* Effect.promise(() => readFile(path.join(directory, "look.css"), "utf8"))).toBe("blue")
+    }),
+  )
+
+  it.live("frees the files of a member whose task the lead cancels, whatever their case", () =>
+    Effect.gen(function* () {
+      const { session, directory } = yield* start("chief")
+      const sessions = yield* Session.Service
+      const asked = yield* script({
+        chief: (last) =>
+          last.includes("Build the shop")
+            ? call("share", { tasks: [task("look", "designer")] })
+            : last.includes("WHICH BLUE?")
+              ? call("over", { cancel: ["look"], tasks: [task("words", "writer")] })
+              : TestLLM.text("On it.", "shared"),
+        designer: (last) =>
+          last.includes("DO look")
+            ? TestLLM.toolCall("draw", "write", { path: "look.css", content: "blue" })
+            : last.includes("look.css")
+              ? call("offer", { messages: [{ to: "writer", text: "TRY IT", reply: true }] })
+              : last.includes("TRIED")
+                ? call("ask", { messages: [{ to: "chief", text: "WHICH BLUE?", reply: true }] })
+                : TestLLM.text("Waiting.", "waiting"),
+        writer: (last) =>
+          last.includes("TRY IT") || last.includes("DO words")
+            ? TestLLM.toolCall(last.includes("TRY IT") ? "try" : "take", "write", { path: "Look.css", content: "red" })
+            : TestLLM.text("TRIED", "words"),
+      })
+      yield* sessions.prompt({ sessionID: session.id, text: "Build the shop" })
+      yield* eventually(board(session.id), (state) => state?.tasks.some((item) => item.id === "words") === true)
+      yield* settled(session.id)
+      const answers = asked.of("writer").map((item) => item.last)
+      if (process.platform === "win32")
+        expect(answers.some((last) => last.includes("belongs to the task designer is working on"))).toBe(true)
+      expect(yield* Effect.promise(() => readFile(path.join(directory, "Look.css"), "utf8"))).toBe("red")
+    }),
+  )
+
+  it.live("a rewind stops the team and puts back the files its members changed", () =>
+    Effect.gen(function* () {
+      const { session, directory } = yield* start("chief")
+      yield* Effect.promise(async () => {
+        await initGit(directory)
+        await Bun.write(path.join(directory, "look.css"), "old")
+      })
+      const sessions = yield* Session.Service
+      const checking = yield* Deferred.make<void>()
+      const asked = yield* script({
+        chief: (last) =>
+          last.includes("Build the shop")
+            ? call("share", {
+                tasks: [
+                  task("look", "designer"),
+                  task("words", "writer", ["look"]),
+                  task("check", "tester", ["words"]),
+                ],
+              })
+            : TestLLM.text("On it.", "shared"),
+        designer: (last) =>
+          last.includes("DO look")
+            ? TestLLM.toolCall("draw", "write", { path: "look.css", content: "blue" })
+            : TestLLM.text("LOOK DONE", "look"),
+        writer: (last) =>
+          last.includes("DO words")
+            ? TestLLM.toolCall("redo", "write", { path: "look.css", content: "red" })
+            : TestLLM.text("WORDS DONE", "words"),
+        tester: () => Stream.fromEffect(Deferred.succeed(checking, undefined)).pipe(Stream.flatMap(() => Stream.never)),
+      })
+      const prompt = yield* sessions.prompt({ sessionID: session.id, text: "Build the shop" })
+      yield* Deferred.await(checking)
+      yield* sessions.wait(session.id)
+      const file = Effect.promise(() => readFile(path.join(directory, "look.css"), "utf8"))
+      expect(yield* file).toBe("red")
+
+      const reverted = yield* sessions.revert.stage({ sessionID: session.id, messageID: prompt.id })
+      expect(yield* file).toBe("old")
+      expect(reverted.files?.map((item) => item.file)).toEqual(["look.css"])
+      const end = yield* settled(session.id)
+      expect(end.tasks.map((item) => item.status)).toEqual(["done", "done", "cancelled"])
+      expect(asked.of("chief")).toHaveLength(2)
+
+      yield* sessions.revert.clear(session.id)
+      expect(yield* file).toBe("red")
+    }),
+  )
+
+  it.live("tells the lead about a member an earlier process left at work, even once the lead used the team", () =>
+    Effect.gen(function* () {
+      const root = Session.ID.create()
+      const kv = yield* KV.Service
+      const left = TeamBoard.create({ root, lead: { id: "chief", name: "chief" }, boot: "earlier" })
+      TeamBoard.leadOf(left).busy = false
+      TeamBoard.enlist(left, "designer", [{ id: "designer", name: "designer" }])
+      TeamBoard.assign(left, [task("look", "designer")])
+      TeamBoard.proceed(left)
+      yield* PluginHost.storage(kv, TeamPlugin.Plugin.id).set(`team:${root}`, left)
+
+      const { session } = yield* start("chief", root)
+      const sessions = yield* Session.Service
+      const asked = yield* script({
+        chief: (last) =>
+          last.includes("Where are we")
+            ? call("look", { messages: [{ to: "writer", text: "Later" }] })
+            : TestLLM.text("Fine.", "fine"),
+      })
+      yield* sessions.prompt({ sessionID: session.id, text: "Where are we" })
+      yield* eventually(board(root), (state) => state !== undefined && state.boot !== "earlier")
+      const end = yield* settled(root)
+      expect(end.tasks.map((item) => item.status)).toEqual(["failed"])
+      expect(asked.of("chief").at(-1)?.last).toContain("CloseCode closed before it finished.")
     }),
   )
 

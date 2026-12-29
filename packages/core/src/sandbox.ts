@@ -13,7 +13,9 @@ import { Global } from "@opencode/util/global"
 export type Settings = typeof ConfigExperimental.Sandbox.Type
 
 /** Children of a writable root the command may never change, as Codex keeps `.git`, `.codex` and `.agents`. */
-export const protectedChildren = [".git", ".opencode", ".agents"]
+const PROTECTED = [".git", "opencode.json", "opencode.jsonc"]
+/** Folders of the agent's own settings, which the command may not make either. */
+const RESERVED = [".opencode", ".agents"]
 
 const EXE = "closecode-sandbox.exe"
 
@@ -66,7 +68,8 @@ export function args(input: {
     "--temp",
     path.join(input.state, "tmp"),
     ...roots.flatMap((root) => ["--write", root]),
-    ...protectedChildren.flatMap((name) => ["--deny", name]),
+    ...PROTECTED.flatMap((name) => ["--deny", name]),
+    ...RESERVED.flatMap((name) => ["--reserve", name]),
     "--network",
     input.settings.network ? "on" : "off",
     "--",

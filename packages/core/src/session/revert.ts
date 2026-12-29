@@ -1,6 +1,6 @@
 export * as SessionRevert from "./revert.js"
 
-import { and, asc, eq, gt } from "drizzle-orm"
+import { and, asc, eq, gt, gte, inArray, or } from "drizzle-orm"
 import { Effect } from "effect"
 import type { RestoredFiles, RestoreTarget } from "@opencode/schema/session-revert"
 import { Database } from "../database/database.js"
@@ -8,12 +8,13 @@ import { Bus } from "../bus.js"
 import { Instance } from "../instance/service.js"
 import { RelativePath } from "../schema.js"
 import { Snapshot } from "../snapshot.js"
+import { SessionTeam } from "../team/roster.js"
 import { SessionEvent } from "./event.js"
 import { MessageNotFoundError } from "./error.js"
 import { SessionMessage } from "./message.js"
 import { SessionSchema } from "./schema.js"
 import { SessionHistory } from "./history.js"
-import { SessionMessageTable } from "./sql.js"
+import { SessionMessageTable, SessionTable } from "./sql.js"
 
 interface BoundaryInput {
   readonly sessionID: SessionSchema.ID
@@ -33,6 +34,8 @@ export const stage = Effect.fn("SessionRevert.stage")(function* (input: {
   const bus = yield* Bus.Service
 
   return yield* Effect.gen(function* () {
+    const teams = yield* SessionTeam.Service
+    yield* teams.stop(input.session.id)
     const revertFiles = input.files !== false
     const next = yield* plan(database.db, {
       sessionID: input.session.id,
@@ -80,6 +83,8 @@ export const restoreFiles = Effect.fn("SessionRevert.restoreFiles")(function* (i
   const database = yield* Database.Service
 
   return yield* Effect.gen(function* () {
+    const teams = yield* SessionTeam.Service
+    yield* teams.stop(input.session.id)
     const target = input.target
     const next =
       "messageID" in target
@@ -128,24 +133,37 @@ export const commit = Effect.fn("SessionRevert.commit")(function* (bus: Bus.Inte
 
 const plan = Effect.fn("SessionRevert.plan")(function* (db: Database.Interface["db"], input: BoundaryInput) {
   const boundary = yield* db
-    .select({ seq: SessionMessageTable.seq })
+    .select({ seq: SessionMessageTable.seq, time: SessionMessageTable.time_created })
     .from(SessionMessageTable)
     .where(and(eq(SessionMessageTable.session_id, input.sessionID), eq(SessionMessageTable.id, input.messageID)))
     .get()
     .pipe(Effect.orDie)
   if (!boundary) return yield* new MessageNotFoundError(input)
   if (input.files === false) return new Map<RelativePath, Snapshot.ID>()
+  const children = yield* db
+    .select({ id: SessionTable.id, metadata: SessionTable.metadata })
+    .from(SessionTable)
+    .where(eq(SessionTable.parent_id, input.sessionID))
+    .all()
+    .pipe(Effect.orDie)
+  const members = children.flatMap((child) =>
+    SessionTeam.marker({ id: child.id, metadata: child.metadata ?? undefined }) ? [child.id] : [],
+  )
+  // Steps of the team's members count from the moment of the boundary, in the order everyone's steps started: the first
+  // one that changed a file holds how it was before.
   const rows = yield* db
     .select()
     .from(SessionMessageTable)
     .where(
       and(
-        eq(SessionMessageTable.session_id, input.sessionID),
         eq(SessionMessageTable.type, "assistant"),
-        gt(SessionMessageTable.seq, boundary.seq),
+        or(
+          and(eq(SessionMessageTable.session_id, input.sessionID), gt(SessionMessageTable.seq, boundary.seq)),
+          and(inArray(SessionMessageTable.session_id, members), gte(SessionMessageTable.time_created, boundary.time)),
+        ),
       ),
     )
-    .orderBy(asc(SessionMessageTable.seq))
+    .orderBy(asc(SessionMessageTable.time_created), asc(SessionMessageTable.seq))
     .all()
     .pipe(Effect.orDie)
   const files = new Map<RelativePath, Snapshot.ID>()

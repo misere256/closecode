@@ -28,6 +28,7 @@ import { WellKnown } from "./wellknown.js"
 import { AppProcess } from "@opencode/util/process"
 import { ChildProcess } from "effect/process"
 import { ConfigHost } from "#config-host"
+import { KeyedMutex } from "./effect/keyed-mutex.js"
 
 const decodeOptions = { errors: "all", onExcessProperty: "ignore" } as const
 const decodeInfo = Schema.decodeUnknownOption(Info, decodeOptions)
@@ -142,6 +143,9 @@ export const testLayer = (
     }),
   )
 
+/** Held while a config file is read and rewritten, by its folder: every Location and Settings write the same ones. */
+export const writing = KeyedMutex.makeUnsafe<string>()
+
 export const layer = (options?: Options) =>
   Layer.effect(
     Service,
@@ -161,7 +165,6 @@ export const layer = (options?: Options) =>
       // Integrations set their documents from outside this layer, so their reloads run with its services.
       const context = yield* Effect.context<FSUtil.Service | Global.Service | Location.Service>()
       const reloadLock = Semaphore.makeUnsafe(1)
-      const updateLock = Semaphore.makeUnsafe(1)
       const parseInfo = Effect.fn("Config.parseInfo")(function* (text: string, source: string) {
         const errors: ParseError[] = []
         const input: unknown = parse(text, errors, { allowTrailingComma: true })
@@ -563,9 +566,9 @@ export const layer = (options?: Options) =>
       yield* syncWellknownPoll
       yield* reloadLock.withPermit(reconcile(sources))
 
+      const directory = initial.global ?? AbsolutePath.make(globalService.config)
       const update = Effect.fn("Config.update")(
         function* (patch: Patch) {
-          const directory = initial.global ?? AbsolutePath.make(globalService.config)
           const candidates = ConfigDiscovery.names.map((name) => path.join(directory, name))
           const filepath =
             (yield* Effect.filter(candidates, fs.isFile)).at(-1) ?? path.join(directory, "opencode.jsonc")
@@ -580,7 +583,7 @@ export const layer = (options?: Options) =>
             Effect.catchCause((cause) => Effect.logError("failed to reload config", { cause })),
           )
         },
-        (effect) => updateLock.withPermit(effect),
+        (effect) => writing.withLock(directory)(effect),
       )
 
       return Service.of({

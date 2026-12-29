@@ -1,7 +1,7 @@
 {
   "title": "Permissions",
   "description": "What the agent may do without asking, where its commands write, and the applications it uses",
-  "intro": "As in Codex, the commands the agent runs (tests, scripts, installs) can run in a Windows sandbox: they read everything but write only where you allow. When a command needs more, the agent asks you to run it outside the sandbox.",
+  "intro": "As in Codex, the commands the agent runs (tests, scripts, installs) can run in a Windows sandbox: they read everything but write only where you allow. It does not stop a command from deleting files elsewhere. When a command needs more, the agent asks you to run it outside the sandbox.",
   "offline": "No server connected",
   "loading": "Loading…",
   "loadFailed": "Couldn't read the settings: {{error}}",

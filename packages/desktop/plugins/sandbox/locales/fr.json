@@ -1,7 +1,7 @@
 {
   "title": "Autorisations",
   "description": "Ce que l'agent peut faire sans vous demander, où ses commandes écrivent, et les applications qu'il utilise",
-  "intro": "Comme dans Codex, les commandes que l'agent lance (tests, scripts, installations) peuvent tourner dans un bac à sable Windows : elles lisent tout, mais n'écrivent que là où vous l'autorisez. Quand une commande a besoin de plus, l'agent vous demande de la lancer hors du bac à sable.",
+  "intro": "Comme dans Codex, les commandes que l'agent lance (tests, scripts, installations) peuvent tourner dans un bac à sable Windows : elles lisent tout, mais n'écrivent que là où vous l'autorisez. Il n'empêche pas une commande de supprimer des fichiers ailleurs. Quand une commande a besoin de plus, l'agent vous demande de la lancer hors du bac à sable.",
   "offline": "Aucun serveur connecté",
   "loading": "Chargement…",
   "loadFailed": "Impossible de lire les réglages : {{error}}",

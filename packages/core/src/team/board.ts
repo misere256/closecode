@@ -339,6 +339,10 @@ export const stop = (board: Board): Action[] => {
   ]
 }
 
+/** At work, or paused in the middle of a task. */
+export const engaged = (board: State, id: string) =>
+  find(board, id)?.busy === true || board.tasks.some((task) => task.to === id && task.status === "running")
+
 export const working = (board: State) =>
   board.tasks.some(open) || board.members.some((member) => !member.lead && member.busy)
 

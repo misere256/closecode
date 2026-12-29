@@ -42,7 +42,8 @@ quand l'un atteint sa limite, un autre prend la suite sans perdre l'historique.
 ### Du contrôle sur ce que fait l'agent
 
 - **Approbation automatique** : une IA relit les actions et ne vous demande que celles qui le méritent.
-- **Bac à sable Windows** pour les commandes de l'agent.
+- **Bac à sable Windows** : les commandes de l'agent n'écrivent que là où vous l'autorisez. Il ne bloque pas les
+  suppressions.
 - **Contrôle de l'ordinateur** : l'agent peut utiliser les applications Windows, avec votre accord.
 - **Retour en arrière au choix** : la conversation, le code, ou les deux.
 - **Commandes intégrées**, dont `/security-review` et `/merge-worktree`.

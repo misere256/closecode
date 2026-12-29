@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { ComputerApps } from "@opencode/core/computer/apps"
+import { ComputerHelper } from "@opencode/core/computer/helper"
 import { Permission } from "@opencode/core/permission"
 import { ComputerPlugin } from "@opencode/core/plugin/computer"
 import { AbsolutePath } from "@opencode/core/schema"
@@ -53,6 +54,61 @@ describe("ComputerApps.find", () => {
     ["Word", []],
     ["", []],
   ])("%p finds %j", (wanted, names) => expect(ComputerApps.find(apps, wanted).map((item) => item.name)).toEqual(names))
+})
+
+describe("ComputerHelper.pool", () => {
+  const fake = () => {
+    const starts: PromiseWithResolvers<ComputerHelper.Helper>[] = []
+    const log: string[] = []
+    const helper: ComputerHelper.Helper = {
+      call: async (request) => {
+        log.push(request.op)
+        return {}
+      },
+      close: () => void log.push("close"),
+    }
+    const pool = ComputerHelper.pool(() => {
+      const start = Promise.withResolvers<ComputerHelper.Helper>()
+      starts.push(start)
+      return start.promise
+    }, 60_000)
+    return { pool, starts, log, helper }
+  }
+
+  test("calls made at the same time share one helper", async () => {
+    const { pool, starts, log, helper } = fake()
+    const calls = [pool.call("ses", { op: "a" }), pool.call("ses", { op: "b" })]
+    expect(starts).toHaveLength(1)
+    starts[0]!.resolve(helper)
+    await Promise.all(calls)
+    pool.release("ses")
+    await Bun.sleep(0)
+    expect(log).toEqual(["a", "b", "close"])
+  })
+
+  test("giving the computer back while it starts closes it, and nothing is done on screen", async () => {
+    const { pool, starts, log, helper } = fake()
+    const call = pool.call("ses", { op: "a" }).then(
+      () => "done",
+      () => "ended",
+    )
+    pool.release("ses")
+    starts[0]!.resolve(helper)
+    expect(await call).toBe("ended")
+    expect(log).toEqual(["close"])
+  })
+
+  test("a start that failed is tried again", async () => {
+    const { pool, starts, log, helper } = fake()
+    const failed = pool.call("ses", { op: "a" }).catch((error: Error) => error.message)
+    starts[0]!.reject(new Error("busy"))
+    expect(await failed).toBe("busy")
+    const call = pool.call("ses", { op: "b" })
+    starts[1]!.resolve(helper)
+    await call
+    expect(log).toEqual(["b"])
+    pool.close()
+  })
 })
 
 test("open applications take the Start menu's name and way to start", () => {

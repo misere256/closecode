@@ -96,7 +96,9 @@ export type ToolCall = typeof ToolCall.Type
 
 type CreateInput = Shell.CreateInput & {
   shell?: string
-  // Fork (see FORK.md): run an agent's command outside the Windows sandbox, once the user approved it.
+  // Fork (see FORK.md): an agent wrote the command, so it goes through the Windows sandbox when that is on.
+  agent?: boolean
+  // Runs an agent's command outside the Windows sandbox, once the user approved it.
   unsandboxed?: boolean
   toolCall?: ToolCall
   // A call waits on the command; a restart moves it to the background and drops its timeout deadline.
@@ -1041,7 +1043,7 @@ const layer = () =>
 
         // Fork (see FORK.md): the agent's local commands go through the Windows sandbox when it is on.
         const sandbox = Sandbox.settings(yield* config.entries())
-        const sandboxed = target.local && input.toolCall !== undefined && !input.unsandboxed && Sandbox.active(sandbox)
+        const sandboxed = target.local && input.agent === true && !input.unsandboxed && Sandbox.active(sandbox)
         const helper = sandboxed ? Sandbox.helper() : undefined
         if (sandboxed && (!helper || !sandbox))
           return yield* new AppProcess.AppProcessError({

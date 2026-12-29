@@ -38,6 +38,7 @@ import { SessionStore } from "../src/session/store.js"
 import { Shell } from "../src/shell.js"
 import { Skill } from "../src/skill.js"
 import { Snapshot } from "../src/snapshot.js"
+import { SessionTeam } from "../src/team/roster.js"
 import { tempGlobalLayer } from "./fixture/global"
 import { location } from "./fixture/location"
 import { testEffect } from "./lib/effect"
@@ -156,6 +157,7 @@ const setup = Effect.fnUntraced(function* (options?: {
           instructions: () => Effect.succeed(skillInfo.content),
         }),
       options?.snapshot?.(ref) ?? Layer.mock(Snapshot.Service, {}),
+      Layer.mock(SessionTeam.Service, { recovery: 0, stop: () => Effect.void }),
       Layer.mock(Plugin.Service, {
         awaitActivation: Effect.sync(() => {
           activationWaits.push(ref)

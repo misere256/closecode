@@ -5,6 +5,7 @@ import { define } from "@opencode/plugin/effect/plugin"
 import type { SessionMessage } from "@opencode/schema/session-message"
 import { Team } from "@opencode/schema/team"
 import { Cause, Clock, Effect, Option, Schema, Stream } from "effect"
+import path from "node:path"
 import { Agent } from "../agent.js"
 import { KeyedMutex } from "../effect/keyed-mutex.js"
 import { Job } from "../job.js"
@@ -28,8 +29,9 @@ const PREFIX = "team:"
 const decode = Schema.decodeUnknownOption(TeamBoard.State)
 // A board is shared by every Location's plugin instance of this process.
 const locks = KeyedMutex.makeUnsafe<Session.ID>()
-// Files members are working on, by lead Session. Another member's edit is refused until the task that holds one ends.
-const claims = new Map<Session.ID, Map<string, string>>()
+// Files members are working on, by lead Session and absolute path. Another member's edit is refused until the task that
+// holds one ends.
+const claims = new Map<Session.ID, Map<string, { readonly owner: string; readonly file: string }>>()
 // Identifies this server process: work an earlier one left behind may have nobody doing it.
 let processBoot: string | undefined
 const boot = () => (processBoot ??= crypto.randomUUID())
@@ -78,6 +80,11 @@ export const Plugin = define({
     const teams = yield* SessionTeam.Service
     const location = yield* Location.Service
 
+    // Read before anything can write a board as this process's own.
+    const found = yield* KV.scanAll(ctx.storage, PREFIX, 100).pipe(
+      Effect.catchCause((cause) => Effect.logWarning("failed to read the teams", { cause }).pipe(Effect.as([]))),
+    )
+
     const read = Effect.fnUntraced(function* (root: Session.ID) {
       return Option.map(decode(yield* ctx.storage.get(PREFIX + root)), (state) => structuredClone(state) as Board).pipe(
         Option.getOrUndefined,
@@ -104,6 +111,8 @@ export const Plugin = define({
 
     const save = Effect.fnUntraced(function* (board: Board) {
       board.boot = boot()
+      const held = claims.get(board.root)
+      for (const [file, claim] of held ?? []) if (!TeamBoard.engaged(board, claim.owner)) held?.delete(file)
       yield* ctx.storage.set(PREFIX + board.root, board)
       yield* publish(board.root, board)
     })
@@ -308,6 +317,17 @@ export const Plugin = define({
       },
       (effect, root) => locks.withLock(root)(effect),
     )
+    yield* teams.onStop((root) =>
+      Effect.gen(function* () {
+        yield* stop(root)
+        const members = (yield* read(root))?.members.filter((member) => !member.lead) ?? []
+        yield* Effect.forEach(
+          members.flatMap((member) => member.sessionID ?? []),
+          (sessionID) => sessions.wait(sessionID).pipe(Effect.ignore),
+          { discard: true },
+        )
+      }),
+    )
 
     const rootOf = Effect.fnUntraced(function* (sessionID: Session.ID) {
       const session = yield* store.get(sessionID)
@@ -382,19 +402,20 @@ export const Plugin = define({
         if (!session) return
         const member = SessionTeam.marker(session)
         const held = claims.get(member?.root ?? session.id)
-        const taken = event.resources.find((file) => {
-          const owner = held?.get(file)
-          return owner !== undefined && owner !== member?.id
+        const files = event.resources.map((file) => {
+          const absolute = path.resolve(location.directory, file)
+          // Windows takes Look.css and look.css for one file.
+          return { file, key: process.platform === "win32" ? absolute.toLowerCase() : absolute }
         })
-        if (taken !== undefined) {
-          const owner = held?.get(taken)
+        const taken = files.flatMap((item) => held?.get(item.key) ?? []).find((claim) => claim.owner !== member?.id)
+        if (taken) {
           event.effect = "deny"
-          event.message = `${taken} belongs to the task ${owner} is working on. Leave it, and tell ${owner} with the \`team\` tool what you need changed there.`
+          event.message = `${taken.file} belongs to the task ${taken.owner} is working on. Leave it, and tell ${taken.owner} with the \`team\` tool what you need changed there.`
           return
         }
         if (!member) return
-        const own = held ?? new Map<string, string>()
-        for (const file of event.resources) own.set(file, member.id)
+        const own = held ?? new Map<string, { owner: string; file: string }>()
+        for (const item of files) if (!own.has(item.key)) own.set(item.key, { owner: member.id, file: item.file })
         claims.set(member.root, own)
       }),
     )
@@ -420,14 +441,12 @@ export const Plugin = define({
     ) {
       const member = TeamBoard.bySession(board, session.id)
       if (!member) return
-      const held = claims.get(board.root)
-      const files = [...(held ?? [])].flatMap(([file, owner]) => (owner === member.id ? [file] : []))
+      const files = [...(claims.get(board.root)?.values() ?? [])].flatMap((claim) =>
+        claim.owner === member.id ? [claim.file] : [],
+      )
       const done = result ?? { status: "done" as const, text: yield* ending(session) }
       if (done.text === undefined) return
-      const actions = TeamBoard.idle(board, member.id, { status: done.status, text: done.text }, files)
-      if (!board.tasks.some((task) => task.to === member.id && task.status === "running"))
-        for (const file of files) held?.delete(file)
-      yield* perform(board, actions)
+      yield* perform(board, TeamBoard.idle(board, member.id, { status: done.status, text: done.text }, files))
     })
 
     yield* ctx.event
@@ -490,24 +509,26 @@ export const Plugin = define({
 
     // The sessions an earlier process was running resume by themselves. A member that did not has nobody working for it.
     yield* Effect.gen(function* () {
-      // Long enough for the boot to have taken up everything it recovers, on a slow computer too.
-      yield* Effect.sleep("30 seconds")
-      for (const entry of yield* KV.scanAll(ctx.storage, PREFIX, 100)) {
+      yield* Effect.sleep(teams.recovery)
+      for (const entry of found) {
         const root = Session.ID.make(entry.key.slice(PREFIX.length))
         const session = yield* store.get(root)
         if (!session) {
           yield* ctx.storage.remove(entry.key)
           continue
         }
-        if (session.location.directory !== location.directory) continue
+        const left = Option.getOrUndefined(decode(entry.value))
+        if (session.location.directory !== location.directory || !left || left.boot === boot()) continue
+        const busy = new Set(left.members.flatMap((member) => (member.busy ? [member.id] : [])))
         yield* locks.withLock(root)(
           Effect.gen(function* () {
             const board = yield* read(root)
-            if (!board || board.boot === boot()) return
+            if (!board) return
             const active = yield* sessions.active
             const lost = board.members.filter(
-              (member) => member.busy && (!member.sessionID || !active.has(member.sessionID)),
+              (member) => busy.has(member.id) && member.busy && (!member.sessionID || !active.has(member.sessionID)),
             )
+            if (lost.length === 0) return
             const actions = lost.flatMap((member) =>
               TeamBoard.idle(board, member.id, { status: "stopped", text: "CloseCode closed before it finished." }),
             )

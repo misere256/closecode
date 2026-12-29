@@ -105,6 +105,41 @@ it.live("approves the fixed command once and records a failed exit without wakin
   }),
 )
 
+// Fork (see FORK.md): needs the Windows sandbox helper, as test/sandbox.test.ts.
+;(process.env.OPENCODE_SANDBOX_BIN ? it.live : it.live.skip)("runs the command in the sandbox when it is on", () =>
+  Effect.gen(function* () {
+    const root = (yield* tmpdirScoped()).path
+    const directory = AbsolutePath.make(path.join(root, "project"))
+    yield* Effect.promise(() =>
+      Bun.write(
+        path.join(directory, "opencode.json"),
+        JSON.stringify({ experimental: { sandbox: { mode: "workspace-write" } } }),
+      ),
+    )
+    const sessions = yield* Session.Service
+    const session = yield* sessions.create({
+      location: { directory },
+      permissions: [{ action: "*", resource: "*", effect: "allow" }],
+    })
+    const automations = yield* Automation.Service
+    const created = yield* automations.create({
+      name: "sandboxed",
+      sessionID: session.id,
+      trigger,
+      action: { type: "shell", command: "echo in > inside.txt; echo out > ../outside.txt" },
+    })
+    yield* automations.runNow(created.id)
+    yield* automations
+      .get(created.id)
+      .pipe(
+        Effect.repeat({ until: (row) => row.lastOutput !== undefined, schedule: Schedule.spaced("20 millis") }),
+        Effect.timeout("20 seconds"),
+      )
+    expect(yield* Effect.promise(() => Bun.file(path.join(directory, "inside.txt")).exists())).toBe(true)
+    expect(yield* Effect.promise(() => Bun.file(path.join(root, "outside.txt")).exists())).toBe(false)
+  }),
+)
+
 it.live("reports a manual shell run as running until its command exits", () =>
   Effect.gen(function* () {
     const directory = AbsolutePath.make((yield* tmpdirScoped()).path)
