@@ -26,7 +26,7 @@ for everything else, see the [OpenCode docs](https://opencode.ai/docs).
 - **Automatic rotation.** When an account reaches its limit, the next one on your list continues the work, with the model
   and reasoning level you chose for it. With rotation off, CloseCode asks you which account takes over.
 - **Resume at reset.** If no account is free, choose the subscription to wait for. The work starts again by itself when its
-  limit resets, as long as CloseCode is running and the PC is awake.
+  limit resets, as long as CloseCode is running and the computer is awake.
 - **Usage at a glance.** The sidebar shows how much of each account's limits is used, or its remaining balance.
 - **API providers without a config file.** Add any OpenAI- or Anthropic-compatible service from the Accounts page.
   A project can declare its own providers, but never change yours.
@@ -112,7 +112,7 @@ an `.AppImage`, a `.deb` and an `.rpm` for Linux, on Intel/AMD or ARM.
 
 You need Git, [Bun](https://bun.sh), [Rust](https://rustup.rs), PowerShell 7, `wasm-bindgen`, `jq`, CMake and Ninja, with
 the Xcode command line tools on macOS or the packages listed in
-[fork-unix.yml](.github/workflows/fork-unix.yml) on Linux.
+[fork-build.yml](.github/workflows/fork-build.yml) on Linux.
 
 ```bash
 git clone https://github.com/misere256/closecode

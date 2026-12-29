@@ -1,6 +1,6 @@
-# Fork (see FORK.md): builds the macOS and Linux packages. Runs on demand or on a version tag only, as fork-windows.yml:
-# these builds are long, and a private repository's macOS minutes count ten times.
-name: fork-unix
+# Fork (see FORK.md): builds CloseCode for every system OpenCode supports. Runs on demand or on a version tag only: these
+# builds are long, and in a private repository a macOS minute counts ten times and a Windows one twice.
+name: fork-build
 
 on:
   workflow_dispatch:
@@ -12,8 +12,8 @@ on:
       platform:
         description: "What to build"
         type: choice
-        default: linux-x64
-        options: [linux-x64, linux-arm64, macos-arm64, macos-x64, all]
+        default: all
+        options: [all, windows-x64, windows-arm64, macos-arm64, macos-x64, linux-x64, linux-arm64]
   push:
     tags:
       - "v*"
@@ -38,6 +38,8 @@ jobs:
           VERSION: ${{ github.ref_type == 'tag' && github.ref_name || inputs.version || '0.1.0' }}
         run: |
           platforms=$(jq -cn --arg want "$PLATFORM" '[
+            {name: "windows-x64", runner: "windows-latest"},
+            {name: "windows-arm64", runner: "windows-11-arm"},
             {name: "linux-x64", runner: "ubuntu-24.04"},
             {name: "linux-arm64", runner: "ubuntu-24.04-arm"},
             {name: "macos-arm64", runner: "macos-15"},
@@ -82,6 +84,10 @@ jobs:
       matrix:
         platform: ${{ fromJSON(needs.web.outputs.platforms) }}
     steps:
+      - name: Enable long paths
+        if: runner.os == 'Windows'
+        run: git config --system core.longpaths true
+
       - uses: actions/checkout@v4
 
       - uses: actions/download-artifact@v4
@@ -116,7 +122,24 @@ jobs:
 
       - run: bun install
 
+      # What depends on the system: Claude Code's places and login, the imported conversations' folders.
+      - name: Test on this system
+        working-directory: packages/core
+        run: bun test --timeout 30000 test/plugin/provider/claude-agent test/session-external.test.ts
+
+      - name: Build the installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.web.outputs.version }}
+          # A short path on the disk with the most room, for the app and its engines.
+          CARGO_TARGET_DIR: C:\t
+        run: |
+          ./script/fork/engines.ps1
+          ./script/fork/build-windows.ps1 -Version $env:VERSION -SkipWeb -Fast
+
       - name: Build the packages
+        if: runner.os != 'Windows'
         env:
           VERSION: ${{ needs.web.outputs.version }}
           GH_TOKEN: ${{ github.token }}
@@ -132,6 +155,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
+            dist/fork/*-setup.exe
             dist/fork/*.dmg
             dist/fork/*.AppImage
             dist/fork/*.deb

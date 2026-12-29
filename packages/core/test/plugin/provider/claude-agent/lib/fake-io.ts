@@ -15,6 +15,7 @@ export function make(input: {
     install: async () => {},
     computer: async () => ({ signedIn: undefined }),
     watch: () => () => {},
+    signOut: async () => {},
     env: () => input.env ?? {},
     sessionExists: async () => true,
     fork: input.claude.fork,

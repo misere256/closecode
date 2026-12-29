@@ -2,7 +2,7 @@ export * as ClaudeIO from "./io.js"
 
 import type { Options } from "@anthropic-ai/claude-agent-sdk"
 import { execFile, spawn } from "node:child_process"
-import { existsSync, globSync, watch } from "node:fs"
+import { existsSync, globSync, readFileSync, watch } from "node:fs"
 import { readdir, readFile, stat } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
@@ -29,6 +29,8 @@ export interface Interface {
   readonly computer: (executable: string | undefined, connection: Record<string, string>) => Promise<Computer>
   /** Fork: calls `changed` when somebody signs in to this computer's Claude Code or out of it, until stopped. */
   readonly watch: (connection: Record<string, string>, changed: () => void) => () => void
+  /** Fork: forgets the login of an account's folder that is about to be deleted, where it is not kept in that folder. */
+  readonly signOut: (configDir: string) => Promise<void>
   // Before our isolation settings
   readonly env: () => Record<string, string | undefined>
   readonly sessionExists: (sessionID: string, configDir?: string) => Promise<boolean>
@@ -36,29 +38,39 @@ export interface Interface {
   readonly remove: (sessionID: string, configDir?: string) => Promise<void>
 }
 
-// Fork: where Claude Code's installers put it. The native one leaves PATH alone on Windows, and a server that was
-// already running does not see a changed PATH.
+// Fork: where Claude Code's installers put it. The native one leaves PATH alone on Windows, a server that was already
+// running does not see a changed PATH, and an app opened from the Finder starts with a short one.
 const PLACES = [
   path.join(os.homedir(), ".local", "bin"),
   ...(process.platform === "win32" && process.env.LOCALAPPDATA
     ? [path.join(process.env.LOCALAPPDATA, "Microsoft", "WinGet", "Links")]
     : []),
+  ...(process.platform === "darwin" ? ["/opt/homebrew/bin"] : []),
+  ...(process.platform === "win32" ? [] : ["/usr/local/bin"]),
 ].join(path.delimiter)
 
 // Fork: Claude's desktop app and the editor extensions bring a Claude Code of their own, so next to them there is
 // nothing to install. Only the program is shared: the desktop app hands its login to the sessions it starts and to
 // nothing else, so an account still signs in here.
-const COPIES =
-  process.platform === "win32"
-    ? [
-        [process.env.LOCALAPPDATA, "Claude-Data/claude_*/claude-code/*/*/claude.exe"],
-        [process.env.APPDATA, "Claude/claude-code/*/claude.exe"],
-        ...[".vscode", ".cursor", ".windsurf"].map((editor) => [
-          os.homedir(),
-          `${editor}/extensions/anthropic.claude-code-*/resources/native-binary/claude.exe`,
-        ]),
-      ]
-    : []
+// Anthropic does not document where the desktop app keeps its copy: a folder that is not there finds nothing.
+const DESKTOP_COPIES: Partial<Record<NodeJS.Platform, (string | undefined)[][]>> = {
+  win32: [
+    [process.env.LOCALAPPDATA, "Claude-Data/claude_*/claude-code/*/*/claude.exe"],
+    [process.env.APPDATA, "Claude/claude-code/*/claude.exe"],
+  ],
+  darwin: [
+    [os.homedir(), "Library/Application Support/Claude/claude-code/*/claude.app/Contents/MacOS/claude"],
+    [os.homedir(), "Library/Application Support/Claude/claude-code/*/claude"],
+  ],
+  linux: [[process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"), "Claude/claude-code/*/claude"]],
+}
+const COPIES = [
+  ...(DESKTOP_COPIES[process.platform] ?? []),
+  ...[".vscode", ".cursor", ".windsurf"].map((editor) => [
+    os.homedir(),
+    `${editor}/extensions/anthropic.claude-code-*/resources/native-binary/claude${process.platform === "win32" ? ".exe" : ""}`,
+  ]),
+]
 
 // The newest version of the first one found. Read each time: an update replaces the folder.
 function copy() {
@@ -83,7 +95,7 @@ const INSTALLER =
           "[Console]::OutputEncoding = [Text.Encoding]::UTF8; try { irm https://claude.ai/install.ps1 | iex } catch { $_.Exception.Message; exit 1 }",
         ],
       }
-    : { command: "bash", args: ["-c", "curl -fsSL https://claude.ai/install.sh | bash"] }
+    : { command: "bash", args: ["-c", "set -o pipefail; curl -fsSL https://claude.ai/install.sh | bash"] }
 // Together under the ten minutes an app waits for a sign-in to start.
 const INSTALL_TIMEOUT_MS = 8 * 60 * 1000
 const FIRST_START_TIMEOUT_MS = 90 * 1000
@@ -173,14 +185,17 @@ export const real: Interface = {
   },
   computer,
   watch: (connection, changed) => {
-    const dir = connection.CLAUDE_CONFIG_DIR ?? process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), ".claude")
-    if (!existsSync(dir)) return () => {}
-    const watcher = watch(dir, { persistent: false }, (_, file) => {
-      if (file === ".credentials.json") changed()
-    })
-    // The folder went away: the next start of the app looks again.
-    watcher.on("error", () => watcher.close())
-    return () => watcher.close()
+    const own = connection.CLAUDE_CONFIG_DIR ?? process.env.CLAUDE_CONFIG_DIR
+    if (process.platform === "darwin") return watchAccount(own ?? os.homedir(), changed)
+    return watchFile(own ?? path.join(os.homedir(), ".claude"), ".credentials.json", changed)
+  },
+  signOut: async (configDir) => {
+    const executable = real.which()
+    if (process.platform !== "darwin" || !executable) return
+    const env = { ...process.env, ...ClaudeQueryOptions.PRIVACY_ENV, CLAUDE_CONFIG_DIR: configDir }
+    await new Promise<void>((resolve) =>
+      execFile(executable, ["auth", "logout"], { timeout: 15_000, env }, () => resolve()),
+    )
   },
   env: () => process.env,
   sessionExists: async (sessionID, configDir) => {
@@ -209,6 +224,38 @@ export const real: Interface = {
   },
   remove: (sessionID, configDir) =>
     configDir ? inFolder(configDir, "remove", [sessionID]) : helpers.remove(sessionID),
+}
+
+function watchFile(dir: string, name: string, changed: () => void) {
+  if (!existsSync(dir)) return () => {}
+  const watcher = watch(dir, { persistent: false }, (_, file) => {
+    if (file === name) changed()
+  })
+  // The folder went away: the next start of the app looks again.
+  watcher.on("error", () => watcher.close())
+  return () => watcher.close()
+}
+
+// macOS keeps the login in the Keychain, which no file shows. The settings name the account, but Claude Code rewrites
+// them all the time: only another account counts.
+function watchAccount(dir: string, changed: () => void) {
+  const read = () => {
+    try {
+      return {
+        email: Option.getOrUndefined(decodeSettings(readFileSync(path.join(dir, ".claude.json"), "utf8")))?.oauthAccount
+          .emailAddress,
+      }
+    } catch {
+      return { email: undefined }
+    }
+  }
+  const seen = read()
+  return watchFile(dir, ".claude.json", () => {
+    const email = read().email
+    if (email === seen.email) return
+    seen.email = email
+    changed()
+  })
 }
 
 class WorkerUnavailableError extends Error {}

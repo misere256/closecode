@@ -404,8 +404,11 @@ export const Plugin = define({
         const held = claims.get(member?.root ?? session.id)
         const files = event.resources.map((file) => {
           const absolute = path.resolve(location.directory, file)
-          // Windows takes Look.css and look.css for one file.
-          return { file, key: process.platform === "win32" ? absolute.toLowerCase() : absolute }
+          // Windows and macOS take Look.css and look.css for one file.
+          return {
+            file,
+            key: process.platform === "win32" || process.platform === "darwin" ? absolute.toLowerCase() : absolute,
+          }
         })
         const taken = files.flatMap((item) => held?.get(item.key) ?? []).find((claim) => claim.owner !== member?.id)
         if (taken) {

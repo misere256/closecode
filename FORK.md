@@ -679,18 +679,22 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   ✕ (ou Échap) annule. Fichiers texte jusqu'à 2 Mo. Branché dans `viewer/inner.rs`, `viewer/toolbar.rs`,
   `ops.rs`, `host.rs` (`FilesJob::WriteFile`) et le hash de version de `plugin_host/native/files.rs`. Textes dans la
   couche de traductions `locales/fork` (clés `closecode.*`). Scène de test : `--scene "Files/Editing"`.
-- `.github/workflows/fork-windows.yml` : build de l'installeur à la demande ou sur un tag `v*`. Les workflows
+- `.github/workflows/fork-build.yml` : compile toutes les versions, à la demande ou sur un tag `v*`. Les workflows
   d'OpenCode sont retirés (ils publiaient vers leurs services et tournaient à chaque push).
 
 ### Distribution macOS et Linux
 
 - **Aucun paquet n'a encore été construit ni essayé** : ces scripts ont été écrits sous Windows. Le premier passage de
-  `fork-unix.yml` dira ce qui manque (paquets système surtout).
+  `fork-build.yml` dira ce qui manque (paquets système surtout).
 - `script/fork/build-unix.sh` : pendant de `build-windows.ps1`, avec la même identité (`CloseCode`, `dev.closecode.desktop`,
   `closecode`). Il compile la page web, le serveur, les moteurs du navigateur et d'Office, puis passe par les scripts
   d'empaquetage d'OpenCode : `.dmg` sur macOS ; `.AppImage`, `.deb`, `.rpm` et `.tar.zst` sur Linux. Pas de compilation croisée.
-- `.github/workflows/fork-unix.yml` : Linux x64 et arm64, macOS arm64 et x64, à la demande (une plateforme au choix) ou
-  sur un tag `v*`. Dans un dépôt privé, une minute macOS en décompte dix du forfait GitHub.
+- `.github/workflows/fork-build.yml` : Windows, macOS et Linux, chacun en x64 et arm64, à la demande (tout, ou une seule
+  version) ou sur un tag `v*`. Dans un dépôt privé, une minute macOS en décompte dix du forfait GitHub, une minute Windows deux.
+- Règle : seulement les versions qu'OpenCode prend en charge lui-même. Ce qui ne passe pas chez lui n'est pas réinventé.
+- Claude Code : cherché aussi dans les dossiers de Homebrew et `/usr/local/bin`, puis dans l'app Claude et les extensions
+  d'éditeurs (`claude/io.ts`). Sur macOS, sa connexion est dans le Trousseau, une entrée par dossier de compte : l'app
+  suit le compte nommé dans `.claude.json`, et retire l'entrée (`claude auth logout`) quand on supprime un compte.
 - Réglages ajoutés aux scripts d'OpenCode : `OPENCODE_RUNE_SLUG` (nom du paquet Linux, lu aussi par `linux_package_name`),
   `OPENCODE_RUNE_MAINTAINER`, `OPENCODE_RUNE_PRODUCT_NAME` (textes d'autorisation de macOS) et `CLOSECODE_ENGINES` (moteurs
   embarqués, trouvés à côté de l'exécutable : `Contents/Resources/engines`, `share/closecode/engines`). Sous Linux, le profil
@@ -740,7 +744,7 @@ Visual Studio Build Tools avec la charge de travail C++, et PowerShell 7. Si la 
 
 `git fetch upstream; git merge upstream/dev`. Les modifications du fork sont localisées (fichiers ajoutés,
 quelques lignes commentées « Fork (see FORK.md) ») pour limiter les conflits. Si la fusion réintroduit des
-workflows dans `.github/workflows`, les retirer à nouveau (`git rm`), sauf `fork-windows.yml`.
+workflows dans `.github/workflows`, les retirer à nouveau (`git rm`), sauf `fork-build.yml`.
 
 ## Points d'extension (sans code)
 

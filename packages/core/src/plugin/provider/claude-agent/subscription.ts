@@ -18,7 +18,7 @@ import { ClaudeProvider } from "./provider.js"
 
 // Fork (see FORK.md): one Claude subscription (Pro, Max, Team) per account. Each account gets its own Claude Code
 // folder under CloseCode's data directory, and the official `claude auth login` signs it in there: Claude Code keeps
-// that login (`.credentials.json`) and renews it, CloseCode only remembers the folder. The model resolver hands the
+// that login (`.credentials.json`, or a Keychain entry of that folder's own on macOS) and renews it, CloseCode only remembers the folder. The model resolver hands the
 // folder of the account serving a call to Claude Code as `CLAUDE_CONFIG_DIR`, so every account is an ordinary
 // credential that the session pill pins and `AccountRotation` moves between.
 export const METHOD_ID = Integration.MethodID.make("claude-subscription")
@@ -123,9 +123,9 @@ const signIn = (
         }
       }),
     // The folder holds the account's login and its Claude Code transcripts; removing the account removes it.
-    revoke: remove,
+    revoke: remove(io),
     // The new sign-in has a folder of its own: the one before it is of no more use.
-    replaced: remove,
+    replaced: remove(io),
     renews: (credential) => computer.renews(Option.getOrUndefined(decodeMetadata(credential.metadata))?.email),
     label: (credential) => {
       const metadata = decodeMetadata(credential.metadata)
@@ -134,10 +134,11 @@ const signIn = (
   }) satisfies IntegrationOAuthMethodRegistration
 
 // Claude Code may hold the folder a moment longer.
-export const remove = (credential: Credential.Value) =>
+export const remove = (io: ClaudeIO.Interface) => (credential: Credential.Value) =>
   Effect.promise(async () => {
     const dir = configDir(credential)
     if (!dir || !owns(dir)) return
+    await io.signOut(dir)
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => undefined)
   })
 

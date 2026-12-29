@@ -2,6 +2,8 @@
 #
 #   powershell -ExecutionPolicy Bypass -File script/fork/build-windows.ps1 [-Out dist/fork] [-Version 0.1.0] [-SkipWeb] [-SkipServer] [-Fast]
 #
+# For this machine's processor, x64 or ARM.
+#
 # 1. Compiles the server (packages/cli) for this machine into a single opencode.exe. It carries
 #    the fork's core changes, so the app must run it rather than OpenCode's published CLI.
 # 2. Packages the desktop app (packages/desktop/apps/installer/scripts/package.ps1) with the fork's
@@ -33,7 +35,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + [Environment]::GetEnvironmentVariable('Path', 'Machine')
+$env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + $env:Path
+$arch = if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq 'Arm64') { 'arm64' } else { 'x64' }
 $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
 $outDir = Join-Path $root $Out
 New-Item -ItemType Directory -Force $outDir | Out-Null
@@ -87,7 +90,7 @@ foreach ($engine in 'browser', 'office') {
         continue
     }
     $engines += "$engine=$package"
-    $sha256 = (Get-Content -Raw (Join-Path $package 'index.json') | ConvertFrom-Json).release.targets.'windows-x64'.sha256
+    $sha256 = (Get-Content -Raw (Join-Path $package 'index.json') | ConvertFrom-Json).release.targets."windows-$arch".sha256
     Set-Item "env:OPENCODE_$($engine.ToUpperInvariant())_ENGINE_SOURCE" "app:engines/$engine/index.json"
     Set-Item "env:OPENCODE_$($engine.ToUpperInvariant())_ENGINE_TRUST" "sha256:$sha256"
 }

@@ -870,7 +870,15 @@ describe("ClaudeAgentPlugin current sign-in", () => {
         Effect.promise(() => Promise.all([path.dirname(nested), outside].map((dir) => rm(dir, { recursive: true })))),
       )
       yield* Effect.promise(() => Promise.all([own, nested, outside].map((dir) => mkdir(dir, { recursive: true }))))
-      yield* Effect.forEach([own, nested, outside, root], (dir) => ClaudeSubscription.remove(subscription("me", dir)))
+      const signedOut: string[] = []
+      const remove = ClaudeSubscription.remove({
+        ...FakeIO.make({ claude: FakeClaude.make([]) }),
+        signOut: async (dir) => {
+          signedOut.push(dir)
+        },
+      })
+      yield* Effect.forEach([own, nested, outside, root], (dir) => remove(subscription("me", dir)))
+      expect(signedOut).toEqual([own])
       const exists = (dir: string) =>
         access(dir).then(
           () => true,

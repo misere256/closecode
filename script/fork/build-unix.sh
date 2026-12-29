@@ -10,7 +10,7 @@
 # 4. the app, through OpenCode's own packaging scripts (packages/desktop/apps/desktop/scripts).
 #
 # Requires Bun, jq, CMake, Ninja, Rust (toolchain from packages/desktop/rust-toolchain.toml) and, for the web page, PowerShell 7
-# and wasm-bindgen; on macOS the Xcode command line tools, on Linux the packages .github/workflows/fork-unix.yml installs.
+# and wasm-bindgen; on macOS the Xcode command line tools, on Linux the packages .github/workflows/fork-build.yml installs.
 # The macOS app is signed ad hoc, without an Apple certificate: macOS asks the user to allow it the first time.
 set -euo pipefail
 
@@ -94,6 +94,7 @@ fi
 cli=$(ls -t packages/cli/dist/*/bin/opencode 2> /dev/null | head -n 1 || true)
 [ -n "$cli" ] || { echo "no opencode under packages/cli/dist" >&2; exit 1; }
 export OPENCODE_RUNE_CLI_BIN=$root/$cli
+"$OPENCODE_RUNE_CLI_BIN" --version
 
 if [ "$engines" = 1 ]; then
   for engine in browser office; do
@@ -134,6 +135,8 @@ export OPENCODE_RUNE_PROFILE=release-thin
 if [ "$os" = macos ]; then
   OPENCODE_RUNE_PGO_USE=0 OPENCODE_RUNE_ICON="$desktop/apps/desktop/assets/icon.icns" OPENCODE_RUNE_SYMBOLS="$work" \
     bash "$desktop/apps/desktop/scripts/build-app.sh" "$work/dmg"
+  codesign --verify --deep --strict "$work/dmg/CloseCode.app"
+  "$work/dmg/CloseCode.app/Contents/MacOS/CloseCode" --version
   ln -s /Applications "$work/dmg/Applications"
   dmg=$out/CloseCode-$version-macos-$arch.dmg
   # hdiutil fails now and then on a busy machine ("Resource busy").

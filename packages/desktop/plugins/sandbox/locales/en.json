@@ -30,7 +30,7 @@
   "commands": "Agent commands",
   "trust.short": "Project programs",
   "trust.title": "Let \"{{project}}\" run its own programs?",
-  "trust.body": "This project holds programs that start by themselves on your PC, with access to your files. Allow them only if you trust its author.",
+  "trust.body": "This project holds programs that start by themselves on your computer, with access to your files. Allow them only if you trust its author.",
   "trust.later": "If you don't, the project opens as usual, without them. You can change your mind in Settings › Permissions.",
   "trust.plugins": "Plugins",
   "trust.servers": "MCP servers",

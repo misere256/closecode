@@ -129,7 +129,7 @@
   "privacySaveFailed": "Couldn't save the setting",
   "privacyCommand": "Privacy: data and accounts",
   "providersTitle": "API providers",
-  "providersHelp": "Any service that speaks OpenAI's or Anthropic's API: a gateway, a host, or a model running on this PC. They work in all your projects, like your other accounts. A project can declare its own in its .opencode folder, without ever changing these.",
+  "providersHelp": "Any service that speaks OpenAI's or Anthropic's API: a gateway, a host, or a model running on this computer. They work in all your projects, like your other accounts. A project can declare its own in its .opencode folder, without ever changing these.",
   "providersAdd": "Add",
   "providerNew": "Add an API provider",
   "providerEdit": "Edit {{name}}",

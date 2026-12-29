@@ -30,7 +30,7 @@
   "commands": "Commandes de l'agent",
   "trust.short": "Programmes du projet",
   "trust.title": "Autoriser « {{project}} » à lancer ses propres programmes ?",
-  "trust.body": "Ce projet contient des programmes qui démarrent tout seuls sur votre PC, avec accès à vos fichiers. Ne les autorisez que si vous faites confiance à son auteur.",
+  "trust.body": "Ce projet contient des programmes qui démarrent tout seuls sur votre ordinateur, avec accès à vos fichiers. Ne les autorisez que si vous faites confiance à son auteur.",
   "trust.later": "Si vous refusez, le projet s'ouvre normalement, sans eux. Vous pourrez changer d'avis dans Paramètres › Autorisations.",
   "trust.plugins": "Extensions",
   "trust.servers": "Serveurs MCP",
