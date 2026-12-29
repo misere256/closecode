@@ -70,10 +70,21 @@ export interface Choice {
   readonly blind: boolean
 }
 
+/** A limited account the Session can wait for. */
+export interface Resume extends Choice {
+  /** When its limit lifts. */
+  readonly at: number
+}
+
 export interface Choices {
   /** The limited account's name. */
   readonly from: string | undefined
   readonly accounts: ReadonlyArray<Choice>
+  /**
+   * The limited subscriptions, `from` included, soonest first. A key is left out: it runs out of credit, which no
+   * date brings back.
+   */
+  readonly resumes: ReadonlyArray<Resume>
   /** When the first of the accounts the Session may use is back. */
   readonly back?: number
 }
@@ -353,24 +364,44 @@ export const layer = Layer.effect(
         (account) => limits.until(account.credentialID),
       )
       const ends = awaited.filter((until) => until !== undefined)
+      const choose = (account: (typeof list)[number]): Choice[] => {
+        const shown = {
+          credentialID: account.credentialID,
+          integrationID: account.integrationID,
+          provider: account.provider,
+          label: account.label,
+        }
+        // The Session keeps its model on another account of the same provider.
+        if (account.integrationID === limited?.integrationID) return [{ ...shown, blind: false }]
+        const models = byIntegration.get(account.integrationID) ?? []
+        const served = serving(models, account.model, needs)
+        if (served) return [{ ...shown, ...served, blind: false }]
+        const blind = serving(models, account.model)
+        return blind ? [{ ...shown, ...blind, blind: true }] : []
+      }
+      const known = yield* usage.list()
+      const resumes = yield* Effect.forEach(
+        list.filter((account) => account.method !== "key" && !account.needsAuth),
+        Effect.fnUntraced(function* (account) {
+          const until = yield* limits.until(account.credentialID)
+          if (until === undefined) return []
+          // The refusal may not say when the limit lifts, or name the 5-hour window while the week is used up too.
+          const resets = (known.find((item) => item.credentialID === account.credentialID)?.windows ?? []).flatMap(
+            (window) =>
+              window.model === undefined && window.usedPercent >= 100 && window.resetsAt !== undefined
+                ? [window.resetsAt]
+                : [],
+          )
+          return choose(account)
+            .filter((choice) => !choice.blind)
+            .map((choice) => ({ ...choice, at: Math.max(until, ...resets) }))
+        }),
+      )
       return {
         from: limited?.label,
         ...(ends.length === 0 ? {} : { back: Math.min(...ends) }),
-        accounts: others.flatMap((account): Choice[] => {
-          const shown = {
-            credentialID: account.credentialID,
-            integrationID: account.integrationID,
-            provider: account.provider,
-            label: account.label,
-          }
-          // The Session keeps its model on another account of the same provider.
-          if (account.integrationID === limited?.integrationID) return [{ ...shown, blind: false }]
-          const models = byIntegration.get(account.integrationID) ?? []
-          const served = serving(models, account.model, needs)
-          if (served) return [{ ...shown, ...served, blind: false }]
-          const blind = serving(models, account.model)
-          return blind ? [{ ...shown, ...blind, blind: true }] : []
-        }),
+        accounts: others.flatMap(choose),
+        resumes: resumes.flat().toSorted((a, b) => a.at - b.at),
       }
     })
 

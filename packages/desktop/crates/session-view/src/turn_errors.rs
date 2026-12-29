@@ -454,13 +454,19 @@ pub fn step_error<S: TimelineHost>(s: &S, p: &Pal, failure: Option<&StepError>, 
     row().key("error").w_full().gap(8.0).role("alert").label(message.clone()).child(mark(p)).child(titled(p, &message))
 }
 
+/// A provider's own throttle never asks for this long: past it, the turn waits for an account's limit to lift.
+const LONG_WAIT_SECS: i64 = 300;
+
 fn retry_copy_secs(r: &Retry, secs: i64) -> (String, String) {
     let message = if r.message.contains("exceeded your current quota") && r.message.contains("gemini") {
         opencode_i18n::t!("ui.sessionTurn.retry.geminiHot").to_owned()
     } else {
         unwrap_error(&r.message)
     };
-    let info = if secs > 0 {
+    // CloseCode (see FORK.md): a wait for an account's reset lasts hours, which reads better as a time than as seconds.
+    let info = if secs > LONG_WAIT_SECS {
+        opencode_i18n::t!("closecode.retry.resumes", time = reset_time(r.at, r.at - secs * 1000))
+    } else if secs > 0 {
         opencode_i18n::plural!("ui.sessionTurn.retry.attemptWaiting", secs, attempt = r.attempt)
     } else {
         opencode_i18n::t!("ui.sessionTurn.retry.attemptRetryingNow", attempt = r.attempt)

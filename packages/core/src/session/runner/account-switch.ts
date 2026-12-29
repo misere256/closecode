@@ -5,7 +5,8 @@ export * as SessionAccountSwitch from "./account-switch.js"
 // account and which one: the Session then moves to that account for good, as if the user had picked it in the composer.
 //
 // Once every account the Session may use is used up (its agent's own, or the whole rotation), the user decides: an
-// account that is not one of those, until one of them is back; a pause, which ends on its own at that time; or stopping.
+// account that is not one of those, until one of them is back; or stopping. Either way they can also choose a limited
+// subscription, and the Session goes on with it, on its own, when its limit lifts.
 
 import type { AIError } from "@opencode/ai/effect"
 import type { Credential } from "@opencode/schema/credential"
@@ -26,10 +27,13 @@ import { SessionEvent } from "../event.js"
 import { SessionSchema } from "../schema.js"
 import { SessionStore } from "../store.js"
 
-/** `ready` tells whether an account is free before the `delay` is over. */
+/** The Session goes on, once the `delay` is over, with the account the user chose. */
 export interface Pause {
   readonly delay: number
-  readonly ready: Effect.Effect<boolean>
+  /** Whether the user picked another model or account meanwhile, which ends the wait. */
+  readonly dropped: Effect.Effect<boolean>
+  /** Hands the Session to the account waited for. */
+  readonly resume: Effect.Effect<void>
 }
 
 /**
@@ -61,9 +65,12 @@ export interface Interface {
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/SessionAccountSwitch") {}
 
+/** An account refused this soon after its limit was to lift has not been used since: the reset was announced too early. */
+const EARLY_MS = 5 * 60 * 1000
+
 interface Answered {
   readonly order: number
-  /** A credential ID, `PAUSE` or `STOP`. */
+  /** A credential ID, one after `RESUME`, or `STOP`. */
   readonly choice: string
   /** When the refused account's limit lifts: after that, a new refusal is a new question. */
   readonly until: number
@@ -83,8 +90,8 @@ export const layer = Layer.effect(
     const locks = KeyedMutex.makeUnsafe<string>()
     const answers = new Map<string, Answered>()
     const count = { value: 0 }
-    // The Sessions this process put on pause. A pause it finds without having made it is one a restart cut short.
-    const paused = new Set<SessionSchema.ID>()
+    // The account each Session went on with after a wait, and when.
+    const resumed = new Map<SessionSchema.ID, { readonly credentialID: Credential.ID; readonly at: number }>()
 
     const rootOf = Effect.fnUntraced(function* (sessionID: SessionSchema.ID) {
       let root = sessionID
@@ -112,34 +119,14 @@ export const layer = Layer.effect(
         model: choice.model ? refOf(choice.model, choice.variant) : running,
       })
 
-    const wait = Effect.fnUntraced(function* (
-      session: SessionSchema.Info,
-      from: Credential.ID,
-      needs: AccountRotation.Needs,
-      until: number,
+    const apply = Effect.fnUntraced(function* (
+      sessionID: SessionSchema.ID,
+      choice: AccountRotation.Choice,
+      model: Model.Ref | undefined,
     ) {
-      paused.add(session.id)
-      yield* note({ sessionID: session.id, until })
-      return {
-        delay: Math.max(0, until - (yield* Clock.currentTimeMillis)),
-        ready: Effect.gen(function* () {
-          if ((yield* limits.until(from)) === undefined || (yield* rotation.ready(from, needs))) return true
-          // Picking another model or account in the composer ends the pause too.
-          const current = yield* store.get(session.id)
-          return current !== undefined && asked(current) !== asked(session)
-        }),
-      }
-    })
-
-    const apply = Effect.fnUntraced(function* (sessionID: SessionSchema.ID, choice: AccountRotation.Choice) {
       const session = yield* store.get(sessionID)
       if (!session) return
-      if (choice.model)
-        yield* bus.publish(SessionEvent.ModelSelected, {
-          sessionID,
-          model: refOf(choice.model, choice.variant),
-          previous: session.model,
-        })
+      if (model) yield* bus.publish(SessionEvent.ModelSelected, { sessionID, model, previous: session.model })
       yield* bus.publish(SessionEvent.MetadataUpdated, {
         sessionID,
         metadata: {
@@ -150,6 +137,57 @@ export const layer = Layer.effect(
           },
         },
       })
+    })
+
+    const record = Effect.fnUntraced(function* (
+      sessionID: SessionSchema.ID,
+      resume: SessionAccount.Resume | undefined,
+    ) {
+      const { [SessionAccount.RESUME_KEY]: _, ...metadata } = (yield* store.get(sessionID))?.metadata ?? {}
+      yield* bus.publish(SessionEvent.MetadataUpdated, {
+        sessionID,
+        metadata: resume ? { ...metadata, [SessionAccount.RESUME_KEY]: resume } : metadata,
+      })
+    })
+
+    const wait = Effect.fnUntraced(function* (input: {
+      readonly sessionID: SessionSchema.ID
+      readonly from: Credential.ID
+      readonly running: Model.Ref
+      readonly choice: AccountRotation.Choice
+      readonly at: number
+      /** The Session works for another with accounts its agent was given: only a loan adds one to them. */
+      readonly lent: boolean
+    }) {
+      const { sessionID, from, running, choice } = input
+      const now = yield* Clock.currentTimeMillis
+      const session = yield* store.get(sessionID)
+      yield* record(sessionID, { sessionID, credentialID: choice.credentialID, asked: now })
+      return {
+        delay: Math.max(0, input.at - now),
+        dropped: Effect.gen(function* () {
+          const current = yield* store.get(sessionID)
+          if (!session || !current || asked(current) === asked(session)) return false
+          yield* record(sessionID, undefined)
+          return true
+        }),
+        resume: Effect.gen(function* () {
+          resumed.set(sessionID, { credentialID: choice.credentialID, at: yield* Clock.currentTimeMillis })
+          yield* record(sessionID, undefined)
+          yield* Effect.logInfo("the account the user waited for is back", { from, to: choice.credentialID })
+          if (input.lent) {
+            const until = yield* limits.until(from)
+            if (until !== undefined) yield* lend(sessionID, choice, running, until)
+            return
+          }
+          const model = choice.model ? refOf(choice.model, choice.variant) : running
+          // The Session's own model serves again when the account is one of its provider's.
+          const kept = session?.model?.providerID === model.providerID
+          // It never left the account: nothing to change.
+          if (choice.credentialID === from && kept) return
+          yield* apply(sessionID, choice, kept ? undefined : model)
+        }),
+      } satisfies Pause
     })
 
     const ask = Effect.fn("SessionAccountSwitch.ask")(function* (
@@ -163,13 +201,12 @@ export const layer = Layer.effect(
       const agent = yield* agents.select(session.agent)
       const own = yield* rotation.assigned(agent.id)
       const automatic = own || (yield* limits.settings()).enabled
-      // Nobody watches a scheduled run: it fails, and says why, as before the rotation existed.
-      if (automatic && Automation.isRunSession(sessionID)) return undefined
+      const root = yield* rootOf(sessionID)
+      // Nobody watches a scheduled run, nor its subagents: it fails, and says why, as before the rotation existed.
+      if (Automation.isRunSession(root)) return undefined
       const needs = { images: limits.needImages.has(sessionID), agent: agent.id }
-      const standing = SessionAccount.relief(session, yield* Clock.currentTimeMillis)
-      if (standing && standing.credentialID === undefined && !paused.has(sessionID))
-        return yield* wait(session, from, needs, standing.until)
-      const key = [yield* rootOf(sessionID), from, own ? agent.id : ""].join("\n")
+      const lent = own && session.parentID !== undefined
+      const key = [root, from, own ? agent.id : ""].join("\n")
       const arrived = count.value
       // Subagents run at once and are refused together: they share one question and its answer.
       return yield* locks.withLock(key)(
@@ -178,19 +215,36 @@ export const layer = Layer.effect(
           const choices = yield* rotation.choices(from, needs)
           const last = answers.get(key)
           if (last && last.order > arrived && last.choice === STOP) return "stopped"
-          if (last && last.order > arrived && last.choice === PAUSE)
-            return yield* wait(session, from, needs, choices.back ?? last.until)
+          const awaited = (credentialID: string | undefined) =>
+            choices.resumes.find((account) => account.credentialID === credentialID)
+          const waitFor = (choice: AccountRotation.Choice, at: number) =>
+            wait({ sessionID, from, running, choice, at, lent })
+          const early = resumed.get(sessionID)
+          const again = early?.credentialID === from && now - early.at < EARLY_MS ? awaited(from) : undefined
+          if (again) return yield* waitFor(again, again.at)
+          // A wait survives a restart. Its time may have come meanwhile.
+          const standing = SessionAccount.resume(session)?.credentialID
+          const still = awaited(standing)
+          if (still) return yield* waitFor(still, still.at)
+          const due = choices.accounts.find((account) => account.credentialID === standing)
+          if (due) return yield* waitFor(due, now)
+          const shared = last && now < last.until && !last.applied.has(sessionID) ? last : undefined
+          const joined = shared?.choice.startsWith(RESUME) ? awaited(shared.choice.slice(RESUME.length)) : undefined
+          if (shared && joined) {
+            shared.applied.add(sessionID)
+            return yield* waitFor(joined, joined.at)
+          }
           const move = (choice: AccountRotation.Choice) =>
             automatic
               ? lend(sessionID, choice, running, choices.back ?? AccountLimits.limitEnd(reason, now))
-              : apply(sessionID, choice)
-          const known = choices.accounts.find((account) => account.credentialID === last?.choice)
-          if (last && known && now < last.until && !last.applied.has(sessionID)) {
-            last.applied.add(sessionID)
+              : apply(sessionID, choice, choice.model && refOf(choice.model, choice.variant))
+          const known = choices.accounts.find((account) => account.credentialID === shared?.choice)
+          if (shared && known) {
+            shared.applied.add(sessionID)
             yield* move(known)
             return "moved"
           }
-          if (choices.accounts.length === 0 && choices.back === undefined) return undefined
+          if (choices.accounts.length === 0 && choices.resumes.length === 0) return undefined
           const state = yield* forms
             .ask(
               question(sessionID, choices, {
@@ -201,14 +255,14 @@ export const layer = Layer.effect(
             .pipe(Effect.orDie)
           const answer = state.status === "answered" ? String(state.answer.account) : STOP
           const picked = choices.accounts.find((account) => account.credentialID === answer)
-          const pausing = answer === PAUSE && choices.back !== undefined
+          const resuming = answer.startsWith(RESUME) ? awaited(answer.slice(RESUME.length)) : undefined
           answers.set(key, {
             order: ++count.value,
-            choice: picked?.credentialID ?? (pausing ? PAUSE : STOP),
+            choice: picked || resuming ? answer : STOP,
             until: AccountLimits.limitEnd(reason, now),
             applied: new Set([sessionID]),
           })
-          if (pausing) return yield* wait(session, from, needs, choices.back)
+          if (resuming) return yield* waitFor(resuming, resuming.at)
           if (!picked) return "stopped"
           yield* move(picked)
           yield* Effect.logInfo("account limited, the user chose another one", { from, to: picked.credentialID })
@@ -258,8 +312,8 @@ const asked = (session: SessionSchema.Info) =>
 export const FORM_KIND = "account.limit"
 /** The answer that keeps the account. Not a credential ID, and not empty: a required answer cannot be. */
 export const STOP = "stop"
-/** The answer that waits for an account to be back. */
-export const PAUSE = "pause"
+/** Before the credential ID of an account to wait for. */
+export const RESUME = "resume:"
 
 /** The question, in the computer's language: the server does not know the app's. */
 export function question(
@@ -300,17 +354,16 @@ export function question(
                 : []),
             ].join(" · "),
           })),
-          ...(choices.back === undefined
-            ? []
-            : [
-                {
-                  value: PAUSE,
-                  label: french ? "Mettre en pause" : "Pause",
-                  description: french
-                    ? `Reprise automatique le ${clock(choices.back, french)}`
-                    : `Goes on by itself on ${clock(choices.back, french)}`,
-                },
-              ]),
+          ...choices.resumes.map((choice) => ({
+            value: RESUME + choice.credentialID,
+            label: french ? `Attendre ${choice.label}` : `Wait for ${choice.label}`,
+            description: [
+              french
+                ? `Reprise automatique le ${clock(choice.at, french)}`
+                : `Goes on by itself on ${clock(choice.at, french)}`,
+              ...(choice.model ? [choice.model.name] : []),
+            ].join(" · "),
+          })),
           {
             value: STOP,
             label: french ? "Arrêter ici" : "Stop here",
@@ -326,6 +379,8 @@ function explain(choices: AccountRotation.Choices, limit: Parameters<typeof ques
   if (limit.scope === "account") {
     const account = choices.from ?? (french ? "Ce compte" : "This account")
     const time = limit.until === undefined ? "" : ` ${french ? "jusqu'au" : "until"} ${clock(limit.until, french)}`
+    if (choices.accounts.length === 0)
+      return french ? `${account} a atteint sa limite${time}.` : `${account} reached its limit${time}.`
     return french
       ? `${account} a atteint sa limite${time}. Reprendre la tâche avec un autre compte ?`
       : `${account} reached its limit${time}. Go on with another account?`

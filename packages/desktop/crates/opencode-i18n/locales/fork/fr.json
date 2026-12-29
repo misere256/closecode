@@ -12,5 +12,6 @@
   "closecode.settings.group.connections": "Connexions",
   "closecode.settings.group.plugins": "Plugins",
   "closecode.settings.group.advanced": "Avancé",
-  "closecode.provider.deepseek.note": "Clé API, payée à l'usage"
+  "closecode.provider.deepseek.note": "Clé API, payée à l'usage",
+  "closecode.retry.resumes": "Reprise automatique : {{time}}"
 }

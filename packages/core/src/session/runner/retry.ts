@@ -33,8 +33,8 @@ export interface Decision {
   readonly retry: true
   readonly attempt: number
   readonly delay: number
-  /** Fork: tells whether an account is free again, so a long pause can end before its time. */
-  readonly ready?: Effect.Effect<boolean>
+  /** Fork: the wait is for an account's limit to lift. */
+  readonly pause?: SessionAccountSwitch.Pause
   /** Fork: another account serves the next attempt, so whatever was prepared for this one is resolved again. */
   readonly moved?: boolean
 }
@@ -75,25 +75,25 @@ export const policy = (sessionID: SessionSchema.ID) =>
           attempt: next.attempt,
           delay: normalized,
           ...(moved ? { moved } : {}),
-          ...(paused ? { ready: paused.ready } : {}),
+          ...(paused ? { pause: paused } : {}),
         }
       })
   })
 
-/** How often a pause looks for an account that is free again. */
+/** How often a pause looks at the clock, and at whether it is still wanted. */
 const LOOK_MS = 15_000
 
-/** Waits for the decision's delay, or less when what it waits for comes sooner. */
-export const pause = (decision: Pick<Decision, "delay" | "ready">) =>
+/** Waits for the decision's delay. A pause ends sooner when it is called off. */
+export const pause = (decision: Pick<Decision, "delay" | "pause">) =>
   Effect.gen(function* () {
     const end = (yield* Clock.currentTimeMillis) + decision.delay
-    if (!decision.ready) return yield* Effect.sleep(Duration.millis(decision.delay))
+    if (!decision.pause) return yield* Effect.sleep(Duration.millis(decision.delay))
     // By the clock rather than one long timer: a computer that slept meanwhile goes on as soon as it wakes up.
     while (true) {
       const left = end - (yield* Clock.currentTimeMillis)
-      if (left <= 0) return
+      if (left <= 0) return yield* decision.pause.resume
       yield* Effect.sleep(Duration.millis(Math.min(LOOK_MS, left)))
-      if (yield* decision.ready) return
+      if (yield* decision.pause.dropped) return
     }
   })
 

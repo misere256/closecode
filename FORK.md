@@ -96,7 +96,7 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
     `<state>/account-rotation.json` (dossier d'état de l'app, jamais le dossier du projet) et exposés par
     `GET` / `PUT /api/experimental/rotation` ; un compte ajouté plus tard se place en fin de liste, actif ;
   - l'épinglage de la session n'est pas modifié : son compte la sert de nouveau dès que sa limite est levée ;
-  - quand aucun autre compte n'est libre, le comportement d'origine s'applique (attente du délai ou erreur) ;
+  - quand aucun autre compte n'est libre, la question ci-dessous est posée ; une limite par minute est attendue ;
   - la compaction de l'historique change de compte comme une étape : elle recommence sur le compte qui prend le
     relais. Un résumé préparé en arrière-plan n'en change pas et ne pose pas de question ;
   - rotation désactivée (`session/runner/account-switch.ts`) : la session demande si elle doit reprendre avec un
@@ -124,10 +124,20 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
   suivant quand l'un atteint sa limite ; sans liste, il suit l'ordre général.
   - Dans une conversation, le modèle ou le compte que vous choisissez à la main l'emporte tant qu'il est libre.
   - Quand toute la liste est épuisée, la question nomme l'agent et propose : un autre compte jusqu'au retour du quota,
-    « Mettre en pause » (la tâche reprend seule à l'heure dite, même si l'app a redémarré entre-temps) ou « Arrêter
-    ici ». Pour un coéquipier ou un sous-agent, elle s'affiche dans la conversation principale. Le compte de secours est
-    gardé sur la session (`SessionAccount.relief`) et rendu dès que la limite est levée.
+    attendre un compte (ci-dessous) ou « Arrêter ici ». Pour un coéquipier ou un sous-agent, elle s'affiche dans la
+    conversation principale. Le compte de secours est gardé sur la session (`SessionAccount.relief`) et rendu dès que la
+    limite est levée.
   - La question vaut même quand la bascule automatique est active : sortir de la liste est toujours votre décision.
+- Reprise à la réinitialisation (« Attendre <compte> » dans la question, `account-switch.ts`) : dès qu'aucun compte ne prend
+  le relais seul (rotation coupée, tous limités, ou un seul compte), chaque abonnement limité est proposé avec l'heure de
+  sa réinitialisation, et la tâche repart seule sur celui que vous choisissez.
+  - Abonnements seulement (`choices.resumes`) : une clé API n'a pas de quota qui revient, il faut la recharger. S'il ne
+    reste que des clés, aucune question : l'erreur s'affiche.
+  - L'heure vient du refus, ou de l'usage connu du compte quand une fenêtre pleine se termine plus tard.
+  - Le choix est gardé sur la session (`SessionAccount.resume`) : il survit à un redémarrage de l'app. Choisir un autre
+    modèle ou compte, ou arrêter la tâche, y met fin. Un compte encore refusé à l'heure dite est attendu de nouveau.
+  - L'ordinateur doit être allumé à cette heure-là ; s'il dormait, la tâche repart à son réveil.
+  - Une automatisation et ses sous-agents n'attendent personne : elle échoue en disant pourquoi.
 - Répartition des agents (`spread`, active par défaut) : un sous-agent ou un coéquipier prend le compte le moins chargé
   du même fournisseur et du même type (jamais une clé facturée à la place d'un abonnement). La charge est l'usage connu
   du compte, plus 15 points par session qu'il vient de servir. Votre conversation, elle, ne bouge pas. Contrepartie

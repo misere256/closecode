@@ -7,7 +7,7 @@ import { Provider } from "@opencode/core/provider"
 import { SessionSchema } from "@opencode/core/session/schema"
 import { SessionRunnerRetry } from "@opencode/core/session/runner/retry"
 import { toSessionError } from "@opencode/core/session/to-session-error"
-import { Clock, Duration, Effect } from "effect"
+import { Clock, Duration, Effect, Fiber } from "effect"
 import { TestClock } from "effect/testing"
 import { it } from "./lib/effect"
 
@@ -164,6 +164,33 @@ describe("SessionRunnerRetry.policy account rotation", () => {
       expect(asked).toEqual([])
       expect((yield* policy(throttled)).retry).toBe(true)
       expect(asked).toEqual([1])
+    }),
+  )
+
+  it.effect("hands the Session over once a wait is over, and not when it is called off", () =>
+    Effect.gen(function* () {
+      const done: string[] = []
+      const state = { dropped: false }
+      const wait = (name: string) =>
+        SessionRunnerRetry.pause({
+          delay: Duration.toMillis(Duration.hours(2)),
+          pause: {
+            delay: 0,
+            dropped: Effect.sync(() => state.dropped),
+            resume: Effect.sync(() => void done.push(name)),
+          },
+        })
+      const kept = yield* Effect.forkChild(wait("kept"))
+      yield* TestClock.adjust(Duration.minutes(119))
+      expect(done).toEqual([])
+      yield* TestClock.adjust(Duration.minutes(1))
+      yield* Fiber.join(kept)
+      const dropped = yield* Effect.forkChild(wait("dropped"))
+      yield* TestClock.adjust(Duration.minutes(1))
+      state.dropped = true
+      yield* TestClock.adjust(Duration.minutes(1))
+      yield* Fiber.join(dropped)
+      expect(done).toEqual(["kept"])
     }),
   )
 

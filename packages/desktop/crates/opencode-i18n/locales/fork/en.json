@@ -12,5 +12,6 @@
   "closecode.settings.group.connections": "Connections",
   "closecode.settings.group.plugins": "Plugins",
   "closecode.settings.group.advanced": "Advanced",
-  "closecode.provider.deepseek.note": "API key, pay as you go"
+  "closecode.provider.deepseek.note": "API key, pay as you go",
+  "closecode.retry.resumes": "Resumes on its own: {{time}}"
 }

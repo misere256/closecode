@@ -14,7 +14,7 @@ import { SessionAccount } from "@opencode/core/session/account"
 import { SessionAccountSwitch } from "@opencode/core/session/runner/account-switch"
 import { SessionSchema } from "@opencode/core/session/schema"
 import { SessionStore } from "@opencode/core/session/store"
-import { Duration, Effect, Fiber, Layer } from "effect"
+import { DateTime, Duration, Effect, Fiber, Layer } from "effect"
 import { TestClock } from "effect/testing"
 import { it } from "./lib/effect"
 
@@ -42,17 +42,35 @@ const free = [
 ]
 
 const sonnet = Model.Ref.make({ id: Model.ID.make("sonnet"), providerID: Provider.ID.make("anthropic") })
-/** `own`: the Session's agent has accounts of its own. `back`: when the first account the Session may use is back. */
-const setup = (enabled = false, options: { readonly own?: boolean; readonly back?: number } = {}) => {
+const HOUR = 60 * 60 * 1000
+const claude1 = { ...free[0]!, credentialID: id("claude_1"), label: "Claude 1" }
+/**
+ * `own`: the Session's agent has accounts of its own. `back`: when the first account the Session may use is back.
+ * `resumes`: the limited subscriptions the user can wait for.
+ */
+const setup = (
+  enabled = false,
+  options: {
+    readonly own?: boolean
+    readonly back?: number
+    readonly resumes?: AccountRotation.Resume[]
+    readonly accounts?: AccountRotation.Choice[]
+  } = {},
+) => {
   const limits = AccountLimits.make()
   const state = {
     asked: [] as Form.CreateInput[],
     answer: undefined as string | undefined,
     published: [] as { type: string; data: Record<string, unknown> }[],
-    ready: false,
-    relief: undefined as SessionAccount.Relief | undefined,
+    metadata: {} as Record<string, Record<string, unknown>>,
+    model: {} as Record<string, Model.Ref>,
+    idle: undefined as number | undefined,
   }
-  const parents: Record<string, string> = { [ses("child_a")]: ses("root"), [ses("child_b")]: ses("root") }
+  const parents: Record<string, string> = {
+    [ses("child_a")]: ses("root"),
+    [ses("child_b")]: ses("root"),
+    [ses("child_run")]: "ses_aut_nightly_1",
+  }
   const layer = SessionAccountSwitch.layer.pipe(
     Layer.provide(
       Layer.mergeAll(
@@ -63,11 +81,11 @@ const setup = (enabled = false, options: { readonly own?: boolean; readonly back
           choices: (from) =>
             Effect.succeed({
               from: "Claude 1",
-              accounts: free.filter((account) => account.credentialID !== from),
+              accounts: (options.accounts ?? free).filter((account) => account.credentialID !== from),
+              resumes: options.resumes ?? [],
               ...(options.back === undefined ? {} : { back: options.back }),
             }),
           assigned: () => Effect.succeed(options.own === true),
-          ready: () => Effect.sync(() => state.ready),
         }),
         Layer.mock(Agent.Service, {
           select: () =>
@@ -90,17 +108,23 @@ const setup = (enabled = false, options: { readonly own?: boolean; readonly back
             Effect.succeed({
               id: sessionID,
               parentID: parents[sessionID],
-              metadata: {
+              model: state.model[sessionID] ?? sonnet,
+              time: { idle: state.idle === undefined ? undefined : DateTime.makeUnsafe(state.idle) },
+              metadata: state.metadata[sessionID] ?? {
                 ...(sessionID === ses("maintenance") ? { [MemoryNotes.MAINTENANCE_KEY]: true } : {}),
                 note: "kept",
-                ...(state.relief ? { [SessionAccount.RELIEF_KEY]: state.relief } : {}),
                 [SessionAccount.METADATA_KEY]: { deepseek: "deepseek_key" },
               },
             } as never),
         }),
         Layer.mock(Bus.Service, {
           publish: ((definition: { type: string }, data: Record<string, unknown>) =>
-            Effect.sync(() => void state.published.push({ type: definition.type, data }))) as never,
+            Effect.sync(() => {
+              state.published.push({ type: definition.type, data })
+              const sessionID = String(data.sessionID)
+              if (data.metadata) state.metadata[sessionID] = data.metadata as Record<string, unknown>
+              if (data.model) state.model[sessionID] = data.model as Model.Ref
+            })) as never,
         }),
       ),
     ),
@@ -204,7 +228,6 @@ describe("SessionAccountSwitch", () => {
       expect(field?.type === "string" && field.options?.map((option) => option.value)).toEqual([
         "claude_2",
         "chatgpt",
-        SessionAccountSwitch.PAUSE,
         SessionAccountSwitch.STOP,
       ])
       // Neither the Session's model nor its account changes: it goes back to them.
@@ -228,41 +251,135 @@ describe("SessionAccountSwitch", () => {
     }).pipe(Effect.provide(test.layer))
   })
 
-  it.effect("pauses until an account is back, for the Session and its subagents alike", () => {
-    const back = 3 * 60 * 60 * 1000
-    const test = setup(true, { back })
+  const paused = (answer: SessionAccountSwitch.Answer | undefined) => {
+    if (typeof answer !== "object") throw new Error(`expected a wait, got ${answer}`)
+    return answer
+  }
+
+  it.effect("waits for the limited subscription the user picks, then goes on with it", () => {
+    const test = setup(true, {
+      accounts: [],
+      resumes: [
+        { ...free[1]!, at: 2 * HOUR },
+        { ...claude1, at: 3 * HOUR },
+      ],
+    })
     return Effect.gen(function* () {
-      test.state.answer = SessionAccountSwitch.PAUSE
+      test.state.answer = "resume:chatgpt"
+      const pause = paused(yield* test.refuse(ses("root")))
+      const field = test.state.asked[0]?.fields[0]
+      expect(field?.type === "string" && field.options?.map((option) => option.value)).toEqual([
+        "resume:chatgpt",
+        "resume:claude_1",
+        SessionAccountSwitch.STOP,
+      ])
+      expect(pause.delay).toBe(2 * HOUR)
+      expect(yield* pause.dropped).toBe(false)
+      yield* pause.resume
+      expect(test.state.model[ses("root")]).toMatchObject({ providerID: "openai", id: "gpt" })
+      // What the wait noted on the Session is gone, and the rest stays.
+      expect(test.state.metadata[ses("root")]).toEqual({
+        note: "kept",
+        [SessionAccount.METADATA_KEY]: { deepseek: "deepseek_key", openai: "chatgpt" },
+      })
+    }).pipe(Effect.provide(test.layer))
+  })
+
+  it.effect("leaves the Session as it was when it waits for its own account", () => {
+    const test = setup(false, { resumes: [{ ...claude1, at: 3 * HOUR }] })
+    return Effect.gen(function* () {
+      test.state.answer = "resume:claude_1"
+      yield* paused(yield* test.refuse(ses("root"))).resume
+      expect(test.state.metadata[ses("root")]).toEqual({
+        note: "kept",
+        [SessionAccount.METADATA_KEY]: { deepseek: "deepseek_key" },
+      })
+      expect(test.state.model[ses("root")]).toBeUndefined()
+      // Refused at once: the reset came later than announced, and nobody may be there to answer.
+      expect(paused(yield* test.refuse(ses("root"))).delay).toBe(3 * HOUR)
+      expect(test.state.asked).toHaveLength(1)
+      // Refused after real work: that is another limit, and another question.
+      yield* TestClock.adjust(Duration.hours(1))
+      yield* test.refuse(ses("root"))
+      yield* TestClock.adjust(Duration.hours(1))
+      test.state.metadata = {}
+      yield* test.refuse(ses("root"))
+      expect(test.state.asked).toHaveLength(2)
+    }).pipe(Effect.provide(test.layer))
+  })
+
+  it.effect("ends the wait when the user picks another model meanwhile", () => {
+    const test = setup(false, { resumes: [{ ...claude1, at: 3 * HOUR }] })
+    return Effect.gen(function* () {
+      test.state.answer = "resume:claude_1"
+      const pause = paused(yield* test.refuse(ses("root")))
+      test.state.model[ses("root")] = Model.Ref.make({
+        id: Model.ID.make("chat"),
+        providerID: Provider.ID.make("deepseek"),
+      })
+      expect(yield* pause.dropped).toBe(true)
+      expect(test.state.metadata[ses("root")]).not.toHaveProperty(SessionAccount.RESUME_KEY)
+    }).pipe(Effect.provide(test.layer))
+  })
+
+  it.effect("makes a Session and its subagents wait together, those refused later included", () => {
+    const test = setup(true, { resumes: [{ ...claude1, at: 3 * HOUR }] })
+    return Effect.gen(function* () {
+      test.state.answer = "resume:claude_1"
       const together = yield* Effect.all(
         [ses("child_a"), ses("child_b")].map((child) => Effect.forkChild(test.refuse(child))),
       )
       const answers = yield* Effect.forEach(together, (fiber) => Fiber.join(fiber))
-      expect(test.state.asked).toHaveLength(1)
-      const pauses = answers.flatMap((answer) => (typeof answer === "object" ? [answer] : []))
-      expect(pauses.map((pause) => pause.delay)).toEqual([back, back])
-      const pause = pauses[0]!
-      expect(yield* pause.ready).toBe(false)
-      test.state.ready = true
-      expect(yield* pause.ready).toBe(true)
-      // Paused again after a restart, which knows the pause from the Session alone: nothing is asked twice.
-      test.state.relief = { sessionID: ses("restarted"), until: back }
+      expect(answers.map((answer) => paused(answer).delay)).toEqual([3 * HOUR, 3 * HOUR])
       yield* TestClock.adjust(Duration.hours(1))
-      expect(yield* test.refuse(ses("restarted"))).toMatchObject({ delay: back - 60 * 60 * 1000 })
+      expect(paused(yield* test.refuse(ses("root"))).delay).toBe(2 * HOUR)
       expect(test.state.asked).toHaveLength(1)
     }).pipe(Effect.provide(test.layer))
   })
 
-  it.effect("lets a scheduled run fail rather than wait for an answer nobody gives", () => {
-    const test = setup(true, { back: 1000 })
+  it.effect("takes a wait up again after a restart, unless its turn was stopped", () => {
+    const wait = { sessionID: ses("root"), credentialID: "claude_1", asked: 0 }
+    const limited = setup(true, { resumes: [{ ...claude1, at: 3 * HOUR }] })
+    const due = setup(true, { accounts: [...free, claude1] })
     return Effect.gen(function* () {
-      expect(yield* test.refuse(SessionSchema.ID.make("ses_aut_nightly_1"))).toBeUndefined()
+      yield* TestClock.adjust(Duration.hours(1))
+      limited.state.metadata[ses("root")] = { [SessionAccount.RESUME_KEY]: wait }
+      due.state.metadata[ses("root")] = { [SessionAccount.RESUME_KEY]: wait }
+      expect(paused(yield* limited.refuse(ses("root")).pipe(Effect.provide(limited.layer))).delay).toBe(2 * HOUR)
+      // Its time came while the app was closed.
+      expect(paused(yield* due.refuse(ses("root"), id("other")).pipe(Effect.provide(due.layer))).delay).toBe(0)
+      expect(limited.state.asked).toEqual([])
+      expect(due.state.asked).toEqual([])
+      limited.state.metadata[ses("root")] = { [SessionAccount.RESUME_KEY]: wait }
+      limited.state.idle = HOUR
+      yield* limited.refuse(ses("root")).pipe(Effect.provide(limited.layer))
+      expect(limited.state.asked).toHaveLength(1)
+    })
+  })
+
+  it.effect("asks nothing when only keys ran out: no date brings credit back", () => {
+    const test = setup(true, { accounts: [], back: HOUR })
+    return Effect.gen(function* () {
+      expect(yield* test.refuse(ses("root"))).toBeUndefined()
       expect(test.state.asked).toEqual([])
     }).pipe(Effect.provide(test.layer))
   })
 
+  it.effect("lets a scheduled run fail rather than wait for an answer nobody gives", () => {
+    // Whether the rotation is on or off, and for the run's subagents too.
+    return Effect.forEach([true, false], (enabled) => {
+      const test = setup(enabled, { resumes: [{ ...claude1, at: HOUR }] })
+      return Effect.gen(function* () {
+        expect(yield* test.refuse(SessionSchema.ID.make("ses_aut_nightly_1"))).toBeUndefined()
+        expect(yield* test.refuse(ses("child_run"))).toBeUndefined()
+        expect(test.state.asked).toEqual([])
+      }).pipe(Effect.provide(test.layer))
+    })
+  })
+
   it.effect("writes the question in French and English", () =>
     Effect.sync(() => {
-      const choices = { from: "Claude 1", accounts: [{ ...free[1]!, blind: true }] }
+      const choices = { from: "Claude 1", accounts: [{ ...free[1]!, blind: true }], resumes: [] }
       const text = (french: boolean) =>
         JSON.stringify(
           SessionAccountSwitch.question(ses("root"), choices, { until: undefined, scope: "account" }, french),
@@ -274,14 +391,24 @@ describe("SessionAccountSwitch", () => {
       expect(until.fields[0]?.description).toContain("sa limite jusqu'au 28 décembre à 14:05.")
       const own = SessionAccountSwitch.question(
         ses("root"),
-        { ...choices, back },
+        { ...choices, back, resumes: [{ ...claude1, at: back }] },
         { until: back, scope: { agent: "Créatifs" } },
         true,
       )
       expect(own.fields[0]?.description).toBe(
         "Tous les comptes attribués à Créatifs ont atteint leur limite. Continuer avec un autre compte jusqu'au 28 décembre à 14:05 ?",
       )
-      expect(JSON.stringify(own)).toContain("Reprise automatique le 28 décembre à 14:05")
+      expect(own.fields[0]).toMatchObject({
+        options: [
+          { value: "chatgpt" },
+          {
+            value: "resume:claude_1",
+            label: "Attendre Claude 1",
+            description: "Reprise automatique le 28 décembre à 14:05",
+          },
+          { value: SessionAccountSwitch.STOP },
+        ],
+      })
       expect(text(false)).toContain("Claude 1 reached its limit. Go on with another account?")
     }),
   )

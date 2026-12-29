@@ -67,6 +67,7 @@ const rotationLayer = (
   stored = integrations,
   available = catalog,
   used: Record<string, number> = {},
+  resetsAt?: number,
 ) =>
   AccountRotation.layer.pipe(
     Layer.provide(
@@ -94,7 +95,7 @@ const rotationLayer = (
                 credentialID: id(value),
                 integrationID: "anthropic",
                 source: "subscription" as const,
-                windows: [{ kind: "primary", usedPercent }],
+                windows: [{ kind: "primary", usedPercent, ...(resetsAt === undefined ? {} : { resetsAt }) }],
                 updatedAt: 0,
               })),
             ),
@@ -120,6 +121,27 @@ const takeOver = (
 ) => rotation.route({ sessionID: "ses_1", child: false, pinned: false, credentialID: from, ...current, ...step })
 
 describe("AccountRotation", () => {
+  it.effect("offers to wait for the limited subscriptions, never for a key", () => {
+    const limits = AccountLimits.make()
+    const day = 24 * 60 * 60 * 1000
+    return Effect.gen(function* () {
+      const rotation = yield* AccountRotation.Service
+      yield* Effect.forEach(["claude_1", "claude_2", "openai_key"], (account) => rotation.rotate(id(account), limit))
+      const resumes = (yield* rotation.choices(id("claude_1"))).resumes
+      // The week of claude_2 is used up as well: its provider says so, the refusal did not.
+      expect(resumes.map((choice) => [choice.credentialID, choice.at])).toEqual([
+        [id("claude_1"), 5 * 60 * 1000],
+        [id("claude_2"), day],
+      ])
+      // A subscription that is free is not waited for.
+      yield* rotation.rotate(id("chatgpt_1"), limit)
+      expect((yield* rotation.choices(id("claude_1"))).resumes[1]).toMatchObject({
+        credentialID: "chatgpt_1",
+        model: { id: "gpt" },
+      })
+    }).pipe(Effect.provide(rotationLayer(limits, integrations, catalog, { claude_2: 100, chatgpt_1: 40 }, day)))
+  })
+
   it.effect(
     "hands a limited account's Session to the next account of the order, on another provider if need be",
     () => {

@@ -123,9 +123,7 @@ const layer = Layer.effect(
         model: selected.info,
         ...(selected.variant === undefined ? {} : { variant: selected.variant }),
         images: limits.needImages.has(session.id),
-        ...(relief?.credentialID === undefined || relief.model === undefined
-          ? {}
-          : { relief: { credentialID: relief.credentialID, model: relief.model } }),
+        ...(relief === undefined ? {} : { relief: { credentialID: relief.credentialID, model: relief.model } }),
       })
       if (!next) return yield* Effect.fromResult(own)
       yield* Effect.logInfo("another account serves the step", {
