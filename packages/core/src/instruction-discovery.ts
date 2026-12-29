@@ -13,15 +13,6 @@ export class File extends Schema.Class<File>("InstructionDiscovery.File")({
   content: Schema.String,
 }) {}
 
-/** Fork (see FORK.md): instructions for some files only, which join a session once it reads one of them. */
-export interface Rule {
-  readonly path: string
-  readonly content: string
-  /** The folder its patterns are relative to. */
-  readonly base: string
-  readonly paths: ReadonlyArray<string>
-}
-
 const Files = Schema.Array(File)
 const key = Instructions.Key.make("core/instructions")
 
@@ -31,7 +22,6 @@ export const Event = {
 
 export type Data = {
   files: Map<string, Types.DeepMutable<File>>
-  rules: Map<string, Rule>
   available: boolean
 }
 
@@ -42,7 +32,6 @@ export type Editor = {
   add: (file: File) => void
   update: (path: string, update: (file: Types.DeepMutable<File>) => void) => void
   remove: (path: string) => void
-  rule: (rule: Rule) => void
   unavailable: () => void
 }
 
@@ -54,7 +43,6 @@ export interface Interface extends State.Transformable<Editor> {
   // Read CLAUDE.md where no AGENTS.md exists, and ~/.claude/CLAUDE.md when the global AGENTS.md is missing.
   readonly claude: boolean
   readonly list: () => Effect.Effect<File[] | Instructions.Unavailable>
-  readonly rules: () => Effect.Effect<Rule[]>
   readonly load: () => Effect.Effect<Instructions.List>
 }
 
@@ -74,7 +62,7 @@ export const layer = (options?: Options) =>
       const bus = yield* Bus.Service
       const state = State.create<Data, Editor>({
         name: "instruction-discovery",
-        initial: () => ({ files: new Map(), rules: new Map(), available: true }),
+        initial: () => ({ files: new Map(), available: true }),
         editor: (editor) => ({
           list: () => Array.from(editor.files.values()),
           add: (file) => editor.files.set(file.path, new File(file) as Types.DeepMutable<File>),
@@ -85,7 +73,6 @@ export const layer = (options?: Options) =>
             current.path = path
           },
           remove: (path) => editor.files.delete(path),
-          rule: (rule) => editor.rules.set(rule.path, rule),
           unavailable: () => {
             editor.available = false
           },
@@ -118,7 +105,6 @@ export const layer = (options?: Options) =>
         transform: state.transform,
         reload: state.reload,
         list,
-        rules: () => Effect.sync(() => Array.from(state.get().rules.values())),
         load: Effect.fn("InstructionDiscovery.load")(function* () {
           const files = yield* list()
           if (!Array.isArray(files)) return source(files)
@@ -143,7 +129,7 @@ export function filenames(discovery: Pick<Interface, "claude">) {
   return discovery.claude ? ["AGENTS.md", "CLAUDE.md"] : ["AGENTS.md"]
 }
 
-export function render(files: ReadonlyArray<Pick<File, "path" | "content">>) {
+export function render(files: ReadonlyArray<File>) {
   return files.map((file) => `Instructions from: ${file.path}\n${file.content}`).join("\n\n")
 }
 

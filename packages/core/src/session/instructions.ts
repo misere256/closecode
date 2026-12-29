@@ -13,7 +13,6 @@ import type { FileAccess } from "../file-access.js"
 import { InstructionDiscovery } from "../instruction-discovery.js"
 import { Instructions } from "../instructions/index.js"
 import { Location } from "../location.js"
-import { Rules } from "../rules.js"
 import { SessionEvent } from "./event.js"
 import { MessageDecodeError } from "./error.js"
 import { SessionHistory } from "./history.js"
@@ -35,12 +34,6 @@ export interface Interface {
     readonly workingDirectory: { readonly absolute: string; readonly environment: Environment.Interface }
     readonly isDirectory: boolean
     readonly names: ReadonlyArray<string>
-  }) => Effect.Effect<void, MessageDecodeError>
-  /** Fork (see FORK.md): adds the rules written for the file just read, once per session. */
-  readonly applyRules: (input: {
-    readonly sessionID: SessionSchema.ID
-    readonly target: FileAccess.Target
-    readonly rules: ReadonlyArray<InstructionDiscovery.Rule>
   }) => Effect.Effect<void, MessageDecodeError>
 }
 
@@ -133,35 +126,6 @@ const layer = Layer.effect(
     // In-memory claim guards concurrent same-step reads; released on settle so compaction/revert re-injects.
     const inFlight = yield* Ref.make<Map<SessionSchema.ID, Set<string>>>(new Map())
 
-    /** The entries no concurrent read is already adding to this session. */
-    const claim = <Entry extends { readonly key: string }>(
-      sessionID: SessionSchema.ID,
-      entries: ReadonlyArray<Entry>,
-    ): Effect.Effect<ReadonlyArray<Entry>> =>
-      Ref.modify(inFlight, (map) => {
-        const existing = map.get(sessionID) ?? new Set<string>()
-        const newlyClaimed = entries.filter((entry) => !existing.has(entry.key))
-        if (newlyClaimed.length === 0) return [newlyClaimed, map]
-        const next = new Map(map)
-        next.set(sessionID, new Set([...existing, ...newlyClaimed.map((entry) => entry.key)]))
-        return [newlyClaimed, next]
-      })
-
-    const release = (sessionID: SessionSchema.ID, entries: ReadonlyArray<{ readonly key: string }>) =>
-      Ref.update(inFlight, (map) => {
-        const existing = map.get(sessionID)
-        if (!existing) return map
-        const keys = new Set(entries.map((entry) => entry.key))
-        const remaining = new Set([...existing].filter((key) => !keys.has(key)))
-        const next = new Map(map)
-        if (remaining.size === 0) {
-          next.delete(sessionID)
-          return next
-        }
-        next.set(sessionID, remaining)
-        return next
-      })
-
     const discover = Effect.fn("SessionInstructions.discover")(function* (input: Parameters<Interface["discover"]>[0]) {
       const targetEnv = input.target.environment
       // Skip external reads on this Location's environment; paired-machine reads still walk their ancestors.
@@ -210,7 +174,14 @@ const layer = Layer.effect(
         .map((dir) => ({ dir, key: normalizeKey(format(dir)) }))
       if (dirs.length === 0) return
 
-      const claimed = yield* claim(input.sessionID, dirs)
+      const claimed = yield* Ref.modify(inFlight, (map) => {
+        const existing = map.get(input.sessionID) ?? new Set<string>()
+        const newlyClaimed = dirs.filter((entry) => !existing.has(entry.key))
+        if (newlyClaimed.length === 0) return [newlyClaimed, map]
+        const next = new Map(map)
+        next.set(input.sessionID, new Set([...existing, ...newlyClaimed.map((entry) => entry.key)]))
+        return [newlyClaimed, next]
+      })
       if (claimed.length === 0) return
 
       yield* Effect.gen(function* () {
@@ -242,40 +213,26 @@ const layer = Layer.effect(
           description: `Loaded ${readable.map((file) => describePath(root, file.path, environment.path)).join(", ")}`,
           metadata: { instruction: { paths: readable.map((file) => file.path) } },
         })
-      }).pipe(Effect.ensuring(release(input.sessionID, claimed)))
+      }).pipe(
+        Effect.ensuring(
+          Ref.update(inFlight, (map) => {
+            const existing = map.get(input.sessionID)
+            if (!existing) return map
+            const keys = new Set(claimed.map((entry) => entry.key))
+            const remaining = new Set([...existing].filter((key) => !keys.has(key)))
+            const next = new Map(map)
+            if (remaining.size === 0) {
+              next.delete(input.sessionID)
+              return next
+            }
+            next.set(input.sessionID, remaining)
+            return next
+          }),
+        ),
+      )
     })
 
-    const applyRules = Effect.fn("SessionInstructions.applyRules")(function* (
-      input: Parameters<Interface["applyRules"]>[0],
-    ) {
-      // Rules are this location's own: a file outside it, or on a paired machine, has none.
-      if (!environment.local || input.target.environment.id !== environment.id) return
-      if (input.target.externalDirectory !== undefined || input.rules.length === 0) return
-      const resolved = yield* fs.resolve(input.target.absolute)
-      const matching = input.rules
-        .filter(
-          (rule) =>
-            containsDirectory(rule.base, resolved) &&
-            Rules.matches(rule.paths, environment.path.relative(rule.base, resolved)),
-        )
-        .map((rule) => ({ rule, key: normalizeKey(rule.path) }))
-      if (matching.length === 0) return
-      const claimed = yield* claim(input.sessionID, matching)
-      if (claimed.length === 0) return
-      yield* Effect.gen(function* () {
-        const alreadyInjected = yield* previouslyInjected(database.db, input.sessionID)
-        const rules = claimed.filter((entry) => !alreadyInjected.has(entry.key)).map((entry) => entry.rule)
-        if (rules.length === 0) return
-        yield* bus.publish(SessionEvent.Synthetic, {
-          sessionID: input.sessionID,
-          text: InstructionDiscovery.render(rules),
-          description: `Loaded ${rules.map((rule) => describePath(root, rule.path, environment.path)).join(", ")}`,
-          metadata: { instruction: { paths: rules.map((rule) => rule.path) } },
-        })
-      }).pipe(Effect.ensuring(release(input.sessionID, claimed)))
-    })
-
-    return Service.of({ discover, applyRules })
+    return Service.of({ discover })
   }),
 )
 

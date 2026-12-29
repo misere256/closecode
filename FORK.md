@@ -284,11 +284,6 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   `project::PLUGIN_PAGE` dans `features/settings/src/pages/project.rs`). On y arrive par Projets, par « Instructions
   du projet… » dans le menu « + » d'une conversation, par sa pastille « Instructions » ou par la palette
   (« Personnalisation : ce projet »). `Layout.OpenSettings("project-extensions#<dossier>")` l'ouvre depuis un plugin.
-- Dossiers de règles (`core/src/config/plugin/rules.ts`, format dans `core/src/rules.ts`), sans réglage dans l'app :
-  `<config>/rules` et `~/.claude/rules` pour tous les projets ; `.opencode/rules` et `.claude/rules` de la racine du projet
-  au dossier ouvert. À nom égal, celle d'`.opencode` l'emporte. Sans `paths` dans l'en-tête, une règle s'ajoute aux
-  instructions ; avec, elle rejoint la conversation une fois, quand l'agent lit un fichier visé
-  (`SessionInstructions.applyRules`). Un projet servi depuis une autre machine n'en a pas.
 - Onglet Agents (`agents.js`, `packages/core/src/customize/agents.ts`) : créer, modifier, désactiver ou supprimer un
   agent, commun (`<config>/agents/<id>.md`) ou propre au projet (`.opencode/agents/<id>.md`). Le formulaire règle son
   nom, quand faire appel à lui (ce que lisent les autres agents pour lui déléguer), son brief, son modèle, où

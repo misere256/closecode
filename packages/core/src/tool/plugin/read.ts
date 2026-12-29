@@ -171,15 +171,6 @@ export const Plugin = {
                   Effect.catch(() => Effect.void),
                   Effect.catchDefect(() => Effect.void),
                 )
-              // Fork (see FORK.md): the rules written for this file join the session the same way.
-              if (result.content.type !== "directory")
-                yield* discovery.rules().pipe(
-                  Effect.flatMap((rules) =>
-                    sessionInstructions.applyRules({ sessionID: context.sessionID, target: result.target, rules }),
-                  ),
-                  Effect.catch(() => Effect.void),
-                  Effect.catchDefect(() => Effect.void),
-                )
               return { output: result.content, path: result.path }
             }).pipe(
               Effect.flatMap((result) => {
