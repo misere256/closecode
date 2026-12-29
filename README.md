@@ -14,6 +14,21 @@ CloseCode est un fork d'[OpenCode](https://github.com/anomalyco/opencode). Il en
 sessions, et ajoute ce qu'il faut pour travailler avec plusieurs abonnements : le compte se choisit par conversation, et
 quand l'un atteint sa limite, un autre prend la suite sans perdre l'historique.
 
+## CloseCode et OpenCode en un coup d'œil
+
+|                                       | OpenCode                                                   | CloseCode                                                             |
+| ------------------------------------- | ---------------------------------------------------------- | --------------------------------------------------------------------- |
+| Comptes                               | Plusieurs comptes, un seul actif à la fois par fournisseur | Un compte choisi par conversation, autant que vous voulez             |
+| Limite atteinte                       | Vous changez de compte à la main                           | Un autre compte continue, ou le travail reprend à la réinitialisation |
+| Agents                                | Des sous-agents pour déléguer                              | Des équipes qui se coordonnent, avec leurs comptes et leurs modèles   |
+| Réglages des agents, skills et MCP    | Surtout dans des fichiers                                  | Dans l'app, et toujours dans les mêmes fichiers                       |
+| Programmes d'un projet                | Lancés dès l'ouverture                                     | Lancés seulement avec votre accord                                    |
+| Commandes de l'agent                  | Sans bac à sable                                           | Bac à sable Windows en option                                         |
+| Retour en arrière                     | Conversation et code ensemble                              | L'un, l'autre, ou les deux                                            |
+| Conversations de Claude Code et Codex | –                                                          | Importées et reprises avec n'importe quel compte                      |
+
+Tout le reste d'OpenCode est là : ses outils, ses sessions, son terminal, son navigateur intégré, ses plugins.
+
 ## Ce que CloseCode ajoute à OpenCode
 
 ### Vos comptes travaillent ensemble
@@ -22,43 +37,58 @@ quand l'un atteint sa limite, un autre prend la suite sans perdre l'historique.
 
 - **Autant de comptes que voulu** : abonnements ChatGPT, abonnements Claude (par la connexion officielle de Claude Code)
   et clés API OpenAI, Anthropic et DeepSeek.
-- **Vos autres fournisseurs** : tout service compatible avec l'API d'OpenAI ou d'Anthropic s'ajoute depuis Comptes avec son
-  adresse et sa clé, ou dans `opencode.json`, pour tous les projets ou un seul.
 - **Un compte par conversation**, modifiable à tout moment. L'historique appartient à la conversation, pas au compte.
 - **Rotation automatique** : à la limite d'un compte, le suivant de votre liste continue le travail, avec le modèle et le
   niveau de raisonnement choisis pour lui. Rotation coupée, CloseCode vous demande qui prend la suite.
 - **Reprise à la réinitialisation** : si aucun compte n'est libre, choisissez l'abonnement à attendre. Le travail repart
   seul à l'heure de sa réinitialisation, tant que CloseCode tourne et que le PC reste allumé.
-- **Quotas et soldes** visibles dans la barre latérale.
+- **Quotas et soldes** de chaque compte dans la barre latérale, et une alerte quand l'un doit être reconnecté.
+- **Vos autres fournisseurs** : tout service compatible avec l'API d'OpenAI ou d'Anthropic s'ajoute depuis Comptes, avec
+  son adresse et sa clé, pour tous vos projets. CloseCode vérifie la clé et trouve les modèles quand le service en donne la
+  liste.
+- **Des fournisseurs protégés** : un projet peut déclarer les siens, jamais modifier les vôtres.
 
-### Des agents spécialisés
+### Des agents spécialisés, seuls ou en équipe
 
 ![La page Agents](.github/assets/closecode/agents.png)
 
 - **Équipes d'agents** : un chef répartit la demande, les agents avancent dans le même projet et se passent leurs résultats.
-- **Des comptes et des modèles par agent**, et une répartition des agents entre vos comptes.
-- **Personnalisation au même endroit** : instructions, agents, skills, commandes, mémoire, serveurs MCP et plugins, pour
-  tous vos projets ou pour un seul. Une conversation peut aussi avoir ses propres instructions.
-- **Mémoire de projet** : l'agent retient ce qui sert d'une conversation à l'autre.
+  Deux agents ne modifient pas le même fichier en même temps. Citez deux agents avec `@` pour former une équipe sur-le-champ.
+- **Création d'agents dans l'app** : leur rôle, leurs permissions, leurs skills et leur équipe, sans écrire de fichier.
+- **Des comptes et des modèles par agent**, et une répartition automatique du travail entre vos comptes.
+
+### Tout se personnalise au même endroit
+
+- **Instructions, agents, skills, commandes, mémoire, serveurs MCP et plugins**, pour tous vos projets ou pour un seul.
+- **Instructions d'une conversation**, qui ne valent que pour elle.
+- **Mémoire automatique**, générale et par projet : l'agent retient ce qui sert d'une conversation à l'autre, quel que soit
+  le compte. Vous pouvez lire, corriger ou supprimer ses notes.
+- **Serveurs MCP recommandés**, préremplis en un clic.
 
 ### Du contrôle sur ce que fait l'agent
 
-- **Approbation automatique** : une IA relit les actions et ne vous demande que celles qui le méritent.
+- **Approbations automatiques** : une IA relit les actions et ne vous demande que celles qu'elle juge risquées, avec la
+  raison. Elle peut se tromper.
+- **Programmes d'un projet sur accord** : les plugins, serveurs MCP et commandes qu'un dépôt lance tout seul attendent votre
+  autorisation, demandée une fois par projet.
 - **Bac à sable Windows** : les commandes de l'agent n'écrivent que là où vous l'autorisez. Il ne bloque pas les
   suppressions.
-- **Contrôle de l'ordinateur** : l'agent peut utiliser les applications Windows, avec votre accord.
+- **Contrôle de l'ordinateur** : l'agent voit l'écran et utilise les applications Windows que vous autorisez une par une.
+  Échap l'arrête.
 - **Retour en arrière au choix** : la conversation, le code, ou les deux.
-- **Commandes intégrées**, dont `/security-review` et `/merge-worktree`.
+- **`/security-review`** cherche les failles de vos changements ; **`/merge-worktree`** fusionne le travail d'une session
+  lancée dans sa propre copie du projet.
 
 ### Au quotidien
 
 - **Import des conversations** de Claude Code et de Codex, pour les reprendre avec n'importe quel compte.
-- **Sur votre iPhone** : appairez-le pour suivre et piloter vos sessions, avec des notifications. Chaque appareil se
-  déconnecte séparément.
-- **Automatisations** programmées, et maintien de l'écran allumé pendant le travail.
-- **Interface en français et en anglais**, recentrée sur ChatGPT, Claude et DeepSeek. Les autres fournisseurs d'OpenCode
-  restent disponibles.
-- **Aucune télémétrie.**
+- **Sur votre iPhone** : appairez-le pour suivre et piloter vos sessions depuis l'app web, avec des notifications. Vous
+  voyez chaque appareil connecté et le déconnectez séparément.
+- **Écran allumé pendant les tâches**, pour qu'une mise en veille ne coupe pas le travail.
+- **Interface repensée** : barre latérale, paramètres regroupés par thème, thème CloseCode, sélecteurs centrés sur ChatGPT,
+  Claude et DeepSeek. Les autres fournisseurs d'OpenCode restent disponibles.
+- **En français et en anglais** pour tout ce que CloseCode ajoute.
+- **Aucune télémétrie** : les envois annexes qui restaient dans OpenCode et Claude Code sont coupés.
 
 Le détail de chaque fonction, avec ses limites et ses fichiers, est dans [FORK.md](FORK.md).
 
@@ -72,11 +102,11 @@ Au premier démarrage, ouvrez **Comptes** dans la barre latérale et ajoutez un 
 
 ### Où sont vos données
 
-| Contenu | Dossier |
-|---|---|
-| Application | `%LOCALAPPDATA%\Programs\CloseCode` |
-| Réglages de l'interface | `%APPDATA%\CloseCode` et `%LOCALAPPDATA%\CloseCode` |
-| Conversations, comptes et configuration | `%LOCALAPPDATA%\opencode-server` |
+| Contenu                                 | Dossier                                             |
+| --------------------------------------- | --------------------------------------------------- |
+| Application                             | `%LOCALAPPDATA%\Programs\CloseCode`                 |
+| Réglages de l'interface                 | `%APPDATA%\CloseCode` et `%LOCALAPPDATA%\CloseCode` |
+| Conversations, comptes et configuration | `%LOCALAPPDATA%\opencode-server`                    |
 
 La désinstallation les garde, sauf si vous cochez leur suppression. Le dossier `projects` de `opencode-server` est
 conservé dans tous les cas.
