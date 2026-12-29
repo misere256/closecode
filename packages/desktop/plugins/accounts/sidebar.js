@@ -151,7 +151,7 @@ module.exports = function install(env) {
         if (balanceText(usage) == null) {
             return null;
         }
-        return ui.icon("balance", { size: 14, color: usage.balances.some((b) => b.total > 0) ? "icon-weak" : "status-danger-strong" });
+        return ui.icon("balance", { size: 14, color: usage.balances.some((b) => b.total > 0) ? "icon-base" : "status-danger-strong" });
     }
 
     env.indicator = indicator;
