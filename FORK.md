@@ -258,7 +258,7 @@ neuve ; il porte surtout sur les relectures de la conversation principale, donc 
   barre par fenêtre (pourcentage, délai avant réinitialisation) ou le solde, relus chaque minute et après chaque étape.
   Le menu des comptes de la zone de saisie a le même anneau. Le bouton « + » ouvre l'ajout de compte.
 - Paramètres d'un compte (depuis son détail ou le bouton ⚙ de l'ordre de passage, fenêtre séparée des paramètres de l'app) :
-  nom, compte par défaut, données et entraînement, usage détaillé, reconnexion, déconnexion avec confirmation. Le titre et
+  nom, compte par défaut, données et entraînement, usage détaillé, et déconnexion avec confirmation, ou reconnexion et retrait si sa connexion a expiré. Le titre et
   les boutons restent en place, le milieu défile quand la fenêtre est basse.
 - Glisser-déposer des plugins (`plugin_host/ui/dnd.rs`) : une page redessinée sans que ses lignes changent (un menu s'ouvre par-dessus) n'oublie plus où elles sont.
 - Un compte ne porte aucun réglage d'agent : il décide seulement qui sert l'appel. Les instructions, skills, serveurs

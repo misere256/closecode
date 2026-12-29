@@ -57,6 +57,8 @@
   "makeDefault": "Définir par défaut",
   "sharedNote": "Instructions, serveurs MCP et skills : communs à tous les comptes.",
   "remove": "Déconnecter",
+  "removeAccount": "Retirer le compte",
+  "removeAccountConfirm": "Retirer {{account}} de cette app ? Ses identifiants sont supprimés.",
   "removeConfirm": "Déconnecter {{account}} ? Ses identifiants sont retirés de cette app.",
   "cancel": "Annuler",
   "close": "Fermer",

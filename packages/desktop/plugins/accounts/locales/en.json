@@ -57,6 +57,8 @@
   "makeDefault": "Make default",
   "sharedNote": "Instructions, MCP servers and skills are shared by all accounts.",
   "remove": "Disconnect",
+  "removeAccount": "Remove account",
+  "removeAccountConfirm": "Remove {{account}} from this app? Its credentials are deleted.",
   "removeConfirm": "Disconnect {{account}}? Its credentials are removed from this app.",
   "cancel": "Cancel",
   "close": "Close",

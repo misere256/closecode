@@ -391,18 +391,6 @@ module.exports = function install(env) {
         const usage = (machine.usage(state, d.server, d.directory) || {})[account.id];
         const until = machine.limitedUntil(state, d.server, account.id, now);
         const problem = problemText(d.integration, account.problem);
-        const connect = (key, variant) =>
-            ui.button({
-                key,
-                text: I18n.T("reconnect"),
-                size: "small",
-                variant,
-                disabled: busy,
-                onPress: () => {
-                    Dialog.Close();
-                    reconnect(d.integration);
-                },
-            });
 
         const rows = [
             ui.settingsRow(
@@ -460,19 +448,32 @@ module.exports = function install(env) {
         ]);
 
         const confirming = d.phase === "confirm" || (busy && d.action === "remove");
+        // Disconnecting is for an account that is connected. One that no longer is signs in again, or leaves the list.
+        const leave = I18n.T(problem != null ? "removeAccount" : "remove");
         const footer = confirming
             ? [
                 ui.col({ grow: 1, shrink: true, minW: 0 }, [
-                    ui.text(I18n.T("removeConfirm", { account: account.label }), Object.assign({}, BODY, { w: "full", wrap: true })),
+                    ui.text(I18n.T(problem != null ? "removeAccountConfirm" : "removeConfirm", { account: account.label }), Object.assign({}, BODY, { w: "full", wrap: true })),
                 ]),
                 ui.button({ key: "account-remove-cancel", text: I18n.T("cancel"), size: "small", variant: "ghost", disabled: busy, onPress: () => dispatch({ type: "dialog.cancel" }) }),
-                ui.button({ key: "account-remove-yes", text: I18n.T("remove"), size: "small", variant: "danger", disabled: busy, onPress: () => dispatch({ type: "dialog.remove" }) }),
+                ui.button({ key: "account-remove-yes", text: leave, size: "small", variant: "danger", disabled: busy, onPress: () => dispatch({ type: "dialog.remove" }) }),
             ]
             : [
-                ui.button({ key: "account-remove-ask", text: I18n.T("remove"), size: "small", variant: "neutral", disabled: busy, onPress: () => dispatch({ type: "dialog.remove" }) }),
                 ui.spacer({ grow: 1 }),
-                // The notice above the list has the same button.
-                problem != null ? null : connect("account-reconnect", "neutral"),
+                ui.button({ key: "account-remove-ask", text: leave, size: "small", variant: problem != null ? "ghost" : "neutral", disabled: busy, onPress: () => dispatch({ type: "dialog.remove" }) }),
+                problem != null
+                    ? ui.button({
+                        key: "account-reconnect",
+                        text: I18n.T("reconnect"),
+                        size: "small",
+                        variant: "primary",
+                        disabled: busy,
+                        onPress: () => {
+                            Dialog.Close();
+                            reconnect(d.integration);
+                        },
+                    })
+                    : null,
             ];
 
         // A tall dialog's body does not scroll as a whole (`apps/desktop/src/plugin_host/ui/overlays.rs`): the middle
@@ -491,7 +492,6 @@ module.exports = function install(env) {
                             ui.text(I18n.T("problemTitle"), Object.assign({}, BODY, { weight: "medium", shrink: true, minW: 0 })),
                         ]),
                         ui.text(problem, Object.assign({}, PARA, { color: "text-muted" })),
-                        ui.row({ w: "full", justify: "end" }, [connect("account-problem-reconnect", "primary")]),
                     ])
                     : null,
                 ui.settingsList({ key: "account-settings-list" }, rows),
