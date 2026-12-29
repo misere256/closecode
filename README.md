@@ -22,6 +22,8 @@ quand l'un atteint sa limite, un autre prend la suite sans perdre l'historique.
 
 - **Autant de comptes que voulu** : abonnements ChatGPT, abonnements Claude (par la connexion officielle de Claude Code)
   et clés API OpenAI, Anthropic et DeepSeek.
+- **Vos autres fournisseurs** : tout service compatible avec l'API d'OpenAI ou d'Anthropic s'ajoute depuis Comptes avec son
+  adresse et sa clé, ou dans `opencode.json`, pour tous les projets ou un seul.
 - **Un compte par conversation**, modifiable à tout moment. L'historique appartient à la conversation, pas au compte.
 - **Rotation automatique** : à la limite d'un compte, le suivant de votre liste continue le travail, avec le modèle et le
   niveau de raisonnement choisis pour lui. Rotation coupée, CloseCode vous demande qui prend la suite.

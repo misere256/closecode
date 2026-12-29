@@ -8,6 +8,7 @@ export * as Customize from "./customize.js"
 
 import { Schema } from "effect"
 import { ConfigAgent } from "./config/agent.js"
+import { ConfigProvider } from "./config/provider.js"
 import { Mcp } from "./mcp.js"
 import { Permission } from "./permission.js"
 import { optional } from "./schema.js"
@@ -109,6 +110,33 @@ export class Snapshot extends Schema.Class<Snapshot>("Customize.Snapshot")({
   configPaths: Schema.Struct({ global: Schema.String, project: Schema.NullOr(Schema.String) }),
 }) {}
 
+/** What a provider's API speaks: Chat Completions, Responses or Messages; `other` for a package the file names. */
+export const ProviderApi = Schema.Literals(["openai", "responses", "anthropic", "other"])
+export type ProviderApi = typeof ProviderApi.Type
+
+/** An API provider the config file defines with an address of its own. */
+export class Provider extends Schema.Class<Provider>("Customize.Provider")({
+  scope: Scope,
+  id: Schema.String,
+  name: Schema.String,
+  url: Schema.String,
+  api: ProviderApi,
+  /** The models the file names; those its own list adds are not here. */
+  models: Schema.Array(Schema.String),
+  /** Whether the models its own list has are offered too. */
+  discovers: Schema.Boolean,
+  /** Whether the file gives its key, or the environment variable that holds it. */
+  fileKey: Schema.Boolean,
+}) {}
+
+/** How a provider answered when asked for its models. */
+export class ProviderCheck extends Schema.Class<ProviderCheck>("Customize.ProviderCheck")({
+  status: Schema.Literals(["found", "empty", "refused", "unreachable"]),
+  models: Schema.Int,
+  /** How to read its list, for the provider to follow it. */
+  discovery: optional(ConfigProvider.DiscoveryFormat),
+}) {}
+
 export const InstructionsInput = Schema.Struct({ scope: Scope, text: Schema.String })
 export const SkillInput = Schema.Struct({
   scope: Scope,
@@ -143,3 +171,23 @@ export const NoteInput = Schema.Struct({
   text: Schema.String,
 })
 export const NoteRef = Schema.Struct({ scope: Scope, name: NoteName })
+export const ProviderInput = Schema.Struct({
+  scope: Scope,
+  /** The provider to change; a new one gets an id made from its name. */
+  id: optional(Schema.String),
+  name: Schema.String.check(Schema.isPattern(/\S/u)),
+  url: Schema.String.check(Schema.isPattern(/^\s*(https?:\/\/\S|\{env:)/u)),
+  api: ProviderApi,
+  models: Schema.Array(Schema.String.check(Schema.isNonEmpty())),
+  /** Offer the models of its own list; unset, what the file says stays. */
+  discovery: optional(ConfigProvider.DiscoveryFormat),
+  /** Its key, kept in the credential store and never in the file; unset, the one it has stays. */
+  key: optional(Schema.String.check(Schema.isNonEmpty())),
+})
+export const ProviderRef = Schema.Struct({ scope: Scope, id: Schema.String })
+export const ProviderCheckInput = Schema.Struct({
+  /** A saved provider, whose stored key is used when none is given. */
+  id: optional(Schema.String),
+  url: Schema.String,
+  key: optional(Schema.String),
+})

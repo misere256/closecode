@@ -3778,6 +3778,64 @@ export type ExperimentalConfigExperimentalCustomizeMemoryRemoveOperation<E = nev
   input: ExperimentalConfigExperimentalCustomizeMemoryRemoveInput,
 ) => Effect.Effect<ExperimentalConfigExperimentalCustomizeMemoryRemoveOutput, E>
 
+export type ExperimentalConfigExperimentalCustomizeProviderListInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+export type ExperimentalConfigExperimentalCustomizeProviderListOutput = ReadonlyArray<{
+  readonly scope: "global" | "project"
+  readonly id: string
+  readonly name: string
+  readonly url: string
+  readonly api: "openai" | "responses" | "anthropic" | "other"
+  readonly models: ReadonlyArray<string>
+  readonly discovers: boolean
+  readonly fileKey: boolean
+}>
+export type ExperimentalConfigExperimentalCustomizeProviderListOperation<E = never> = (
+  input?: ExperimentalConfigExperimentalCustomizeProviderListInput,
+) => Effect.Effect<ExperimentalConfigExperimentalCustomizeProviderListOutput, E>
+
+export type ExperimentalConfigExperimentalCustomizeProviderSaveInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly scope: "global" | "project"
+  readonly id?: string | undefined
+  readonly name: string
+  readonly url: string
+  readonly api: "openai" | "responses" | "anthropic" | "other"
+  readonly models: ReadonlyArray<string>
+  readonly discovery?: ("openai" | "openrouter" | "litellm") | undefined
+  readonly key?: string | undefined
+}
+export type ExperimentalConfigExperimentalCustomizeProviderSaveOutput = void
+export type ExperimentalConfigExperimentalCustomizeProviderSaveOperation<E = never> = (
+  input: ExperimentalConfigExperimentalCustomizeProviderSaveInput,
+) => Effect.Effect<ExperimentalConfigExperimentalCustomizeProviderSaveOutput, E>
+
+export type ExperimentalConfigExperimentalCustomizeProviderRemoveInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly scope: "global" | "project"
+  readonly id: string
+}
+export type ExperimentalConfigExperimentalCustomizeProviderRemoveOutput = void
+export type ExperimentalConfigExperimentalCustomizeProviderRemoveOperation<E = never> = (
+  input: ExperimentalConfigExperimentalCustomizeProviderRemoveInput,
+) => Effect.Effect<ExperimentalConfigExperimentalCustomizeProviderRemoveOutput, E>
+
+export type ExperimentalConfigExperimentalCustomizeProviderCheckInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly id?: string | undefined
+  readonly url: string
+  readonly key?: string | undefined
+}
+export type ExperimentalConfigExperimentalCustomizeProviderCheckOutput = {
+  readonly status: "found" | "empty" | "refused" | "unreachable"
+  readonly models: number
+  readonly discovery?: ("openai" | "openrouter" | "litellm") | undefined
+}
+export type ExperimentalConfigExperimentalCustomizeProviderCheckOperation<E = never> = (
+  input: ExperimentalConfigExperimentalCustomizeProviderCheckInput,
+) => Effect.Effect<ExperimentalConfigExperimentalCustomizeProviderCheckOutput, E>
+
 export interface ExperimentalConfigApi<E = never> {
   readonly update: ExperimentalConfigUpdateOperation<E>
   readonly experimental: {
@@ -3803,6 +3861,12 @@ export interface ExperimentalConfigApi<E = never> {
       readonly memory: {
         readonly save: ExperimentalConfigExperimentalCustomizeMemorySaveOperation<E>
         readonly remove: ExperimentalConfigExperimentalCustomizeMemoryRemoveOperation<E>
+      }
+      readonly provider: {
+        readonly list: ExperimentalConfigExperimentalCustomizeProviderListOperation<E>
+        readonly save: ExperimentalConfigExperimentalCustomizeProviderSaveOperation<E>
+        readonly remove: ExperimentalConfigExperimentalCustomizeProviderRemoveOperation<E>
+        readonly check: ExperimentalConfigExperimentalCustomizeProviderCheckOperation<E>
       }
     }
   }

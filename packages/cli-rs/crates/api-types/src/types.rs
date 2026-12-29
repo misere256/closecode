@@ -15718,6 +15718,85 @@ pub struct ExperimentalConfigExperimentalCustomizeMemoryRemoveInput {
     pub name: String,
 }
 
+/// Input of `Client::experimental_config_experimental_customize_provider_list`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalConfigExperimentalCustomizeProviderListInput {
+    pub location: Option<LocationQueryInput>,
+}
+
+literal_enum! {
+CustomizeProviderApi {
+    Openai => "openai",
+    Responses => "responses",
+    Anthropic => "anthropic",
+    Other => "other",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CustomizeProvider {
+    pub scope: CustomizeInstructionsScope,
+    pub id: String,
+    pub name: String,
+    pub url: String,
+    pub api: CustomizeProviderApi,
+    pub models: Vec<String>,
+    pub discovers: bool,
+    #[serde(rename = "fileKey")]
+    pub file_key: bool,
+}
+
+/// Output of `Client::experimental_config_experimental_customize_provider_list`.
+pub type ExperimentalConfigExperimentalCustomizeProviderListOutput = Vec<CustomizeProvider>;
+
+/// Input of `Client::experimental_config_experimental_customize_provider_save`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExperimentalConfigExperimentalCustomizeProviderSaveInput {
+    pub location: Option<LocationQueryInput>,
+    pub scope: CustomizeInstructionsScope,
+    pub id: Option<String>,
+    pub name: String,
+    pub url: String,
+    pub api: CustomizeProviderApi,
+    pub models: Vec<String>,
+    pub discovery: Option<ConfigProviderDiscoveryFormat>,
+    pub key: Option<String>,
+}
+
+/// Input of `Client::experimental_config_experimental_customize_provider_remove`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExperimentalConfigExperimentalCustomizeProviderRemoveInput {
+    pub location: Option<LocationQueryInput>,
+    pub scope: CustomizeInstructionsScope,
+    pub id: String,
+}
+
+/// Input of `Client::experimental_config_experimental_customize_provider_check`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalConfigExperimentalCustomizeProviderCheckInput {
+    pub location: Option<LocationQueryInput>,
+    pub id: Option<String>,
+    pub url: String,
+    pub key: Option<String>,
+}
+
+literal_enum! {
+ExperimentalConfigExperimentalCustomizeProviderCheckOutputStatus {
+    Found => "found",
+    Empty => "empty",
+    Refused => "refused",
+    Unreachable => "unreachable",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ExperimentalConfigExperimentalCustomizeProviderCheckOutput {
+    pub status: ExperimentalConfigExperimentalCustomizeProviderCheckOutputStatus,
+    pub models: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub discovery: Option<ConfigProviderDiscoveryFormat>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct InvalidRequestError {
     #[serde(rename = "_tag")]

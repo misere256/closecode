@@ -1,21 +1,31 @@
 import { Agent } from "@opencode/core/agent"
+import { App } from "@opencode/core/app"
+import { Bus } from "@opencode/core/bus"
 import { Config } from "@opencode/core/config"
+import { Credential } from "@opencode/core/credential"
 import { Customize } from "@opencode/core/customize"
+import { CustomizeProviders } from "@opencode/core/customize/providers"
 import { Environment } from "@opencode/core/environment/index"
 import { Flag } from "@opencode/core/flag"
+import { Integration } from "@opencode/core/integration"
 import { Location } from "@opencode/core/location"
 import { MemoryNotes } from "@opencode/core/memory-notes"
 import { ShellSelect } from "@opencode/core/shell/select"
 import { ServiceUnavailableError } from "@opencode/protocol/errors"
 import { Global } from "@opencode/util/global"
 import { Effect } from "effect"
+import { HttpClient } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import path from "path"
 import { Api } from "../api"
+import { requireConnectable } from "./integration"
 
 export const ConfigHandler = HttpApiBuilder.group(Api, "server.config", (handlers) =>
   Effect.gen(function* () {
     const global = yield* Global.Service
+    const app = yield* App.Service
+    const bus = yield* Bus.Service
+    const http = yield* HttpClient.HttpClient
 
     // CloseCode (see FORK.md): Settings › Personalization edits files on the server's own machine, so a location
     // served elsewhere (a remote workspace) is read-only there.
@@ -90,6 +100,68 @@ export const ConfigHandler = HttpApiBuilder.group(Api, "server.config", (handler
       .handle("customize.memory.remove", (ctx) => edit((r) => Customize.removeNote(r, ctx.payload)))
       .handle("customize.mcp.save", (ctx) => edit((r) => Customize.saveServer(r, ctx.payload)))
       .handle("customize.mcp.remove", (ctx) => edit((r) => Customize.removeServer(r, ctx.payload)))
+      .handle(
+        "customize.provider.list",
+        Effect.fnUntraced(function* () {
+          const { roots: found } = yield* roots
+          return yield* Effect.tryPromise({ try: () => Customize.providers(found), catch: unavailable })
+        }),
+      )
+      .handle(
+        "customize.provider.save",
+        Effect.fnUntraced(function* (ctx) {
+          const integrations = yield* Integration.Service
+          const credentials = yield* Credential.Service
+          const { roots: found } = yield* roots
+          const saved = yield* Effect.tryPromise({ try: () => Customize.providers(found), catch: unavailable })
+          const taken = new Set([
+            ...saved.map((item) => item.id),
+            ...(yield* integrations.list()).map((item) => String(item.id)),
+          ])
+          const id = ctx.payload.id ?? CustomizeProviders.identify(ctx.payload.name, taken)
+          const integrationID = Integration.ID.make(id)
+          if (ctx.payload.key) yield* requireConnectable(integrationID)
+          yield* edit((r) => Customize.saveProvider(r, id, ctx.payload))
+          if (!ctx.payload.key) return
+          const value = Credential.Key.make({ type: "key", key: ctx.payload.key })
+          const current = (yield* credentials.list(integrationID)).findLast((item) => item.value.type === "key")
+          if (!current) {
+            yield* credentials.create({ integrationID, value, label: ctx.payload.name.trim() })
+            return
+          }
+          // The account stays the same one, with its place in the rotation. Its models are read again with the new key.
+          yield* credentials.update(current.id, { value })
+          yield* bus.publish(Credential.Event.Switched, { integrationID, credentialID: current.id }, { global: true })
+        }),
+      )
+      .handle(
+        "customize.provider.remove",
+        Effect.fnUntraced(function* (ctx) {
+          const credentials = yield* Credential.Service
+          const integrations = yield* Integration.Service
+          const integrationID = Integration.ID.make(ctx.payload.id)
+          // One OpenCode knows also signs in or reads its key from the environment, and works without its entry: its
+          // accounts stay. So do those of a project's entry, which may not be the only one.
+          const methods = (yield* integrations.get(integrationID))?.methods ?? []
+          const own = methods.length > 0 && methods.every((method) => method.type === "key")
+          yield* edit((r) => Customize.removeProvider(r, ctx.payload))
+          if (!own || ctx.payload.scope === "project") return
+          yield* Effect.forEach(yield* credentials.list(integrationID), (item) => credentials.remove(item.id))
+        }),
+      )
+      .handle(
+        "customize.provider.check",
+        Effect.fnUntraced(function* (ctx) {
+          const credentials = yield* Credential.Service
+          const stored = ctx.payload.id
+            ? (yield* credentials.list(Integration.ID.make(ctx.payload.id))).findLast(
+                (item) => item.value.type === "key",
+              )
+            : undefined
+          const key = ctx.payload.key || (stored?.value.type === "key" ? stored.value.key : undefined)
+          return yield* CustomizeProviders.check(http, app, { url: ctx.payload.url, key })
+        }),
+      )
       .handle("customize.plugin.add", (ctx) => edit((r) => Customize.addPlugin(r, ctx.payload)))
       .handle("customize.plugin.remove", (ctx) => edit((r) => Customize.removePlugin(r, ctx.payload)))
   }),

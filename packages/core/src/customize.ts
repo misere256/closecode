@@ -15,6 +15,7 @@ import type { Mcp } from "@opencode/schema/mcp"
 import { Config } from "./config.js"
 import { ConfigMarkdown } from "./config/markdown.js"
 import { CustomizeAgents } from "./customize/agents.js"
+import { CustomizeProviders } from "./customize/providers.js"
 import { MemoryNotes } from "./memory-notes.js"
 
 export interface Roots {
@@ -223,6 +224,29 @@ export async function removeServer(roots: Roots, input: typeof Schema.ServerRef.
     if (!isRecord(mcp.servers) || !(input.name in mcp.servers)) return text
     return applyEdits(text, modify(text, ["mcp", "servers", input.name], undefined, FORMAT))
   })
+}
+
+export async function providers(roots: Roots) {
+  const scopes: Schema.Scope[] = roots.project ? ["global", "project"] : ["global"]
+  const read = await Promise.all(
+    scopes.map(async (scope) =>
+      CustomizeProviders.read(scope, (await readConfig(await configPath(roots, scope))).value),
+    ),
+  )
+  return read.flat()
+}
+
+/** Writes a provider's settings, without its key, under `id`. */
+export async function saveProvider(roots: Roots, id: string, input: typeof Schema.ProviderInput.Type) {
+  await editConfig(await configPath(roots, input.scope), (text, value) =>
+    CustomizeProviders.save(text, value, id, input),
+  )
+}
+
+export async function removeProvider(roots: Roots, input: typeof Schema.ProviderRef.Type) {
+  await editConfig(await configPath(roots, input.scope), (text, value) =>
+    CustomizeProviders.remove(text, value, input.id),
+  )
 }
 
 export async function addPlugin(roots: Roots, input: typeof Schema.PluginRef.Type) {

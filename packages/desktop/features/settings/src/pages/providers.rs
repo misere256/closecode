@@ -285,7 +285,7 @@ pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
     let accounts: Vec<El> = accounts.into_iter().map(|(_, _, body)| body).collect();
     let privacy = privacy.into_iter().map(|(id, title, body)| section(p, &id, Some(&title), body)).collect();
     let listed = |pi: &ProviderRow| {
-        !accounts.is_empty() && POPULAR.contains(&pi.integration.as_deref().unwrap_or(&pi.id)) && integration(pi).is_some_and(|i| !i.accounts().is_empty())
+        !accounts.is_empty() && integration(pi).is_some_and(|i| !i.accounts().is_empty())
     };
     let rows: Vec<El> = displayed.iter().filter(|pi| !listed(pi)).map(|pi| match &managed {
         Some(cg) if cg.root_id == pi.id => console_row(s, p, pi, cg, integration(pi)),

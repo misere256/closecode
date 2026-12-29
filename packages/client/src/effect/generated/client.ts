@@ -446,6 +446,14 @@ import type {
   ExperimentalConfigExperimentalCustomizeMemorySaveOutput,
   ExperimentalConfigExperimentalCustomizeMemoryRemoveInput,
   ExperimentalConfigExperimentalCustomizeMemoryRemoveOutput,
+  ExperimentalConfigExperimentalCustomizeProviderListInput,
+  ExperimentalConfigExperimentalCustomizeProviderListOutput,
+  ExperimentalConfigExperimentalCustomizeProviderSaveInput,
+  ExperimentalConfigExperimentalCustomizeProviderSaveOutput,
+  ExperimentalConfigExperimentalCustomizeProviderRemoveInput,
+  ExperimentalConfigExperimentalCustomizeProviderRemoveOutput,
+  ExperimentalConfigExperimentalCustomizeProviderCheckInput,
+  ExperimentalConfigExperimentalCustomizeProviderCheckOutput,
 } from "../api/api.js"
 import { ClientError } from "./client-error.js"
 
@@ -2825,6 +2833,50 @@ const EndpointExperimentalConfigExperimentalCustomizeMemoryRemove =
       }).pipe(Effect.mapError(mapClientError)),
     )
 
+const EndpointExperimentalConfigExperimentalCustomizeProviderList =
+  (raw: RawClient["server.config"]) => (input?: ExperimentalConfigExperimentalCustomizeProviderListInput) =>
+    preserveEffect<ExperimentalConfigExperimentalCustomizeProviderListOutput>()(
+      raw["customize.provider.list"]({ query: { location: input?.["location"] } }).pipe(
+        Effect.mapError(mapClientError),
+      ),
+    )
+
+const EndpointExperimentalConfigExperimentalCustomizeProviderSave =
+  (raw: RawClient["server.config"]) => (input: ExperimentalConfigExperimentalCustomizeProviderSaveInput) =>
+    preserveEffect<ExperimentalConfigExperimentalCustomizeProviderSaveOutput>()(
+      raw["customize.provider.save"]({
+        query: { location: input["location"] },
+        payload: {
+          scope: input["scope"],
+          id: input["id"],
+          name: input["name"],
+          url: input["url"],
+          api: input["api"],
+          models: input["models"],
+          discovery: input["discovery"],
+          key: input["key"],
+        },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const EndpointExperimentalConfigExperimentalCustomizeProviderRemove =
+  (raw: RawClient["server.config"]) => (input: ExperimentalConfigExperimentalCustomizeProviderRemoveInput) =>
+    preserveEffect<ExperimentalConfigExperimentalCustomizeProviderRemoveOutput>()(
+      raw["customize.provider.remove"]({
+        query: { location: input["location"] },
+        payload: { scope: input["scope"], id: input["id"] },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const EndpointExperimentalConfigExperimentalCustomizeProviderCheck =
+  (raw: RawClient["server.config"]) => (input: ExperimentalConfigExperimentalCustomizeProviderCheckInput) =>
+    preserveEffect<ExperimentalConfigExperimentalCustomizeProviderCheckOutput>()(
+      raw["customize.provider.check"]({
+        query: { location: input["location"] },
+        payload: { id: input["id"], url: input["url"], key: input["key"] },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
 const adaptGroupExperimentalConfig = (raw: RawClient["server.config"]) => ({
   update: EndpointExperimentalConfigUpdate(raw),
   experimental: {
@@ -2850,6 +2902,12 @@ const adaptGroupExperimentalConfig = (raw: RawClient["server.config"]) => ({
       memory: {
         save: EndpointExperimentalConfigExperimentalCustomizeMemorySave(raw),
         remove: EndpointExperimentalConfigExperimentalCustomizeMemoryRemove(raw),
+      },
+      provider: {
+        list: EndpointExperimentalConfigExperimentalCustomizeProviderList(raw),
+        save: EndpointExperimentalConfigExperimentalCustomizeProviderSave(raw),
+        remove: EndpointExperimentalConfigExperimentalCustomizeProviderRemove(raw),
+        check: EndpointExperimentalConfigExperimentalCustomizeProviderCheck(raw),
       },
     },
   },

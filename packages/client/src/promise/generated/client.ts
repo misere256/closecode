@@ -450,6 +450,14 @@ import type {
   ExperimentalConfigExperimentalCustomizeMemorySaveOutput,
   ExperimentalConfigExperimentalCustomizeMemoryRemoveInput,
   ExperimentalConfigExperimentalCustomizeMemoryRemoveOutput,
+  ExperimentalConfigExperimentalCustomizeProviderListInput,
+  ExperimentalConfigExperimentalCustomizeProviderListOutput,
+  ExperimentalConfigExperimentalCustomizeProviderSaveInput,
+  ExperimentalConfigExperimentalCustomizeProviderSaveOutput,
+  ExperimentalConfigExperimentalCustomizeProviderRemoveInput,
+  ExperimentalConfigExperimentalCustomizeProviderRemoveOutput,
+  ExperimentalConfigExperimentalCustomizeProviderCheckInput,
+  ExperimentalConfigExperimentalCustomizeProviderCheckOutput,
 } from "./types.js"
 import { ClientError } from "./client-error.js"
 
@@ -2851,6 +2859,80 @@ export function make(options: ClientOptions) {
                     successStatus: 204,
                     declaredStatuses: [400, 401, 404, 503],
                     empty: true,
+                  },
+                  requestOptions,
+                ),
+            },
+            provider: {
+              list: (
+                input?: ExperimentalConfigExperimentalCustomizeProviderListInput,
+                requestOptions?: RequestOptions,
+              ) =>
+                request<ExperimentalConfigExperimentalCustomizeProviderListOutput>(
+                  {
+                    method: "GET",
+                    path: `/api/experimental/customize/provider`,
+                    query: { location: input?.["location"] },
+                    successStatus: 200,
+                    declaredStatuses: [400, 401, 404, 503],
+                    empty: false,
+                  },
+                  requestOptions,
+                ),
+              save: (
+                input: ExperimentalConfigExperimentalCustomizeProviderSaveInput,
+                requestOptions?: RequestOptions,
+              ) =>
+                request<ExperimentalConfigExperimentalCustomizeProviderSaveOutput>(
+                  {
+                    method: "PUT",
+                    path: `/api/experimental/customize/provider`,
+                    query: { location: input["location"] },
+                    body: {
+                      scope: input["scope"],
+                      id: input["id"],
+                      name: input["name"],
+                      url: input["url"],
+                      api: input["api"],
+                      models: input["models"],
+                      discovery: input["discovery"],
+                      key: input["key"],
+                    },
+                    successStatus: 204,
+                    declaredStatuses: [400, 401, 404, 503],
+                    empty: true,
+                  },
+                  requestOptions,
+                ),
+              remove: (
+                input: ExperimentalConfigExperimentalCustomizeProviderRemoveInput,
+                requestOptions?: RequestOptions,
+              ) =>
+                request<ExperimentalConfigExperimentalCustomizeProviderRemoveOutput>(
+                  {
+                    method: "POST",
+                    path: `/api/experimental/customize/provider/remove`,
+                    query: { location: input["location"] },
+                    body: { scope: input["scope"], id: input["id"] },
+                    successStatus: 204,
+                    declaredStatuses: [400, 401, 404, 503],
+                    empty: true,
+                  },
+                  requestOptions,
+                ),
+              check: (
+                input: ExperimentalConfigExperimentalCustomizeProviderCheckInput,
+                requestOptions?: RequestOptions,
+              ) =>
+                request<ExperimentalConfigExperimentalCustomizeProviderCheckOutput>(
+                  {
+                    method: "POST",
+                    path: `/api/experimental/customize/provider/check`,
+                    query: { location: input["location"] },
+                    body: { id: input["id"], url: input["url"], key: input["key"] },
+                    successStatus: 200,
+                    declaredStatuses: [400, 401, 404, 503],
+                    empty: false,
                   },
                   requestOptions,
                 ),

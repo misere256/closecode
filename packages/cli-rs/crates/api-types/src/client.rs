@@ -2927,6 +2927,90 @@ pub fn experimental_config_experimental_customize_memory_remove(
     call
 }
 
+/// `GET /api/experimental/customize/provider` (`experimental.customize.provider.list`)
+pub fn experimental_config_experimental_customize_provider_list(
+    input: &ExperimentalConfigExperimentalCustomizeProviderListInput,
+) -> Call<ExperimentalConfigExperimentalCustomizeProviderListOutput> {
+    let mut call =
+        Call::new("GET", "/api/experimental/customize/provider".to_owned(), Reply::Json, 200, &[400, 401, 404, 503]);
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call
+}
+
+/// `PUT /api/experimental/customize/provider` (`experimental.customize.provider.save`)
+pub fn experimental_config_experimental_customize_provider_save(
+    input: &ExperimentalConfigExperimentalCustomizeProviderSaveInput,
+) -> Call<()> {
+    let mut call =
+        Call::new("PUT", "/api/experimental/customize/provider".to_owned(), Reply::Empty, 204, &[400, 401, 404, 503]);
+    call.object();
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call.field("scope", &input.scope);
+    if let Some(value) = &input.id {
+        call.field("id", value);
+    }
+    call.field("name", &input.name);
+    call.field("url", &input.url);
+    call.field("api", &input.api);
+    call.field("models", &input.models);
+    if let Some(value) = &input.discovery {
+        call.field("discovery", value);
+    }
+    if let Some(value) = &input.key {
+        call.field("key", value);
+    }
+    call
+}
+
+/// `POST /api/experimental/customize/provider/remove` (`experimental.customize.provider.remove`)
+pub fn experimental_config_experimental_customize_provider_remove(
+    input: &ExperimentalConfigExperimentalCustomizeProviderRemoveInput,
+) -> Call<()> {
+    let mut call = Call::new(
+        "POST",
+        "/api/experimental/customize/provider/remove".to_owned(),
+        Reply::Empty,
+        204,
+        &[400, 401, 404, 503],
+    );
+    call.object();
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call.field("scope", &input.scope);
+    call.field("id", &input.id);
+    call
+}
+
+/// `POST /api/experimental/customize/provider/check` (`experimental.customize.provider.check`)
+pub fn experimental_config_experimental_customize_provider_check(
+    input: &ExperimentalConfigExperimentalCustomizeProviderCheckInput,
+) -> Call<ExperimentalConfigExperimentalCustomizeProviderCheckOutput> {
+    let mut call = Call::new(
+        "POST",
+        "/api/experimental/customize/provider/check".to_owned(),
+        Reply::Json,
+        200,
+        &[400, 401, 404, 503],
+    );
+    call.object();
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    if let Some(value) = &input.id {
+        call.field("id", value);
+    }
+    call.field("url", &input.url);
+    if let Some(value) = &input.key {
+        call.field("key", value);
+    }
+    call
+}
+
 /// Builds a request from its operation name and JSON input, or returns `None` for an unknown operation.
 #[cfg(feature = "probe")]
 pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_json::Value>, String>> {
@@ -4410,6 +4494,49 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
                     location: field(input, "location")?,
                     scope: field(input, "scope")?,
                     name: field(input, "name")?,
+                },
+            )
+            .cast())
+        })()),
+        "experimental.config.experimental.customize.provider.list" => Some((|| {
+            Ok(experimental_config_experimental_customize_provider_list(
+                &ExperimentalConfigExperimentalCustomizeProviderListInput { location: field(input, "location")? },
+            )
+            .cast())
+        })()),
+        "experimental.config.experimental.customize.provider.save" => Some((|| {
+            Ok(experimental_config_experimental_customize_provider_save(
+                &ExperimentalConfigExperimentalCustomizeProviderSaveInput {
+                    location: field(input, "location")?,
+                    scope: field(input, "scope")?,
+                    id: field(input, "id")?,
+                    name: field(input, "name")?,
+                    url: field(input, "url")?,
+                    api: field(input, "api")?,
+                    models: field(input, "models")?,
+                    discovery: field(input, "discovery")?,
+                    key: field(input, "key")?,
+                },
+            )
+            .cast())
+        })()),
+        "experimental.config.experimental.customize.provider.remove" => Some((|| {
+            Ok(experimental_config_experimental_customize_provider_remove(
+                &ExperimentalConfigExperimentalCustomizeProviderRemoveInput {
+                    location: field(input, "location")?,
+                    scope: field(input, "scope")?,
+                    id: field(input, "id")?,
+                },
+            )
+            .cast())
+        })()),
+        "experimental.config.experimental.customize.provider.check" => Some((|| {
+            Ok(experimental_config_experimental_customize_provider_check(
+                &ExperimentalConfigExperimentalCustomizeProviderCheckInput {
+                    location: field(input, "location")?,
+                    id: field(input, "id")?,
+                    url: field(input, "url")?,
+                    key: field(input, "key")?,
                 },
             )
             .cast())

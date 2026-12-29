@@ -28,6 +28,7 @@ module.exports = function install(env) {
     const Menu = ctx.GetService("Menu");
     const changed = ctx.CreateSignal();
     const models = require("./models")(I18n, ctx, redraw);
+    const providers = require("./providers")({ ctx, I18n, Server, currentServer, redraw, failure });
 
     // `phase`: idle (nothing read yet), loading, ready, failed. `info`: the server's rotation. `saving`: a save runs.
     const store = { phase: "idle", info: null, error: null, readAt: 0, saving: false, dragging: null };
@@ -463,6 +464,10 @@ module.exports = function install(env) {
             id: "accounts-rotation",
             title: I18n.T("rotationTitle"),
             keywords: "accounts rotation order switch limit quota chatgpt claude deepseek comptes ordre bascule limite quota",
+        }, {
+            id: "providers",
+            title: I18n.T("providersTitle"),
+            keywords: "api provider custom openai anthropic compatible base url key fournisseur personnalisé clé passerelle gateway",
         }],
         render: (view) => {
             if (store.phase === "idle" || Date.now() - store.readAt > STALE_MS) {
@@ -470,8 +475,8 @@ module.exports = function install(env) {
             }
             // Where the reason an account waits for its sign-in comes from.
             env.dispatch({ type: "integrations.fetch", server: currentServer(), directory: "", force: false });
-            return view.Memo("accounts-rotation-page", `${changed.Version()}:${env.changed.Version()}:${I18n.Locale().id}`, () =>
-                ui.col({ key: "accounts-rotation-page", w: "full" }, [body()]),
+            return view.Memo("accounts-rotation-page", `${changed.Version()}:${env.changed.Version()}:${providers.version()}:${I18n.Locale().id}`, () =>
+                ui.col({ key: "accounts-rotation-page", w: "full", gap: 28 }, [body(), providers.section()]),
             );
         },
     });

@@ -1852,6 +1852,23 @@ declare module "opencode:plugin" {
     package: string
   }
 
+  export type CustomizeProviderCheckEncoded = {
+    status: "found" | "empty" | "refused" | "unreachable"
+    models: number
+    discovery?: ConfigProviderDiscoveryFormat
+  }
+
+  export type CustomizeProviderEncoded = {
+    scope: "global" | "project"
+    id: string
+    name: string
+    url: string
+    api: "openai" | "responses" | "anthropic" | "other"
+    models: string[]
+    discovers: boolean
+    fileKey: boolean
+  }
+
   export type CustomizeServerEncoded = {
     scope: "global" | "project"
     name: string
@@ -5372,6 +5389,33 @@ declare module "opencode:plugin" {
                 location?: { directory?: string }
                 scope: "global" | "project"
                 package: string
+              }) => Promise<void>
+            }
+            provider: {
+              check: (input: {
+                location?: { directory?: string }
+                id?: string
+                url: string
+                key?: string
+              }) => Promise<CustomizeProviderCheckEncoded>
+              list: (input?: {
+                location?: { directory?: string }
+              }) => Promise<CustomizeProviderEncoded[]>
+              remove: (input: {
+                location?: { directory?: string }
+                scope: "global" | "project"
+                id: string
+              }) => Promise<void>
+              save: (input: {
+                location?: { directory?: string }
+                scope: "global" | "project"
+                id?: string
+                name: string
+                url: string
+                api: "openai" | "responses" | "anthropic" | "other"
+                models: string[]
+                discovery?: ConfigProviderDiscoveryFormat
+                key?: string
               }) => Promise<void>
             }
             skill: {

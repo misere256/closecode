@@ -282,6 +282,21 @@ neuve ; il porte surtout sur les relectures de la conversation principale, donc 
   retire de la bascule automatique (il reste choisissable dans la pastille), un menu choisit le modèle qu'il sert et son niveau de raisonnement,
   quand il relaie un autre fournisseur, et un interrupteur général coupe la rotation : CloseCode demande alors quel compte prend la suite. Chaque changement est
   enregistré aussitôt. « Répartir les agents sur plusieurs comptes » règle `spread`. Le bouton ⚙ d'une ligne ouvre les paramètres du compte. Commande « Comptes : ordre de rotation » dans la palette.
+- Fournisseurs API (`providers.js`, dans Paramètres › Comptes) : ajouter, modifier ou retirer tout service qui parle l'API
+  d'OpenAI (Chat Completions ou Responses) ou d'Anthropic, avec son nom, son adresse et sa clé. Commande « Ajouter un
+  fournisseur API » dans la palette.
+  - Le fichier reste la source, comme pour les instructions : la page lit et écrit `providers` dans l'`opencode.json`
+    commun (`packages/core/src/customize/providers.ts`, routes `/api/experimental/customize/provider*`), en gardant les
+    commentaires et les champs qu'elle ne montre pas. Une entrée à l'ancien format (`provider`) passe au nouveau quand
+    on la modifie. Les fournisseurs d'un projet (son `opencode.json` ou `.opencode`) marchent comme avant, à la main ; les
+    routes savent les écrire, la page ne montre que les communs.
+  - La clé va avec les comptes (`Credential`), jamais dans le fichier. Le fournisseur devient un compte ordinaire : barre
+    latérale, pastille, ordre de passage, agents. Retirer le fournisseur commun supprime aussi sa clé, sauf si OpenCode
+    connaît ce fournisseur sans l'entrée.
+  - Avant d'enregistrer, le serveur demande au fournisseur ses modèles (`<adresse>/models`) : clé refusée ou adresse muette
+    se voient tout de suite. S'il a une liste, elle est suivie toute seule (`discovery` d'OpenCode, au format `openrouter`
+    quand elle donne aussi les limites) ; sinon, on écrit les noms des modèles.
+  - « Autres fournisseurs connectés » ne répète plus un fournisseur dont les comptes sont déjà dans l'ordre de passage.
 - Barre latérale (`sidebar.js`) : une section « Comptes » liste chaque compte connecté, tous fournisseurs
   confondus, une ligne chacun, avec le logo du fournisseur (icône `provider:<id>`, ajoutée au contrat des plugins) : un petit anneau montre la fenêtre de quota la plus utilisée (orange à 80 %, rouge à
   100 %), une pièce un compte à solde, et un triangle un compte limité ou à reconnecter. Un clic ouvre le détail : une

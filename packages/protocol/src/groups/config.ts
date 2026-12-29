@@ -3,7 +3,7 @@ import { Customize } from "@opencode/schema/customize"
 import { ConfigShell } from "@opencode/schema/config/shell"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
-import { ServiceUnavailableError } from "../errors.js"
+import { InvalidRequestError, ServiceUnavailableError } from "../errors.js"
 import { LocationQuery, locationQueryOpenApi } from "./location.js"
 
 export const ConfigGroup = HttpApiGroup.make("server.config")
@@ -239,6 +239,73 @@ export const ConfigGroup = HttpApiGroup.make("server.config")
           summary: "Remove note",
           description:
             "Experimental: may change without compatibility guarantees. Delete a note from the general or project memory, and from that memory's index.",
+        }),
+      ),
+  )
+  .add(
+    HttpApiEndpoint.get("customize.provider.list", "/api/experimental/customize/provider", {
+      query: LocationQuery,
+      success: Schema.Array(Customize.Provider),
+      error: ServiceUnavailableError,
+    })
+      .annotateMerge(locationQueryOpenApi)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "experimental.customize.provider.list",
+          summary: "List API providers",
+          description:
+            "Experimental: may change without compatibility guarantees. Return the API providers the global and open project's config files define with an address of their own, without their keys.",
+        }),
+      ),
+  )
+  .add(
+    HttpApiEndpoint.put("customize.provider.save", "/api/experimental/customize/provider", {
+      query: LocationQuery,
+      payload: Customize.ProviderInput,
+      success: HttpApiSchema.NoContent,
+      error: [ServiceUnavailableError, InvalidRequestError],
+    })
+      .annotateMerge(locationQueryOpenApi)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "experimental.customize.provider.save",
+          summary: "Save API provider",
+          description:
+            "Experimental: may change without compatibility guarantees. Add or change an API provider in the global or project config file, keeping its comments and other fields. Its key goes to the credential store.",
+        }),
+      ),
+  )
+  .add(
+    HttpApiEndpoint.post("customize.provider.remove", "/api/experimental/customize/provider/remove", {
+      query: LocationQuery,
+      payload: Customize.ProviderRef,
+      success: HttpApiSchema.NoContent,
+      error: ServiceUnavailableError,
+    })
+      .annotateMerge(locationQueryOpenApi)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "experimental.customize.provider.remove",
+          summary: "Remove API provider",
+          description:
+            "Experimental: may change without compatibility guarantees. Remove an API provider from the global or project config file; a global one's stored keys go with it.",
+        }),
+      ),
+  )
+  .add(
+    HttpApiEndpoint.post("customize.provider.check", "/api/experimental/customize/provider/check", {
+      query: LocationQuery,
+      payload: Customize.ProviderCheckInput,
+      success: Customize.ProviderCheck,
+      error: ServiceUnavailableError,
+    })
+      .annotateMerge(locationQueryOpenApi)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "experimental.customize.provider.check",
+          summary: "Check API provider",
+          description:
+            "Experimental: may change without compatibility guarantees. Ask an API provider for its models, to tell whether its address and key work.",
         }),
       ),
   )

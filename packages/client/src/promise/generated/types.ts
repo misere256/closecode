@@ -590,6 +590,17 @@ export type CustomizeServer = { scope: "global" | "project"; name: string; confi
 
 export type CustomizePlugin = { scope: "global" | "project"; package: string }
 
+export type CustomizeProvider = {
+  scope: "global" | "project"
+  id: string
+  name: string
+  url: string
+  api: "openai" | "responses" | "anthropic" | "other"
+  models: Array<string>
+  discovers: boolean
+  fileKey: boolean
+}
+
 export type LocationPublicRef = { directory: AbsolutePath }
 
 export type FileSystemWrite = { path: AbsolutePath }
@@ -6313,6 +6324,47 @@ export type ExperimentalConfigExperimentalCustomizeMemoryRemoveInput = {
 }
 
 export type ExperimentalConfigExperimentalCustomizeMemoryRemoveOutput = void
+
+export type ExperimentalConfigExperimentalCustomizeProviderListInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ExperimentalConfigExperimentalCustomizeProviderListOutput = Array<CustomizeProvider>
+
+export type ExperimentalConfigExperimentalCustomizeProviderSaveInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly scope: "global" | "project"
+  readonly id?: string | undefined
+  readonly name: string
+  readonly url: string
+  readonly api: "openai" | "responses" | "anthropic" | "other"
+  readonly models: ReadonlyArray<string>
+  readonly discovery?: ("openai" | "openrouter" | "litellm") | undefined
+  readonly key?: string | undefined
+}
+
+export type ExperimentalConfigExperimentalCustomizeProviderSaveOutput = void
+
+export type ExperimentalConfigExperimentalCustomizeProviderRemoveInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly scope: "global" | "project"
+  readonly id: string
+}
+
+export type ExperimentalConfigExperimentalCustomizeProviderRemoveOutput = void
+
+export type ExperimentalConfigExperimentalCustomizeProviderCheckInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly id?: string | undefined
+  readonly url: string
+  readonly key?: string | undefined
+}
+
+export type ExperimentalConfigExperimentalCustomizeProviderCheckOutput = {
+  status: "found" | "empty" | "refused" | "unreachable"
+  models: number
+  discovery?: ConfigProviderDiscoveryFormat
+}
 
 /** @deprecated Use `ExperimentalSessionStatsInput`. Removed in the next minor. */
 export type SessionStatsInput = ExperimentalSessionStatsInput
