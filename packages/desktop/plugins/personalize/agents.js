@@ -71,6 +71,8 @@ function withSkills(rules, chosen) {
 module.exports = function install(env, kit) {
     const { ctx, I18n, store, mutate, redraw } = env;
     const { MUTED, form } = kit;
+    // Computer use drives a Windows PC. The web page keeps it: the server it opens may be one.
+    const controllable = ["windows", "web"].includes(ctx.GetService("App").Platform);
     const models = require("./models")(I18n, ctx, redraw);
     const accounts = require("./agent-accounts")(env, Object.assign({ setting, models }, kit));
     const ed = {
@@ -216,7 +218,7 @@ module.exports = function install(env, kit) {
                     onChange: (ev) => { f.mode = ev.value; redraw(); },
                 })),
             ]),
-            part("agent-rights", I18n.T("agentRights"), I18n.T("agentRightsDesc"), RIGHTS.map((right) => rightRow(f, right))
+            part("agent-rights", I18n.T("agentRights"), I18n.T("agentRightsDesc"), RIGHTS.filter((right) => right.id !== "computer" || controllable).map((right) => rightRow(f, right))
                 .concat(servers.map((server) => rightRow(f, { id: `mcp-${server.action}`, label: "agentRightMcp", name: server.name, actions: [server.action] })))),
             skillsPart(f),
             kit.formActions("agent", valid, () => { form.agent = null; redraw(); }, () => {

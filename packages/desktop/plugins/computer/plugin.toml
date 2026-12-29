@@ -5,3 +5,5 @@ version = "0.1.0"
 contract = "1.15"
 description = "CloseCode (see FORK.md): Settings › Computer use lets the agent use the applications the user approves, as in Claude Code and Codex"
 entry = "init.js"
+# Off Windows there is no helper to drive. The web page stays: the server it opens may be a Windows one.
+os = ["windows", "web"]

@@ -682,6 +682,26 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
 - `.github/workflows/fork-windows.yml` : build de l'installeur à la demande ou sur un tag `v*`. Les workflows
   d'OpenCode sont retirés (ils publiaient vers leurs services et tournaient à chaque push).
 
+### Distribution macOS et Linux
+
+- **Aucun paquet n'a encore été construit ni essayé** : ces scripts ont été écrits sous Windows. Le premier passage de
+  `fork-unix.yml` dira ce qui manque (paquets système surtout).
+- `script/fork/build-unix.sh` : pendant de `build-windows.ps1`, avec la même identité (`CloseCode`, `dev.closecode.desktop`,
+  `closecode`). Il compile la page web, le serveur, les moteurs du navigateur et d'Office, puis passe par les scripts
+  d'empaquetage d'OpenCode : `.dmg` sur macOS ; `.AppImage`, `.deb`, `.rpm` et `.tar.zst` sur Linux. Pas de compilation croisée.
+- `.github/workflows/fork-unix.yml` : Linux x64 et arm64, macOS arm64 et x64, à la demande (une plateforme au choix) ou
+  sur un tag `v*`. Dans un dépôt privé, une minute macOS en décompte dix du forfait GitHub.
+- Réglages ajoutés aux scripts d'OpenCode : `OPENCODE_RUNE_SLUG` (nom du paquet Linux, lu aussi par `linux_package_name`),
+  `OPENCODE_RUNE_MAINTAINER`, `OPENCODE_RUNE_PRODUCT_NAME` (textes d'autorisation de macOS) et `CLOSECODE_ENGINES` (moteurs
+  embarqués, trouvés à côté de l'exécutable : `Contents/Resources/engines`, `share/closecode/engines`). Sous Linux, le profil
+  AppArmor du navigateur intégré porte notre nom et vise notre dossier.
+- L'app macOS est signée « ad hoc », sans certificat Apple (payant) : au premier lancement, l'utilisateur doit l'autoriser
+  dans Réglages Système › Confidentialité et sécurité.
+- Le bac à sable et le contrôle de l'ordinateur n'existent que sous Windows : ailleurs, l'app n'en montre pas les réglages.
+  La page web les montre toujours, car le serveur qu'elle ouvre peut être un PC Windows.
+- Données : `~/Library/Application Support/{CloseCode,opencode-server}` sur macOS ; dossiers XDG `CloseCode` et
+  `~/.local/state/opencode-server` sur Linux.
+
 ### Compiler en local
 
 Les chemins du dépôt dépassent la limite de 260 caractères de Windows quand il est cloné dans un dossier profond :

@@ -22,6 +22,8 @@ module.exports = plugin.defineWindow((ctx) => {
     const Toast = ctx.GetService("Toast");
     const Layout = ctx.GetService("Layout");
     const Workspace = ctx.GetService("Workspace");
+    // The sandbox is Windows' own. The web page shows it too: the server it opens may be a Windows one.
+    const sandboxed = ["windows", "web"].includes(ctx.GetService("App").Platform);
     const changed = ctx.CreateSignal();
 
     // `phase`: idle (nothing read yet), loading, ready, failed. `settings`: experimental.sandbox as saved.
@@ -182,7 +184,7 @@ module.exports = plugin.defineWindow((ctx) => {
                     }),
                 ),
             ]),
-            ui.col({ key: "sandbox-commands", w: "full", gap: 16 }, [
+            !sandboxed ? null : ui.col({ key: "sandbox-commands", w: "full", gap: 16 }, [
                 ui.col({ w: "full", gap: 8 }, [ui.text(I18n.T("commands"), TITLE), ui.text(I18n.T("intro"), MUTED)]),
                 ui.settingsList({ key: "sandbox-settings" }, [
                     ui.settingsRow(
@@ -227,12 +229,12 @@ module.exports = plugin.defineWindow((ctx) => {
                 title: I18n.T("approvals"),
                 keywords: "auto approve approval review permissions ask risky automatic approbation automatique vérifier demander risque",
             },
-            {
+            sandboxed && {
                 id: "sandbox-mode",
                 title: I18n.T("mode"),
                 keywords: "sandbox codex security restricted write network isolation bac à sable sécurité écriture réseau isoler",
             },
-        ],
+        ].filter(Boolean),
         render: (view) => {
             if (store.phase === "idle") {
                 task.spawn(load);

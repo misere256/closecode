@@ -9,12 +9,10 @@
 </p>
 <p align="center">All your ChatGPT, Claude and DeepSeek accounts in one coding agent.</p>
 <p align="center">
-  <a href="#installation"><img alt="Windows x64" src="https://img.shields.io/badge/windows-x64-blue?style=flat-square" /></a>
+  <a href="#installation"><img alt="Windows, macOS and Linux" src="https://img.shields.io/badge/windows%20%7C%20macos%20%7C%20linux-blue?style=flat-square" /></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-green?style=flat-square" /></a>
   <a href="https://github.com/anomalyco/opencode"><img alt="Fork of OpenCode" src="https://img.shields.io/badge/fork%20of-opencode-lightgrey?style=flat-square" /></a>
 </p>
-
-![A conversation in CloseCode](.github/assets/closecode/conversation.png)
 
 ---
 
@@ -58,13 +56,22 @@ for everything else, see the [OpenCode docs](https://opencode.ai/docs).
 - **Project programs on approval.** The plugins, MCP servers and commands a repository starts by itself wait for your
   permission, asked once per project.
 - **Windows sandbox.** The agent's commands write only where you allow it. It does not block deletions.
-- **Computer use.** The agent sees the screen and uses the Windows applications you allow, one by one. Esc stops it.
+- **Computer use, on Windows.** The agent sees the screen and uses the Windows applications you allow, one by one. Esc stops it.
 - **Partial rewind.** Go back on the conversation alone, the code alone, or both.
 
-### Commands
+### Privacy
 
-- **`/security-review`** looks for vulnerabilities in your changes.
-- **`/merge-worktree`** merges the work of a session that ran in its own copy of the project.
+OpenCode embeds no analytics service, but some background requests remained. CloseCode turns them off:
+
+- **Claude Code reports.** The usage metrics, error reports and surveys of the Claude Code it runs.
+- **Logs and traces.** They are exported only if you set `OPENCODE_OTEL=1`, and the desktop app's own traces only with
+  `OPENCODE_RUNE_OTEL=1`.
+- **Update checks and release notes.** Nothing is asked of OpenCode's update service or its website for them.
+- **Website icons.** Links in a conversation no longer ask Google or the website for an icon.
+- **Reports to OpenCode.** The skill that published a diagnosis of your machine on GitHub is gone.
+
+The list of models still comes from OpenCode, once a day instead of every five minutes. Set
+`experimental.model_catalog` to `false` in the global configuration to stop that too.
 
 ### Import and devices
 
@@ -74,8 +81,13 @@ for everything else, see the [OpenCode docs](https://opencode.ai/docs).
 
 ### Installation
 
-There is no download yet: you build the installer from this repository. It needs 64-bit Windows and installs without
-administrator rights. It is not signed, so Windows may show a SmartScreen warning the first time.
+There is no download yet: you build CloseCode from this repository, on the system it is for. The sandbox and computer use
+work on Windows only.
+
+#### Windows
+
+The installer needs 64-bit Windows and no administrator rights. It is not signed, so Windows may show a SmartScreen
+warning the first time.
 
 You need Git, [Bun](https://bun.sh), [Rust](https://rustup.rs), PowerShell 7 and Visual Studio Build Tools with the C++
 workload. Clone into a short path: some files otherwise exceed Windows' 260-character limit.
@@ -93,18 +105,39 @@ powershell -ExecutionPolicy Bypass -File script/fork/dev.ps1
 pwsh -ExecutionPolicy Bypass -File script/fork/build-windows.ps1 -Version 0.1.4 -Fast
 ```
 
-Then open **Accounts** in the sidebar to add your first account. A Claude subscription needs
-[Claude Code](https://code.claude.com/docs) on the PC.
+#### macOS and Linux
+
+The build scripts are new, and no macOS or Linux version has been tested yet. They make a `.dmg` for macOS 13 or later, and
+an `.AppImage`, a `.deb` and an `.rpm` for Linux, on Intel/AMD or ARM.
+
+You need Git, [Bun](https://bun.sh), [Rust](https://rustup.rs), PowerShell 7, `wasm-bindgen`, `jq`, CMake and Ninja, with
+the Xcode command line tools on macOS or the packages listed in
+[fork-unix.yml](.github/workflows/fork-unix.yml) on Linux.
+
+```bash
+git clone https://github.com/misere256/closecode
+cd closecode
+bun install
+bash script/fork/build-unix.sh --version 0.1.4   # in dist/fork
+```
+
+The macOS app is not notarized by Apple. The first time, open it, then choose **Open Anyway** in System Settings ›
+Privacy & Security.
+
+#### First account
+
+Open **Accounts** in the sidebar to add your first account. A Claude subscription needs
+[Claude Code](https://code.claude.com/docs) on the computer.
 
 #### Data Directories
 
-| Content                                   | Folder                                               |
-| ----------------------------------------- | ---------------------------------------------------- |
-| Application                               | `%LOCALAPPDATA%\Programs\CloseCode`                  |
-| Interface settings                        | `%APPDATA%\CloseCode` and `%LOCALAPPDATA%\CloseCode` |
-| Conversations, accounts and configuration | `%LOCALAPPDATA%\opencode-server`                     |
+| System  | Conversations, accounts and configuration       | Interface settings                                   |
+| ------- | ----------------------------------------------- | ---------------------------------------------------- |
+| Windows | `%LOCALAPPDATA%\opencode-server`                | `%APPDATA%\CloseCode` and `%LOCALAPPDATA%\CloseCode` |
+| macOS   | `~/Library/Application Support/opencode-server` | `~/Library/Application Support/CloseCode`            |
+| Linux   | `~/.local/state/opencode-server`                | `CloseCode` in `~/.local/share` and `~/.config`      |
 
-Uninstalling keeps your data unless you tick the option to delete it.
+On Windows, uninstalling keeps your data unless you tick the option to delete it.
 
 ### Documentation
 

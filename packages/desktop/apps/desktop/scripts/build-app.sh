@@ -100,6 +100,8 @@ case "$OPENCODE_RUNE_BUILD_CHANNEL" in
     ;;
 esac
 DEFAULT_ICON=$ICON_DIR/icon.icns
+# Fork (see FORK.md): the name macOS shows when it asks for the microphone, a folder or the network.
+PRODUCT_NAME=${OPENCODE_RUNE_PRODUCT_NAME:-$PRODUCT_NAME}
 APP_NAME=${OPENCODE_RUNE_APP_NAME:-$PRODUCT_NAME}
 EXE_NAME=${OPENCODE_RUNE_EXECUTABLE:-$DEFAULT_EXE_NAME}
 BUNDLE_ID=${OPENCODE_RUNE_BUNDLE_ID:-$DEFAULT_BUNDLE_ID}
@@ -701,6 +703,14 @@ cp -R "$ROOT/apps/desktop/assets/fonts" "$ROOT/apps/desktop/assets/sounds" "$APP
 rm -rf "$APP/Contents/Resources/i18n"
 cp -R "$(dirname "$BIN")/i18n" "$APP/Contents/Resources/i18n"
 ls "$APP/Contents/Resources/i18n"/*.spans > /dev/null || { echo "no language files in $(dirname "$BIN")/i18n" >&2; exit 1; }
+# Fork (see FORK.md): the browser and Office engines CloseCode ships, as "browser=<dir>;office=<dir>".
+if [ -n "${CLOSECODE_ENGINES:-}" ]; then
+  IFS=';' read -ra engines <<< "$CLOSECODE_ENGINES"
+  for engine in "${engines[@]}"; do
+    mkdir -p "$APP/Contents/Resources/engines/${engine%%=*}"
+    cp "${engine#*=}"/* "$APP/Contents/Resources/engines/${engine%%=*}/"
+  done
+fi
 cp "$ROOT/LICENSE" "$APP/Contents/Resources/LICENSE"
 cp "$ROOT/THIRD_PARTY_NOTICES.md" "$APP/Contents/Resources/THIRD_PARTY_NOTICES.md"
 

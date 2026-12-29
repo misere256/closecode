@@ -195,6 +195,12 @@ pub(crate) fn macos_supervisor_options() -> rune_update::macos::SupervisorOption
 
 #[cfg(target_os = "linux")]
 pub(crate) fn linux_package_name() -> &'static str {
+    // Fork (see FORK.md): CloseCode's own package name (`script/fork/build-unix.sh`).
+    if let Some(slug) = option_env!("OPENCODE_RUNE_SLUG")
+        && !slug.is_empty()
+    {
+        return slug;
+    }
     match option_env!("OPENCODE_RUNE_BUILD_CHANNEL") {
         Some("stable") => "opencode",
         Some("dev") => "opencode-dev",

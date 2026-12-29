@@ -42,7 +42,8 @@ case $OPENCODE_RUNE_BUILD_CHANNEL in
     app_name=${OPENCODE_RUNE_APP_NAME:-OpenCode Dev}
     wm_class=${OPENCODE_RUNE_BUNDLE_ID:-ai.opencode.desktop.local}
     icon_assets=$(dirname "$0")/../assets/icon-dev
-    slug=opencode-dev-local
+    # Fork (see FORK.md): CloseCode's own package name.
+    slug=${OPENCODE_RUNE_SLUG:-opencode-dev-local}
     deb_replaces=
     compat_relaunch_dir=
     compat_relaunch_link=
@@ -147,6 +148,14 @@ if [ "${OPENCODE_RUNE_BUNDLE_CLI:-1}" != "0" ]; then
   fi
   cli_rpm_files=$'/usr/share/'$slug$'/opencode-cli\n/usr/share/'$slug$'/opencode-cli.version'
 fi
+# Fork (see FORK.md): the browser and Office engines CloseCode ships, as "browser=<dir>;office=<dir>".
+if [ -n "${CLOSECODE_ENGINES:-}" ]; then
+  IFS=';' read -ra engines <<< "$CLOSECODE_ENGINES"
+  for engine in "${engines[@]}"; do
+    for file in "${engine#*=}"/*; do install -Dm644 "$file" "$root/usr/share/$slug/engines/${engine%%=*}/$(basename "$file")"; done
+  done
+  cli_rpm_files+=$'\n/usr/share/'$slug$'/engines'
+fi
 icon_rpm_files=""
 for size in 16 22 24 32 48 64 128 256; do
   rel="$icon_dir/${size}x${size}/apps/$slug.png"
@@ -176,6 +185,14 @@ profile opencode-rune-browser-engine "@{HOME}/.local/state/co.anomaly.opencode/b
   include if exists <local/opencode-rune-browser-engine>
 }
 EOF
+# Fork (see FORK.md): CloseCode keeps its engine in its own folder and its profile in its own file, so neither depends on
+# whether an OpenCode is installed too.
+own_profile() {
+  [ "$slug" = closecode ] || return 0
+  sed -i -e 's/opencode-rune-browser-engine/closecode-browser-engine/g' -e 's#state/co.anomaly.opencode/#state/CloseCode/#' \
+    -e 's# && \[ ! -f /usr/share/[a-z-]*/apparmor-profile \]##g' "$@"
+}
+own_profile "$root/usr/$apparmor_src"
 chmod 0644 "$root/usr/$apparmor_src"
 mkdir -p "$root/usr/share/applications"
 # Use the absolute /usr/bin/$slug path so a standalone CLI earlier on PATH cannot shadow GUI
@@ -470,6 +487,7 @@ fi
 exit 0
 EOF
 fi
+own_profile "$work/app.spec"
 # Keep __strip a no-op: opencode-cli is a Bun single-file executable whose payload sits at EOF.
 # Use multi-threaded zstd level 19 payload (RPM 4.14+: Fedora 31+, RHEL 8+, openSUSE, Ubuntu 20.04+).
 rpmbuild -bb --define "_topdir $work/rpm" --define 'debug_package %{nil}' --define '__strip /bin/true' --define "_binary_payload w${zstd_level}T0.zstdio" "$work/app.spec"
@@ -491,7 +509,7 @@ cat > "$root/DEBIAN/control" <<EOF
 Package: $slug
 Version: $pkg_version
 Architecture: $deb_arch
-Maintainer: Anomaly <support@opencode.ai>
+Maintainer: ${OPENCODE_RUNE_MAINTAINER:-Anomaly <support@opencode.ai>}
 ${deb_replaces}Depends: libc6, libgcc-s1, libstdc++6, libasound2t64 | libasound2, libfontconfig1, libxkbcommon0, libwayland-client0, libx11-6, libnss3, libnspr4, libatk1.0-0t64 | libatk1.0-0, libatk-bridge2.0-0t64 | libatk-bridge2.0-0, libcups2t64 | libcups2, libdrm2, libdbus-1-3, libxcomposite1, libxdamage1, libxfixes3, libxrandr2, libgbm1, libpango-1.0-0, libcairo2
 Description: $app_name native desktop client
 EOF
@@ -554,6 +572,7 @@ if [ "${1:-}" = "remove" ] || [ "${1:-}" = "purge" ]; then
 fi
 EOF
 sed -i "s|@SLUG@|$slug|g" "$root/DEBIAN/postinst"
+own_profile "$root/DEBIAN/postinst" "$root/DEBIAN/postrm"
 chmod 0755 "$root/DEBIAN/postinst" "$root/DEBIAN/postrm"
 # Use xz (not zstd): Debian 12 ships dpkg 1.21.22 which rejects zstd-compressed .deb archives.
 dpkg-deb "${deb_xz_flags[@]}" --root-owner-group --build "$root" "$stem.deb"
