@@ -2645,13 +2645,20 @@ pub fn experimental_rotation_update(input: &ExperimentalRotationUpdateInput) -> 
     if let Some(value) = &input.location {
         call.query("location", value);
     }
-    call.field("enabled", &input.enabled);
-    call.field("entries", &input.entries);
+    if let Some(value) = &input.enabled {
+        call.field("enabled", value);
+    }
+    if let Some(value) = &input.entries {
+        call.field("entries", value);
+    }
     if let Some(value) = &input.agents {
         call.field("agents", value);
     }
     if let Some(value) = &input.spread {
         call.field("spread", value);
+    }
+    if let Some(value) = &input.hidden {
+        call.field("hidden", value);
     }
     call
 }
@@ -4261,6 +4268,7 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
                 entries: field(input, "entries")?,
                 agents: field(input, "agents")?,
                 spread: field(input, "spread")?,
+                hidden: field(input, "hidden")?,
             })
             .cast())
         })()),

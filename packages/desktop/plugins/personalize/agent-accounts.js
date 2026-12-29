@@ -18,9 +18,10 @@ module.exports = function install(env, kit) {
         return scope === "project" ? `${store.rotation.project}#${id}` : id;
     }
 
-    // The agent's own accounts, or null when it follows the general order.
+    // The agent's own accounts, or null when it follows the general order. A project's agent nothing is saved for takes
+    // those of the user's agent of the same name.
     function of(scope, id) {
-        const list = store.rotation && id ? store.rotation.agents[keyOf(scope, id)] : null;
+        const list = store.rotation && id ? store.rotation.agents[keyOf(scope, id)] || store.rotation.agents[id] : null;
         return list && list.length > 0 ? list.map((choice) => ({ credentialID: choice.credentialID, model: choice.model })) : null;
     }
 
@@ -32,7 +33,7 @@ module.exports = function install(env, kit) {
 
     // The accounts that can serve a model at all.
     function usable() {
-        return store.rotation ? store.rotation.entries.filter((entry) => modelsOf(entry.credentialID).length > 0) : [];
+        return store.rotation ? store.rotation.entries.filter((entry) => !entry.needsDefault && modelsOf(entry.credentialID).length > 0) : [];
     }
 
     // The next account to offer: one the list doesn't have, with the model asked for (`<provider>/<model>#<level>`) when
@@ -138,26 +139,23 @@ module.exports = function install(env, kit) {
         return list.filter((choice, index) => list.findIndex((item) => item.credentialID === choice.credentialID && modelKey(item.model) === modelKey(choice.model)) === index);
     }
 
-    // Saves the agent's list, `null` for none, over the rotation as it is now: the accounts page writes it too.
-    async function save(scope, id, list) {
-        if (!store.rotation || JSON.stringify(of(scope, id)) === JSON.stringify(list)) {
+    // Saves the agent's list, `null` for the general order. A project's agent says so with an empty list, or it would take
+    // the accounts of the user's agent of the same name.
+    function save(scope, id, list) {
+        return write(scope, id, list ? distinct(list) : scope === "project" ? [] : null);
+    }
+
+    // A deleted agent leaves nothing behind.
+    function forget(scope, id) {
+        return write(scope, id, null);
+    }
+
+    async function write(scope, id, choices) {
+        const saved = store.rotation ? store.rotation.agents[keyOf(scope, id)] || null : null;
+        if (!store.rotation || JSON.stringify(saved) === JSON.stringify(choices)) {
             return;
         }
-        const path = `${PATH}${query(store.directory)}`;
-        const read = await Server.RequestAsync("GET", path);
-        const info = read && read.ok && read.json ? read.json.data : null;
-        const agents = Object.assign({}, info && info.agents);
-        delete agents[keyOf(scope, id)];
-        if (list) {
-            agents[keyOf(scope, id)] = distinct(list);
-        }
-        const res = info
-            ? await Server.RequestAsync("PUT", path, {
-                enabled: info.enabled,
-                entries: info.entries.map((entry) => Object.assign({ credentialID: entry.credentialID, enabled: entry.enabled }, entry.model ? { model: entry.model } : {})),
-                agents,
-            })
-            : read;
+        const res = await Server.RequestAsync("PUT", `${PATH}${query(store.directory)}`, { agents: { [keyOf(scope, id)]: choices } });
         if (res && res.ok && res.json) {
             store.rotation = res.json.data;
         } else {
@@ -168,5 +166,5 @@ module.exports = function install(env, kit) {
 
     const first = (list) => modelKey(list[0].model) + (list[0].model.variant ? `#${list[0].model.variant}` : "");
 
-    return { of, rows, save, first };
+    return { of, rows, save, forget, first };
 };

@@ -23,7 +23,7 @@ export const RotationGroup = HttpApiGroup.make("server.rotation")
   .add(
     HttpApiEndpoint.put("rotation.update", "/api/experimental/rotation", {
       query: LocationQuery,
-      payload: AccountRotation.Settings,
+      payload: AccountRotation.Update,
       success: Location.response(AccountRotation.Info),
     })
       .annotateMerge(locationQueryOpenApi)
@@ -32,7 +32,7 @@ export const RotationGroup = HttpApiGroup.make("server.rotation")
           identifier: "experimental.rotation.update",
           summary: "Update account rotation",
           description:
-            "Experimental: may change without compatibility guarantees. Save the rotation order, whether each account may take over, and the model it serves with. Accounts left out keep their default place after the others.",
+            "Experimental: may change without compatibility guarantees. Change the rotation order, whether each account may take over, the model it serves with, and the accounts of the agents named. Whatever is left out stays as it is.",
         }),
       ),
   )

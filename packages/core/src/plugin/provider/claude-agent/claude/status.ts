@@ -25,6 +25,8 @@ export type State =
 export interface Interface {
   readonly state: SubscriptionRef.SubscriptionRef<State>
   readonly updates: Stream.Stream<Ready | Switch>
+  /** Fork (see FORK.md): what chats found of the accounts that are not the one in use. */
+  readonly others: Stream.Stream<Ready>
   readonly refresh: () => Effect.Effect<void>
   // What a chat's own process found on startup or a model switch
   readonly report: (next: State | Switch) => Effect.Effect<void>
@@ -47,6 +49,7 @@ export const make = Effect.fn("ClaudeStatus.make")(function* (
   const lock = yield* Semaphore.make(1)
   // Login has a current state, but the catalog needs every measurement in order.
   const updates = yield* Queue.unbounded<Ready | Switch>()
+  const others = yield* Queue.unbounded<Ready>()
   const publish = Effect.fn(function* (next: State | Switch) {
     if (next.type !== "context") yield* SubscriptionRef.set(state, next)
     if (next.type === "ready" || next.type === "context") yield* Queue.offer(updates, next)
@@ -78,7 +81,10 @@ export const make = Effect.fn("ClaudeStatus.make")(function* (
       const own = [yield* connection(), ...(yield* configDirs()).map((dir) => ({ CLAUDE_CONFIG_DIR: dir }))].map(
         (env) => ClaudeQueryOptions.withoutDefaultFolder(env, io).CLAUDE_CONFIG_DIR,
       )
-      if (!own.some((dir) => dir === next.configDir)) return
+      if (!own.some((dir) => dir === next.configDir)) {
+        if (next.type === "ready") yield* Queue.offer(others, next)
+        return
+      }
     }
     yield* publish(next)
   })
@@ -92,5 +98,12 @@ export const make = Effect.fn("ClaudeStatus.make")(function* (
     return probe.account
   }, lock.withPermit)
 
-  return { state, updates: Stream.fromQueue(updates), refresh, report, signIn } satisfies Interface
+  return {
+    state,
+    updates: Stream.fromQueue(updates),
+    others: Stream.fromQueue(others),
+    refresh,
+    report,
+    signIn,
+  } satisfies Interface
 })

@@ -2610,17 +2610,18 @@ export function make(options: ClientOptions) {
             },
             requestOptions,
           ),
-        update: (input: ExperimentalRotationUpdateInput, requestOptions?: RequestOptions) =>
+        update: (input?: ExperimentalRotationUpdateInput, requestOptions?: RequestOptions) =>
           request<ExperimentalRotationUpdateOutput>(
             {
               method: "PUT",
               path: `/api/experimental/rotation`,
-              query: { location: input["location"] },
+              query: { location: input?.["location"] },
               body: {
-                enabled: input["enabled"],
-                entries: input["entries"],
-                agents: input["agents"],
-                spread: input["spread"],
+                enabled: input?.["enabled"],
+                entries: input?.["entries"],
+                agents: input?.["agents"],
+                spread: input?.["spread"],
+                hidden: input?.["hidden"],
               },
               successStatus: 200,
               declaredStatuses: [400, 401, 404],

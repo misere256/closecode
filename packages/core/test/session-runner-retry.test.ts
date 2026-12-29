@@ -170,13 +170,14 @@ describe("SessionRunnerRetry.policy account rotation", () => {
   it.effect("hands the Session over once a wait is over, and not when it is called off", () =>
     Effect.gen(function* () {
       const done: string[] = []
-      const state = { dropped: false }
+      const state = { dropped: false, early: false }
       const wait = (name: string) =>
         SessionRunnerRetry.pause({
           delay: Duration.toMillis(Duration.hours(2)),
           pause: {
             delay: 0,
             dropped: Effect.sync(() => state.dropped),
+            early: Effect.sync(() => state.early),
             resume: Effect.sync(() => void done.push(name)),
           },
         })
@@ -191,6 +192,14 @@ describe("SessionRunnerRetry.policy account rotation", () => {
       yield* TestClock.adjust(Duration.minutes(1))
       yield* Fiber.join(dropped)
       expect(done).toEqual(["kept"])
+      // The account works again before its time.
+      state.dropped = false
+      const early = yield* Effect.forkChild(wait("early"))
+      yield* TestClock.adjust(Duration.minutes(1))
+      state.early = true
+      yield* TestClock.adjust(Duration.minutes(1))
+      yield* Fiber.join(early)
+      expect(done).toEqual(["kept", "early"])
     }),
   )
 

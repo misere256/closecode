@@ -217,7 +217,7 @@
 "experimental.usage.limits":{"location":{"directory":"s3"}},
 "experimental.usage.accounts":{"location":{"directory":"s3"},"read":"s1"},
 "experimental.rotation.get":{"location":{"directory":"s3"}},
-"experimental.rotation.update":{"location":{"directory":"s3"},"enabled":true,"entries":[{"credentialID":"s2","enabled":true,"model":{"id":"s3","providerID":"s3","variant":"s3"}}],"agents":{"key":[{"credentialID":"s3","model":{"id":"s4","providerID":"s4","variant":"s4"}}]},"spread":true},
+"experimental.rotation.update":{"location":{"directory":"s3"},"enabled":true,"entries":[{"credentialID":"s2","enabled":true,"model":{"id":"s3","providerID":"s3","variant":"s3"}}],"agents":{"key":[{"credentialID":"s4","model":{"id":"s5","providerID":"s5"}}]},"spread":true,"hidden":[{"id":"s2","providerID":"s2","variant":"s2"}]},
 "experimental.flag.get":{"location":{"directory":"s3"}},
 "config.get":{"location":{"directory":"s3"}},
 "config.shells":{},

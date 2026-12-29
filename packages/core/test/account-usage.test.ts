@@ -2,10 +2,13 @@ import { describe, expect, test } from "bun:test"
 import { Credential } from "@opencode/schema/credential"
 import { Integration } from "@opencode/core/integration"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
+import { LayerNode } from "@opencode/util/effect/layer-node"
 import { httpClient } from "@opencode/util/effect/app-node-platform"
 import { Effect, Layer } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { TestClock } from "effect/testing"
+import { AIError } from "@opencode/ai/effect"
+import { AccountLimits } from "@opencode/core/account-limits"
 import { AccountUsage } from "../src/account-usage.js"
 import { testEffect } from "./lib/effect"
 
@@ -133,7 +136,10 @@ describe("AccountUsage.Service", () => {
   )
   const connection = (id: Credential.ID) => ({ type: "credential" as const, id, label: id })
   const it = testEffect(
-    AppNodeBuilder.build(AccountUsage.node, [
+    AppNodeBuilder.build(LayerNode.group([AccountUsage.node, AccountLimits.node]), [
+      AccountLimits.node.replace(
+        Layer.sync(AccountLimits.Service, () => AccountLimits.Service.of(AccountLimits.make())),
+      ),
       httpClient.replace(Layer.succeed(HttpClient.HttpClient, http)),
       Integration.node.replace(
         Layer.mock(Integration.Service, {
@@ -188,6 +194,38 @@ describe("AccountUsage.Service", () => {
       yield* usage.served(deepseek)
       yield* usage.settle()
       expect(asked).toEqual([balance, balance])
+    }),
+  )
+
+  it.effect("ends a limit when the user refreshes and there is room, never by itself", () =>
+    Effect.gen(function* () {
+      const usage = yield* AccountUsage.Service
+      const limits = yield* AccountLimits.Service
+      const quota = new AIError.QuotaExceeded({ message: "used up" })
+      yield* limits.mark(deepseek, quota)
+      yield* usage.served(deepseek)
+      yield* usage.settle()
+      expect(yield* limits.until(deepseek)).toBeDefined()
+      yield* usage.read(deepseek)
+      expect(yield* limits.until(deepseek)).toBeUndefined()
+
+      const week = { used: 100 }
+      yield* usage.reader("openai", {
+        every: 0,
+        read: () =>
+          Effect.sync(() => ({
+            windows: [
+              { kind: "primary", usedPercent: 10 },
+              { kind: "secondary", usedPercent: week.used },
+            ],
+          })),
+      })
+      yield* limits.mark(chatgpt, quota)
+      yield* usage.read(chatgpt)
+      expect(yield* limits.until(chatgpt)).toBeDefined()
+      week.used = 0
+      yield* usage.read(chatgpt)
+      expect(yield* limits.until(chatgpt)).toBeUndefined()
     }),
   )
 

@@ -328,6 +328,7 @@ export const layer = Layer.effect(
             .resolve({ ...context.session, model: agent.model }, catalog.available, {
               kind: "compaction",
               agent: agent.id,
+              aside: true,
             })
             .pipe(Effect.orElseSucceed(() => undefined)))) ??
         context.model

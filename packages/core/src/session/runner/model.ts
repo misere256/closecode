@@ -41,6 +41,13 @@ export class ModelUnavailableError extends Schema.TaggedError<ModelUnavailableEr
 export type Error = ModelNotSelectedError | ModelUnavailableError | ModelResolver.Error
 export type Resolved = ModelResolver.Resolved
 
+export interface Request {
+  readonly kind: SessionRequestKind
+  readonly agent: Agent.ID
+  /** Fork: the request runs on a model of its own, not the Session's. A title always does. */
+  readonly aside?: boolean
+}
+
 export interface Interface {
   readonly select: (
     session: SessionSchema.Info,
@@ -53,7 +60,7 @@ export interface Interface {
   readonly resolve: (
     session: SessionSchema.Info,
     available: () => Effect.Effect<ReadonlyArray<Model.Info>>,
-    request: { readonly kind: SessionRequestKind; readonly agent: Agent.ID },
+    request: Request,
   ) => Effect.Effect<Resolved, Error>
 }
 
@@ -105,7 +112,7 @@ const layer = Layer.effect(
       selected: { readonly info: Model.Info; readonly variant: Model.VariantID | undefined },
       accounts: ModelResolver.Accounts,
       session: SessionSchema.Info,
-      kind: SessionRequestKind,
+      aside: boolean,
     ) {
       if (!limits || !rotation) return yield* Effect.fromResult(own)
       const resolved = Result.getOrUndefined(own)
@@ -115,7 +122,7 @@ const layer = Layer.effect(
       const next = yield* rotation.route({
         sessionID: session.id,
         child: session.parentID !== undefined,
-        aside: kind === "title",
+        aside,
         agent: (yield* agents.select(session.agent)).id,
         ...(resolved?.credentialID === undefined ? {} : { credentialID: resolved.credentialID }),
         integrationID,
@@ -182,6 +189,7 @@ const layer = Layer.effect(
           model: ref,
         })).model
         const accounts = SessionAccount.pinned(session.metadata)
+        const aside = request.kind === "title" || request.aside === true
         if (model.providerID === ref.providerID && model.id === ref.id && model.variant === ref.variant)
           return yield* route(
             // The Session's own account may be signed out while its agent's are fine.
@@ -189,11 +197,11 @@ const layer = Layer.effect(
             selected,
             accounts,
             session,
-            request.kind,
+            aside,
           )
         // Same provider only: the model may be hidden from the picker, and its credentials and hooks stay the selection's.
         const resolved = model.providerID === ref.providerID ? yield* resolver.resolve(model, accounts) : undefined
-        if (resolved) return yield* route(Result.succeed(resolved), selected, accounts, session, request.kind)
+        if (resolved) return yield* route(Result.succeed(resolved), selected, accounts, session, aside)
         return yield* new ModelUnavailableError({ providerID: model.providerID, modelID: model.id })
       }),
     })

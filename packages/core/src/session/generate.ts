@@ -100,7 +100,7 @@ export const generate = Effect.fn("SessionGenerate.generate")(function* (input: 
             const agent = input.session.agent ?? Agent.defaultID
             const model = yield* context.resolveModel(
               input.model === undefined ? input.session : { ...input.session, model: input.model },
-              { kind: "generate", agent },
+              { kind: "generate", agent, aside: input.model !== undefined },
             )
             const req = yield* context.request.generate({
               session: input.session,
@@ -117,7 +117,7 @@ export const generate = Effect.fn("SessionGenerate.generate")(function* (input: 
             const selection = yield* context.select(input.session.id)
             const model = yield* context.resolveModel(
               input.model === undefined ? selection.session : { ...selection.session, model: input.model },
-              { kind: "generate", agent: selection.agent.id },
+              { kind: "generate", agent: selection.agent.id, aside: input.model !== undefined },
             )
             const history = yield* SessionHistory.preview(
               database.db,

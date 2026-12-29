@@ -1034,6 +1034,7 @@ it.effect("compaction hooks can supply the summary instead of the model", () =>
   }),
 )
 
+const asides: Array<boolean | undefined> = []
 // The compaction agent's model never sees a window a hook supplies, so the window must replay on the session's model.
 testEffect(
   AppNodeBuilder.build(
@@ -1057,9 +1058,10 @@ testEffect(
           SessionRunnerModel.Service,
           SessionRunnerModel.Service.of({
             select: (session) => Effect.fail(new SessionRunnerModel.ModelNotSelectedError({ sessionID: session.id })),
-            resolve: () =>
-              Effect.succeed(
-                SessionRunnerModel.resolved(
+            resolve: (_session, _available, request) =>
+              Effect.sync(() => {
+                asides.push(request.aside)
+                return SessionRunnerModel.resolved(
                   languageModel({
                     id: "compaction-model",
                     provider: "test",
@@ -1070,8 +1072,8 @@ testEffect(
                     cost: [],
                     limit: { context: 200_000, output: 32_000 },
                   },
-                ),
-              ),
+                )
+              }),
           }),
         ),
       ),
@@ -1105,6 +1107,8 @@ testEffect(
     expect(yield* compactManually(session, messages)).toEqual({ status: "completed" })
 
     expect(requests).toEqual([])
+    // The agent's own model takes nothing from the account the conversation is cached on.
+    expect(asides).toEqual([true])
     const history = yield* SessionHistory.load(db, sessionID, resolved)
     const sent = JSON.stringify(toLLMMessages(history, resolved.ref))
     expect(sent).toContain("hooked window")

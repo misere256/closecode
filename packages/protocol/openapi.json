@@ -20252,7 +20252,7 @@
               ]
             },
             "required": false,
-            "description": "Ask this account's provider for its usage first. Without it, no provider is asked anything."
+            "description": "Ask this account's provider for its usage first. Without it, only the providers of accounts nothing is known of are asked, once."
           }
         ],
         "security": [],
@@ -20485,13 +20485,13 @@
             }
           }
         },
-        "description": "Experimental: may change without compatibility guarantees. Save the rotation order, whether each account may take over, and the model it serves with. Accounts left out keep their default place after the others.",
+        "description": "Experimental: may change without compatibility guarantees. Change the rotation order, whether each account may take over, the model it serves with, and the accounts of the agents named. Whatever is left out stays as it is.",
         "summary": "Update account rotation",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AccountRotation.Settings"
+                "$ref": "#/components/schemas/AccountRotation.Update"
               }
             }
           },
@@ -22103,6 +22103,9 @@
           },
           "needsAuth": {
             "type": "boolean"
+          },
+          "needsDefault": {
+            "type": "boolean"
           }
         },
         "required": ["credentialID", "integrationID", "provider", "label", "method", "enabled"],
@@ -22135,6 +22138,12 @@
           "spread": {
             "type": "boolean"
           },
+          "hidden": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Model.Ref"
+            }
+          },
           "models": {
             "type": "object",
             "additionalProperties": {
@@ -22145,7 +22154,7 @@
             }
           }
         },
-        "required": ["enabled", "entries", "agents", "project", "spread", "models"],
+        "required": ["enabled", "entries", "agents", "project", "spread", "hidden", "models"],
         "additionalProperties": false
       },
       "AccountRotation.ModelChoice": {
@@ -22156,9 +22165,15 @@
           },
           "name": {
             "type": "string"
+          },
+          "variants": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
-        "required": ["ref", "name"],
+        "required": ["ref", "name", "variants"],
         "additionalProperties": false
       },
       "AccountRotation.Setting": {
@@ -22177,7 +22192,7 @@
         "required": ["credentialID", "enabled"],
         "additionalProperties": false
       },
-      "AccountRotation.Settings": {
+      "AccountRotation.Update": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -22192,17 +22207,29 @@
           "agents": {
             "type": "object",
             "additionalProperties": {
-              "type": "array",
-              "items": {
-                "$ref": "#/components/schemas/AccountRotation.AgentChoice"
-              }
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AccountRotation.AgentChoice"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "spread": {
             "type": "boolean"
+          },
+          "hidden": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Model.Ref"
+            }
           }
         },
-        "required": ["enabled", "entries"],
         "additionalProperties": false
       },
       "AccountUsage.Balance": {
@@ -22258,6 +22285,9 @@
         "type": "object",
         "properties": {
           "kind": {
+            "type": "string"
+          },
+          "model": {
             "type": "string"
           },
           "usedPercent": {

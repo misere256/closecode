@@ -244,7 +244,7 @@ module.exports = function install(env, kit) {
                 (agent.team || []).length === 0 ? null : badge("team", I18n.T("agentTeamBadge", { count: agent.team.length })),
                 own === null ? null : badge("accounts", I18n.T(own.length === 1 ? "agentAccountsBadgeOne" : "agentAccountsBadge", { count: own.length })),
             ]),
-            kit.entryActions(id, () => open(agent), () => mutate("POST", "/agent/remove", { scope: agent.scope, id: agent.id }, I18n.T("agentRemoved", { name: agent.name }), () => accounts.save(agent.scope, agent.id, null))),
+            kit.entryActions(id, () => open(agent), () => mutate("POST", "/agent/remove", { scope: agent.scope, id: agent.id }, I18n.T("agentRemoved", { name: agent.name }), () => accounts.forget(agent.scope, agent.id))),
             ui.switch({ key: `${id}-enabled`, checked: !agent.disabled, label: I18n.T("agentEnabled"), disabled: store.busy, onChange: () => save(Object.assign({ disabled: !agent.disabled }, input)) }),
         ]);
     }

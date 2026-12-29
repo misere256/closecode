@@ -4,8 +4,8 @@
 // sending a prompt. A pin is written to the session's metadata (`opencode_fork.accounts`), which
 // core reads when it resolves the model (`packages/core/src/session/account.ts`). An account a
 // provider refused for a limit is marked until its reset time, and core moves the session's steps to
-// another free account of the same kind meanwhile (`packages/core/src/account-limits.ts`): the pill
-// then names the account that serves them, and a toast says the session moved.
+// another free account meanwhile, of any provider (`packages/core/src/account-rotation.ts`): a toast says
+// the session moved. The pill names the account that serves the session whenever it is not the chosen one.
 
 const plugin = require("@opencode/plugin");
 const ui = require("@opencode/ui");
@@ -147,6 +147,15 @@ module.exports = plugin.defineWindow((ctx) => {
                     directory: effect.directory,
                     list: res.ok ? machine.parseIntegrations(res.json) : null,
                 }));
+            } else if (effect.type === "fetch-rotation") {
+                request(effect.attempt, () => Server.RequestAsync("GET", "/api/experimental/rotation"), (res) => ({
+                    type: "rotation.loaded",
+                    attempt: effect.attempt,
+                    server: effect.server,
+                    info: res.ok && res.json ? res.json.data : null,
+                }));
+            } else if (effect.type === "share-hidden") {
+                task.spawn(env.shareHidden);
             } else if (effect.type === "fetch-session") {
                 request(effect.attempt, () => Server.RequestAsync("GET", sessionPath(effect.session)), (res) => ({
                     type: "session.loaded",
@@ -273,7 +282,15 @@ module.exports = plugin.defineWindow((ctx) => {
     Server.OnEvent("session.step.started").Connect((event) => {
         const data = payloadOf(event);
         if (data && typeof data.sessionID === "string") {
-            dispatch({ type: "step.started", server: serverOf(event), session: data.sessionID, credential: data.credentialID });
+            const session = Sessions.Get(data.sessionID);
+            const v = session ? view({ sessionId: data.sessionID, directory: session.directory }) : null;
+            dispatch({ type: "step.started", server: serverOf(event), session: data.sessionID, credential: data.credentialID, chosen: v ? v.current.account.id : null });
+        }
+    });
+    Server.OnEvent("session.step.ended").Connect((event) => {
+        const data = payloadOf(event);
+        if (data && typeof data.sessionID === "string") {
+            dispatch({ type: "step.ended", server: serverOf(event), session: data.sessionID, now: Date.now() });
         }
     });
     const failed = (event) => {
@@ -388,20 +405,21 @@ module.exports = plugin.defineWindow((ctx) => {
                 return null;
             }
             const now = Date.now();
-            const limited = machine.limitedUntil(state, v.server, v.current.account.id, now) != null;
-            // While the chosen account is limited, core serves the session with another one: name it.
-            const stand = limited ? machine.standIn(state, v.server, props.sessionId, v.integration, v.list, now) : null;
+            const until = machine.limitedUntil(state, v.server, v.current.account.id, now);
+            const chosen = v.current.account.label;
+            // Core serves the session with another account than the chosen one: name it.
+            const stand = machine.standIn(state, v.server, props.sessionId, v.integration, v.list, now);
             if (stand) {
                 return {
                     label: I18n.T("pillMoved", { account: stand.label }),
                     icon: "refresh",
-                    title: I18n.T("pillMovedTitle", { account: v.current.account.label, time: clock(machine.limitedUntil(state, v.server, v.current.account.id, now)) }),
+                    title: until != null ? I18n.T("pillMovedTitle", { account: chosen, time: clock(until) }) : I18n.T("pillServedTitle", { account: stand.label, chosen }),
                 };
             }
-            const warned = limited || v.current.account.problem != null;
+            const warned = until != null || v.current.account.problem != null;
             const title = I18n.T("pillTitle", { provider: v.list[v.integration].name });
             return {
-                label: v.current.account.label,
+                label: chosen,
                 icon: warned ? "warning" : "user",
                 tone: warned ? "warning" : undefined,
                 title: v.current.pinned ? title : `${title} · ${I18n.T("defaultAccount")}`,
@@ -443,8 +461,9 @@ module.exports = plugin.defineWindow((ctx) => {
                     const rows = shown.map((account, index) => {
                         const selected = account.id === v.current.account.id;
                         const until = machine.limitedUntil(state, server, account.id, now);
+                        const apart = machine.needsDefault(state, server, account.id);
                         // Why it cannot serve now comes first, in place of how it signs in.
-                        const trouble = account.problem != null ? I18n.T("rotationNeedsAuth") : until != null ? untilText(until) : null;
+                        const trouble = account.problem != null ? I18n.T("rotationNeedsAuth") : apart ? I18n.T("rotationNeedsDefault") : until != null ? untilText(until) : null;
                         const detail = [
                             trouble,
                             index === 0 && query === "" ? I18n.T("defaultAccount") : null,
@@ -456,7 +475,7 @@ module.exports = plugin.defineWindow((ctx) => {
                             label: account.label,
                             w: "full",
                             selected,
-                            disabled: busy,
+                            disabled: busy || apart,
                             hover: "surface-hover",
                             gap: 8,
                             align: "center",
@@ -529,7 +548,7 @@ module.exports = plugin.defineWindow((ctx) => {
             task.spawn(async () => {
                 const picked = await Dialog.SelectAsync({
                     title: I18n.T("menuTitle", { provider: entry.name, count: entry.accounts.length }),
-                    options: entry.accounts.map((account) => {
+                    options: entry.accounts.filter((account) => !machine.needsDefault(state, v.server, account.id)).map((account) => {
                         const until = machine.limitedUntil(state, v.server, account.id, now);
                         const detail = [methodText(account.method), until != null ? untilText(until) : null].filter((part) => part).join(" · ");
                         return { value: account.id, label: account.label, description: detail };

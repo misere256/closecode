@@ -1521,6 +1521,7 @@ export type AccountRotationEntry = {
   model?: ModelRef
   limitedUntil?: number
   needsAuth?: boolean
+  needsDefault?: boolean
 }
 
 export type AccountRotationAgentChoice = { credentialID: CredentialID; model: ModelRef }
@@ -2953,6 +2954,7 @@ export type AccountRotationInfo = {
   agents: { [x: string]: Array<AccountRotationAgentChoice> }
   project: string
   spread: boolean
+  hidden: Array<ModelRef>
   models: { [x: string]: Array<AccountRotationModelChoice> }
 }
 
@@ -6114,21 +6116,26 @@ export type ExperimentalRotationGetOutput = { location: LocationPublicRef; data:
 
 export type ExperimentalRotationUpdateInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
-  readonly enabled: boolean
-  readonly entries: ReadonlyArray<{
-    readonly credentialID: string
-    readonly enabled: boolean
-    readonly model?: { readonly id: string; readonly providerID: string; readonly variant?: string }
-  }>
+  readonly enabled?: boolean | undefined
+  readonly entries?:
+    | ReadonlyArray<{
+        readonly credentialID: string
+        readonly enabled: boolean
+        readonly model?: { readonly id: string; readonly providerID: string; readonly variant?: string }
+      }>
+    | undefined
   readonly agents?:
     | {
         readonly [x: string]: ReadonlyArray<{
           readonly credentialID: string
           readonly model: { readonly id: string; readonly providerID: string; readonly variant?: string }
-        }>
+        }> | null
       }
     | undefined
   readonly spread?: boolean | undefined
+  readonly hidden?:
+    | ReadonlyArray<{ readonly id: string; readonly providerID: string; readonly variant?: string }>
+    | undefined
 }
 
 export type ExperimentalRotationUpdateOutput = { location: LocationPublicRef; data: AccountRotationInfo }

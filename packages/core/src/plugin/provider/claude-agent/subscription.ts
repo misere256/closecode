@@ -3,7 +3,7 @@ export * as ClaudeSubscription from "./subscription.js"
 import type { IntegrationOAuthMethodRegistration } from "@opencode/plugin/effect/integration"
 import type { Context } from "@opencode/plugin/effect/plugin"
 import { Global } from "@opencode/util/global"
-import { Deferred, Effect, Schema } from "effect"
+import { Deferred, Effect, Option, Schema } from "effect"
 import { spawn } from "node:child_process"
 import { mkdir, rm } from "node:fs/promises"
 import path from "node:path"
@@ -27,6 +27,9 @@ const COMPUTER_METHOD_ID = Integration.MethodID.make("claude-computer")
 
 // Where account folders live. Only folders under it are ever deleted.
 export const root = () => path.join(Global.Path.data, "claude-accounts")
+
+/** Whether a folder is one the app made for an account, unlike the computer's own. */
+export const owns = (dir: string | undefined) => dir !== undefined && path.dirname(dir) === root()
 
 // How long the sign-in waits for `claude auth login` to print the address it opened.
 const URL_WAIT_MS = 15_000
@@ -120,19 +123,23 @@ const signIn = (
         }
       }),
     // The folder holds the account's login and its Claude Code transcripts; removing the account removes it.
-    revoke: (credential) =>
-      Effect.promise(async () => {
-        const dir = configDir(credential)
-        if (!dir || path.relative(root(), dir).startsWith("..")) return
-        await rm(dir, { recursive: true, force: true })
-      }),
-    // The account that stood for this computer's session becomes this one once that session has ended.
-    renews: () => computer.emptySession(),
+    revoke: remove,
+    // The new sign-in has a folder of its own: the one before it is of no more use.
+    replaced: remove,
+    renews: (credential) => computer.renews(Option.getOrUndefined(decodeMetadata(credential.metadata))?.email),
     label: (credential) => {
       const metadata = decodeMetadata(credential.metadata)
       return metadata._tag === "Some" && metadata.value.email ? `Claude · ${metadata.value.email}` : undefined
     },
   }) satisfies IntegrationOAuthMethodRegistration
+
+// Claude Code may hold the folder a moment longer.
+export const remove = (credential: Credential.Value) =>
+  Effect.promise(async () => {
+    const dir = configDir(credential)
+    if (!dir || !owns(dir)) return
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => undefined)
+  })
 
 // Runs `claude auth login` signed into `dir`. It opens the browser itself, on a page that comes back to it, and prints
 // another address for a browser that cannot: that page shows a code to paste. It ends once either completed the sign-in.

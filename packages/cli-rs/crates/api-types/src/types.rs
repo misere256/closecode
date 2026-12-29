@@ -14202,6 +14202,8 @@ pub struct AccountRotationEntry {
     pub limited_until: Option<f64>,
     #[serde(rename = "needsAuth", default, skip_serializing_if = "Option::is_none")]
     pub needs_auth: Option<bool>,
+    #[serde(rename = "needsDefault", default, skip_serializing_if = "Option::is_none")]
+    pub needs_default: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -14225,6 +14227,7 @@ pub struct AccountRotationInfo {
     pub agents: IndexMap<String, Vec<AccountRotationAgentChoice>>,
     pub project: String,
     pub spread: bool,
+    pub hidden: Vec<ModelRef>,
     pub models: IndexMap<String, Vec<AccountRotationModelChoice>>,
 }
 
@@ -14247,10 +14250,11 @@ pub struct AccountRotationSetting {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ExperimentalRotationUpdateInput {
     pub location: Option<LocationQueryInput>,
-    pub enabled: bool,
-    pub entries: Vec<AccountRotationSetting>,
-    pub agents: Option<IndexMap<String, Vec<AccountRotationAgentChoice>>>,
+    pub enabled: Option<bool>,
+    pub entries: Option<Vec<AccountRotationSetting>>,
+    pub agents: Option<IndexMap<String, Option<Vec<AccountRotationAgentChoice>>>>,
     pub spread: Option<bool>,
+    pub hidden: Option<Vec<ModelRef>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]

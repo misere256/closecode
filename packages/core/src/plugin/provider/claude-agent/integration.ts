@@ -2,6 +2,8 @@ export * as ClaudeIntegration from "./integration.js"
 
 import type { Context } from "@opencode/plugin/effect/plugin"
 import { Effect, Stream, SubscriptionRef } from "effect"
+import { Credential } from "../../../credential.js"
+import { Integration } from "../../../integration.js"
 import { IntegrationConnection } from "../../../integration/connection.js"
 import { ProviderRefresh } from "../refresh.js"
 import type { ClaudeIO } from "./claude/io.js"
@@ -10,6 +12,7 @@ import { ClaudeQueryOptions } from "./claude/query-options.js"
 import type { ClaudeStatus } from "./claude/status.js"
 import { ClaudeComputer } from "./computer.js"
 import { ClaudeProvider } from "./provider.js"
+import { ClaudeSubscription } from "./subscription.js"
 
 export const register = Effect.fn("ClaudeIntegration.register")(function* (
   ctx: Context,
@@ -55,15 +58,41 @@ export const register = Effect.fn("ClaudeIntegration.register")(function* (
     })
   })
 
+  const credentials = yield* Credential.Service
+  // Fork (see FORK.md): the account a check looked at, which a chat may use while another one is the default. None
+  // while its sign-in is not saved yet.
+  const checked = Effect.fnUntraced(function* (state: ClaudeStatus.State) {
+    if (state.type !== "ready") return yield* ctx.integration.connection.active(ClaudeProvider.ID)
+    const folder = ClaudeSubscription.owns(state.configDir) ? state.configDir : undefined
+    const saved = (yield* credentials.list(Integration.ID.make(ClaudeProvider.ID))).findLast(
+      (item) => ClaudeSubscription.configDir(item.value) === folder,
+    )
+    return saved && { type: "credential" as const, id: saved.id, label: saved.label, method: saved.value.type }
+  })
+  // A model can name a folder of its own, which is no saved account.
+  const others = status.others.pipe(
+    Stream.filterEffect((state) =>
+      ClaudeProvider.settings(ctx).pipe(
+        Effect.map(
+          (env) =>
+            ClaudeSubscription.owns(state.configDir) ||
+            state.configDir === ClaudeQueryOptions.withoutDefaultFolder(env, io).CLAUDE_CONFIG_DIR,
+        ),
+      ),
+    ),
+  )
   yield* SubscriptionRef.changes(status.state).pipe(
+    Stream.merge(others),
     Stream.runForEach((state) =>
       Effect.gen(function* () {
         if (state.type === "checking") return
-        const connection = yield* ctx.integration.connection.active(ClaudeProvider.ID)
+        const connection = yield* checked(state)
         if (!connection) return
         const found = problem(state)
         yield* ctx.integration.connection.status({ integrationID: ClaudeProvider.ID, connection, status: found })
         const key = IntegrationConnection.key(connection)
+        const active = yield* ctx.integration.connection.active(ClaudeProvider.ID)
+        if (!active || IntegrationConnection.key(active) !== key) return
         const known = (yield* ctx.storage.get(ClaudeProvider.PROBLEM_KEY)) === key
         if (found && key && !known) yield* ctx.storage.set(ClaudeProvider.PROBLEM_KEY, key)
         if (!found && known) yield* ctx.storage.remove(ClaudeProvider.PROBLEM_KEY)

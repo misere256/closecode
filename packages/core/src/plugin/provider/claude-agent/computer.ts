@@ -19,8 +19,11 @@ const integrationID = Integration.ID.make(ClaudeProvider.ID)
 export interface Interface {
   /** What the last look found, for the sign-ins to describe themselves with. */
   readonly found: () => Found
-  /** The saved account that stands for a session nobody is signed in to any more, if there is one. */
-  readonly emptySession: () => Effect.Effect<Credential.ID | undefined>
+  /**
+   * The saved account a new sign-in renews, if any: the one with its address that has to sign in again, since a working
+   * one is another plan of the same person, or the one that stands for a session nobody is signed in to any more.
+   */
+  readonly renews: (email: string | undefined) => Effect.Effect<Credential.ID | undefined>
 }
 
 interface Found {
@@ -37,6 +40,7 @@ export const make = Effect.fn("ClaudeComputer.make")(function* (
   io: ClaudeIO.Interface,
 ) {
   const credentials = yield* Credential.Service
+  const integrations = yield* Integration.Service
   const bus = yield* Bus.Service
   const state: { found: Found } = { found: { signedIn: false } }
   const connection = ClaudeProvider.settings(ctx).pipe(
@@ -85,10 +89,20 @@ export const make = Effect.fn("ClaudeComputer.make")(function* (
 
   return {
     found: () => state.found,
-    emptySession: Effect.fn("ClaudeComputer.emptySession")(function* () {
-      const session = (yield* credentials.list(integrationID)).find(
-        (item) => item.value.type === "external" && item.value.methodID === SESSION_METHOD_ID,
+    renews: Effect.fn("ClaudeComputer.renews")(function* (email: string | undefined) {
+      const saved = yield* credentials.list(integrationID)
+      const expired = (yield* integrations.get(integrationID))?.connections.flatMap((connection) =>
+        connection.type === "credential" && connection.status ? [connection.id] : [],
       )
+      const same = saved.find(
+        (item) =>
+          item.value.type === "oauth" &&
+          email !== undefined &&
+          item.value.metadata?.email === email &&
+          expired?.includes(item.id),
+      )
+      if (same) return same.id
+      const session = saved.find((item) => item.value.type === "external" && item.value.methodID === SESSION_METHOD_ID)
       // No answer is not "signed out": the account may still work.
       return session && (yield* look()).signedIn === false ? session.id : undefined
     }),

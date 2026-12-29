@@ -323,6 +323,7 @@ describe("Integration", () => {
         Credential.OAuth.make({ type: "oauth", methodID, access, refresh: "refresh", expires: 1 })
       const work = yield* credentials.create({ integrationID, label: "Work", value: token("old") })
       yield* credentials.create({ integrationID, label: "Personal", value: token("other") })
+      const replaced: [string, string | undefined][] = []
       yield* integrations.transform((editor) =>
         editor.method.update({
           integrationID,
@@ -335,6 +336,11 @@ describe("Integration", () => {
               callback: (code: string) => Effect.succeed(token(code)),
             }),
           renews: () => Effect.succeed(work.id),
+          replaced: (previous) =>
+            Effect.gen(function* () {
+              const value = (yield* credentials.get(work.id))?.value
+              replaced.push([previous.access, value?.type === "oauth" ? value.access : undefined])
+            }),
           label: () => "Signed-in name",
         }),
       )
@@ -347,6 +353,8 @@ describe("Integration", () => {
       const saved = yield* credentials.list(integrationID)
       expect(saved).toHaveLength(2)
       expect(saved.at(-1)).toEqual(expect.objectContaining({ id: work.id, label: "Work", value: token("new") }))
+      // What the old sign-in left is discarded once the new one is saved.
+      expect(replaced).toEqual([["old", "new"]])
 
       // The name an account gets when nothing better is known is nobody's choice.
       const name = (yield* integrations.get(integrationID))!.name

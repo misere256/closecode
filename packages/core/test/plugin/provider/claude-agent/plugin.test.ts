@@ -10,6 +10,7 @@ import { ClaudeSessions } from "@opencode/core/plugin/provider/claude-agent/clau
 import { ClaudeStatus } from "@opencode/core/plugin/provider/claude-agent/claude/status"
 import { RequestKind } from "@opencode/core/plugin/provider/claude-agent/language-model/request-kind"
 import { ClaudeSystemPrompt } from "@opencode/core/plugin/provider/claude-agent/language-model/system-prompt"
+import { ClaudeIntegration } from "@opencode/core/plugin/provider/claude-agent/integration"
 import { ClaudeComputer } from "@opencode/core/plugin/provider/claude-agent/computer"
 import { ClaudeProvider } from "@opencode/core/plugin/provider/claude-agent/provider"
 import { ClaudeSubscription } from "@opencode/core/plugin/provider/claude-agent/subscription"
@@ -31,8 +32,8 @@ import { Provider } from "@opencode/core/provider"
 import { Session } from "@opencode/core/session"
 import { SessionInbox } from "@opencode/core/session/inbox"
 import { describe, expect } from "bun:test"
-import { Effect, Option } from "effect"
-import { readdir } from "node:fs/promises"
+import { Effect, Option, SubscriptionRef } from "effect"
+import { access, mkdir, readdir, rm } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { FakeClaude } from "./lib/fake-claude"
@@ -54,6 +55,16 @@ const addPlugin = Effect.fn(function* (io: ClaudeIO.Interface) {
   yield* make(io, registry).effect(host)
   return registry
 })
+
+const subscription = (name: string, configDir = path.join(ClaudeSubscription.root(), name)) =>
+  Credential.OAuth.make({
+    type: "oauth",
+    methodID: ClaudeSubscription.METHOD_ID,
+    access: "",
+    refresh: "",
+    expires: 0,
+    metadata: { email: `${name}@example.com`, configDir },
+  })
 
 const storage = Effect.gen(function* () {
   return PluginHost.storage(yield* KV.Service, ID)
@@ -801,13 +812,71 @@ describe("ClaudeAgentPlugin current sign-in", () => {
       const io = { ...FakeIO.make({ claude: FakeClaude.make([], { probes: true }) }), ...pc.io }
       const host = yield* PluginHost.make(yield* Plugin.Service, ID)
       const pcAccount = yield* ClaudeComputer.make(host, yield* ClaudeStatus.make(io, () => Effect.succeed({})), io)
-      expect(yield* pcAccount.emptySession()).toBeUndefined()
+      expect(yield* pcAccount.renews("me@example.com")).toBeUndefined()
       const session = yield* connect
-      expect(yield* pcAccount.emptySession()).toBe(session.id)
+      expect(yield* pcAccount.renews("me@example.com")).toBe(session.id)
       yield* pc.becomes(undefined)
-      expect(yield* pcAccount.emptySession()).toBeUndefined()
+      expect(yield* pcAccount.renews("me@example.com")).toBeUndefined()
       yield* pc.becomes(true)
-      expect(yield* pcAccount.emptySession()).toBeUndefined()
+      expect(yield* pcAccount.renews("me@example.com")).toBeUndefined()
+    }),
+  )
+
+  it.live("a chat says which account is signed out, and signing in to it again renews that one", () =>
+    Effect.gen(function* () {
+      const claude = FakeClaude.make([FakeClaude.expectStartup({ recording: "startup-logged-out" })])
+      const io = { ...FakeIO.make({ claude }), ...computer(undefined).io }
+      const host = yield* PluginHost.make(yield* Plugin.Service, ID)
+      const credentials = yield* Credential.Service
+      const work = yield* credentials.create({ integrationID, label: "Work", value: subscription("work") })
+      const home = yield* credentials.create({ integrationID, label: "Home", value: subscription("home") })
+      const status = yield* ClaudeStatus.make(io, () => ClaudeProvider.connection(host))
+      const pcAccount = yield* ClaudeComputer.make(host, status, io)
+      yield* ClaudeIntegration.register(host, status, io, pcAccount)
+      const signedOut = Effect.gen(function* () {
+        const integration = yield* (yield* Integration.Service).get(integrationID)
+        return integration?.connections.flatMap((item) => (item.type === "credential" && item.status ? [item.id] : []))
+      })
+      yield* status.refresh()
+      yield* eventually(signedOut, (ids) => ids?.join() === home.id)
+      const state = yield* SubscriptionRef.get(status.state)
+      if (state.type !== "ready") throw new Error("login check did not finish")
+
+      expect(yield* pcAccount.renews("work@example.com")).toBeUndefined()
+      const report = (name: string, account: AccountInfo) =>
+        status.report({
+          type: "ready",
+          probe: { ...state.probe, account },
+          configDir: path.join(ClaudeSubscription.root(), name),
+          fromChat: true,
+        })
+      yield* report("work", state.probe.account)
+      yield* eventually(signedOut, (ids) => ids?.includes(work.id) === true)
+      expect(yield* pcAccount.renews("work@example.com")).toBe(work.id)
+      yield* report("work", { email: "work@example.com", apiProvider: "firstParty" })
+      yield* eventually(signedOut, (ids) => ids?.join() === home.id)
+      expect(yield* pcAccount.renews("work@example.com")).toBeUndefined()
+      claude.check()
+    }),
+  )
+
+  it.live("deletes only the folders made for accounts", () =>
+    Effect.gen(function* () {
+      const root = ClaudeSubscription.root()
+      const own = path.join(root, "own")
+      const nested = path.join(root, "kept", "nested")
+      const outside = path.join(path.dirname(root), "outside")
+      yield* Effect.addFinalizer(() =>
+        Effect.promise(() => Promise.all([path.dirname(nested), outside].map((dir) => rm(dir, { recursive: true })))),
+      )
+      yield* Effect.promise(() => Promise.all([own, nested, outside].map((dir) => mkdir(dir, { recursive: true }))))
+      yield* Effect.forEach([own, nested, outside, root], (dir) => ClaudeSubscription.remove(subscription("me", dir)))
+      const exists = (dir: string) =>
+        access(dir).then(
+          () => true,
+          () => false,
+        )
+      expect(yield* Effect.promise(() => Promise.all([own, nested, outside].map(exists)))).toEqual([false, true, true])
     }),
   )
 

@@ -83,7 +83,7 @@ export const policy = (sessionID: SessionSchema.ID) =>
 /** How often a pause looks at the clock, and at whether it is still wanted. */
 const LOOK_MS = 15_000
 
-/** Waits for the decision's delay. A pause ends sooner when it is called off. */
+/** Waits for the decision's delay. A pause ends sooner when it is called off, or its account works again. */
 export const pause = (decision: Pick<Decision, "delay" | "pause">) =>
   Effect.gen(function* () {
     const end = (yield* Clock.currentTimeMillis) + decision.delay
@@ -94,6 +94,7 @@ export const pause = (decision: Pick<Decision, "delay" | "pause">) =>
       if (left <= 0) return yield* decision.pause.resume
       yield* Effect.sleep(Duration.millis(Math.min(LOOK_MS, left)))
       if (yield* decision.pause.dropped) return
+      if (yield* decision.pause.early) return yield* decision.pause.resume
     }
   })
 

@@ -308,6 +308,40 @@ describe("SessionAccountSwitch", () => {
     }).pipe(Effect.provide(test.layer))
   })
 
+  it.effect("ends the wait once the account is cleared early, not when a full window outlasts its limit", () => {
+    const test = setup(false, { resumes: [{ ...claude1, at: 24 * HOUR }] })
+    return Effect.gen(function* () {
+      const accounts = yield* SessionAccountSwitch.Service
+      test.state.answer = "resume:claude_1"
+      const pause = paused(yield* test.refuse(ses("root")))
+      expect(yield* pause.early).toBe(false)
+      // The 3-hour limit is over; the week is still used up.
+      yield* TestClock.adjust(Duration.hours(4))
+      expect(yield* test.limits.until(id("claude_1"))).toBeUndefined()
+      expect(yield* pause.early).toBe(false)
+      yield* test.limits.mark(id("claude_1"), quota)
+      expect(yield* pause.early).toBe(false)
+      // Another Session's call goes through.
+      yield* yield* accounts.lift(id("claude_1"))
+      expect(yield* pause.early).toBe(true)
+    }).pipe(Effect.provide(test.layer))
+  })
+
+  it.effect("clears a limit when a call succeeds, unless another refusal came meanwhile", () => {
+    const test = setup()
+    return Effect.gen(function* () {
+      const accounts = yield* SessionAccountSwitch.Service
+      yield* test.limits.mark(id("claude_1"), quota)
+      const old = yield* accounts.lift(id("claude_1"))
+      yield* TestClock.adjust(Duration.minutes(1))
+      yield* test.limits.mark(id("claude_1"), quota)
+      yield* old
+      expect(yield* test.limits.until(id("claude_1"))).toBe(3 * HOUR + 60_000)
+      yield* yield* accounts.lift(id("claude_1"))
+      expect(yield* test.limits.until(id("claude_1"))).toBeUndefined()
+    }).pipe(Effect.provide(test.layer))
+  })
+
   it.effect("ends the wait when the user picks another model meanwhile", () => {
     const test = setup(false, { resumes: [{ ...claude1, at: 3 * HOUR }] })
     return Effect.gen(function* () {

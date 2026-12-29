@@ -80,6 +80,8 @@ export type IntegrationOAuthMethodRegistration = {
   readonly label?: (credential: Credential.OAuth) => string | undefined
   /** Fork (see FORK.md): the ID of the saved credential this new sign-in renews, which keeps its ID and label. */
   readonly renews?: (credential: Credential.OAuth) => Effect.Effect<string | undefined>
+  /** Fork (see FORK.md): discards what is left of a sign-in once the one that renews it is saved. */
+  readonly replaced?: (previous: Credential.OAuth) => Effect.Effect<void>
 }
 export type IntegrationMethodRegistration =
   | IntegrationOAuthMethodRegistration

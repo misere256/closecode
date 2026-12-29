@@ -29,6 +29,10 @@ export const DEFAULT_SETTINGS: AccountRotation.Settings = { enabled: true, entri
 export interface Interface {
   /** Sets the credential aside until the limit the provider refused it for lifts. */
   readonly mark: (credentialID: Credential.ID, reason: AIError["reason"]) => Effect.Effect<void>
+  /** The credential works again before its limit was to lift. With `end`, only while its limit is still that one. */
+  readonly clear: (credentialID: Credential.ID, end?: number) => Effect.Effect<void>
+  /** When the credential was last cleared, in ms since the epoch. */
+  readonly cleared: (credentialID: Credential.ID) => number | undefined
   /** When the credential's limit lifts, in ms since the epoch, or undefined when it is not set aside. */
   readonly until: (credentialID: Credential.ID) => Effect.Effect<number | undefined>
   /** The rotation order and switches the user saved. */
@@ -43,6 +47,8 @@ export interface Interface {
 /** The account and model that served a Session's last step. */
 export interface Served {
   readonly credentialID: Credential.ID
+  /** The Session's own account, which another one may have stood in for. */
+  readonly own?: Credential.ID
   readonly model: string
   /** What the Session asked for then: another model or account picked since makes this record void. */
   readonly basis: string
@@ -54,11 +60,15 @@ export class Service extends Context.Service<Service, Interface>()("@opencode/Ac
 /** Settings are kept in `file` and limits in `limitsFile`; both stay in memory without one. */
 export const make = (file?: string, limitsFile?: string): Interface => {
   const limited = new Map<string, number>(limitsFile === undefined ? [] : readLimits(limitsFile))
+  const cleared = new Map<string, number>()
   let saved: AccountRotation.Settings | undefined
   const read = () => {
     if (saved) return saved
     saved = file === undefined ? DEFAULT_SETTINGS : (readSettings(file) ?? DEFAULT_SETTINGS)
     return saved
+  }
+  const persist = (now: number) => {
+    if (limitsFile !== undefined) write(limitsFile, Object.fromEntries([...limited].filter((item) => item[1] > now)))
   }
   return {
     needImages: new Set(),
@@ -67,9 +77,18 @@ export const make = (file?: string, limitsFile?: string): Interface => {
       const now = yield* Clock.currentTimeMillis
       const end = Math.max(limitEnd(reason, now), limited.get(credentialID) ?? 0)
       limited.set(credentialID, end)
-      if (limitsFile !== undefined) write(limitsFile, Object.fromEntries([...limited].filter((item) => item[1] > now)))
+      persist(now)
       yield* Effect.logInfo("account set aside until its limit lifts", { credentialID, until: new Date(end) })
     }),
+    clear: Effect.fn("AccountLimits.clear")(function* (credentialID, end) {
+      if (end !== undefined && limited.get(credentialID) !== end) return
+      const now = yield* Clock.currentTimeMillis
+      cleared.set(credentialID, now)
+      if (!limited.delete(credentialID)) return
+      persist(now)
+      yield* Effect.logInfo("account available before its limit was to lift", { credentialID })
+    }),
+    cleared: (credentialID) => cleared.get(credentialID),
     until: Effect.fn("AccountLimits.until")(function* (credentialID) {
       const now = yield* Clock.currentTimeMillis
       const end = limited.get(credentialID)

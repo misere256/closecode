@@ -38,11 +38,28 @@ export const Settings = Schema.Struct({
   /** Whether accounts take over from one another at all. An agent with accounts of its own goes through those anyway. */
   enabled: Schema.Boolean,
   entries: Schema.Array(Setting),
-  /** An agent left out follows the general order. Unset, the agents already saved stay as they are. */
+  /** An agent left out, or without accounts, follows the general order. */
   agents: optional(Agents),
   /** Whether agents working for another share the work out over the free accounts. On when unset. */
   spread: optional(Schema.Boolean),
+  /** The models the user hid from the model menus. An account serves with one only when it was chosen for it. */
+  hidden: optional(Schema.Array(Ref)),
 }).annotate({ identifier: "AccountRotation.Settings" })
+
+/** A change to the settings. Whatever is left out stays as it is. */
+export interface Update extends Schema.Schema.Type<typeof Update> {}
+export const Update = Schema.Struct({
+  enabled: optional(Schema.Boolean),
+  /** The accounts in their new order. The accounts saved before and left out come after them. */
+  entries: optional(Schema.Array(Setting)),
+  /**
+   * The accounts of the agents named here; `null` forgets an agent. A project's agent given none follows the general
+   * order, where a forgotten one takes the accounts of the user's agent of the same name.
+   */
+  agents: optional(Schema.Record(Schema.String, Schema.NullOr(Schema.Array(AgentChoice)))),
+  spread: optional(Schema.Boolean),
+  hidden: optional(Schema.Array(Ref)),
+}).annotate({ identifier: "AccountRotation.Update" })
 
 /** A model an account can serve a Session with. */
 export interface ModelChoice extends Schema.Schema.Type<typeof ModelChoice> {}
@@ -70,6 +87,8 @@ export const Entry = Schema.Struct({
   limitedUntil: optional(Schema.Finite),
   /** The account waits for the user to sign in again, so it cannot take over. */
   needsAuth: optional(Schema.Boolean),
+  /** The account signs in otherwise than its provider's default account, so it serves only once it is that one. */
+  needsDefault: optional(Schema.Boolean),
 }).annotate({ identifier: "AccountRotation.Entry" })
 
 export interface Info extends Schema.Schema.Type<typeof Info> {}
@@ -80,6 +99,7 @@ export const Info = Schema.Struct({
   /** What stands for the open project in the keys of `agents`. */
   project: Schema.String,
   spread: Schema.Boolean,
+  hidden: Schema.Array(Ref),
   /** The models each provider's accounts can serve with, per integration ID. */
   models: Schema.Record(Schema.String, Schema.Array(ModelChoice)),
 }).annotate({ identifier: "AccountRotation.Info" })

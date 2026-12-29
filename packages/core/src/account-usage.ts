@@ -13,6 +13,7 @@ import { makeLocationNode } from "@opencode/util/effect/app-node"
 import { httpClient } from "@opencode/util/effect/app-node-platform"
 import { Clock, Context, Duration, Effect, Fiber, Layer, Option, Schema, Scope } from "effect"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
+import { AccountLimits } from "./account-limits.js"
 import { Integration } from "./integration.js"
 import { KV } from "./kv.js"
 
@@ -33,7 +34,10 @@ export interface Interface {
   readonly list: () => Effect.Effect<Entry[]>
   /** Asks about the credentials nothing is known of, once, and waits a moment for the answers still on their way. */
   readonly settle: () => Effect.Effect<void>
-  /** Asks the credential's provider what it has used, when the provider has a way to. */
+  /**
+   * Asks the credential's provider what it has used, when the provider has a way to. The user asked: an answer that
+   * shows room ends the limit the credential was set aside for.
+   */
   readonly read: (credentialID: Credential.ID) => Effect.Effect<void>
   /** Lets a plugin ask for the accounts of an integration, at most once per `every` after their calls. */
   readonly reader: (
@@ -64,6 +68,7 @@ const decodeKnown = Schema.decodeUnknownOption(Known)
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
+    const limits = yield* AccountLimits.Service
     const integrations = yield* Integration.Service
     const http = yield* HttpClient.HttpClient
     const kv = yield* KV.Service
@@ -131,7 +136,7 @@ export const layer = Layer.effect(
       }),
     })
 
-    const read = Effect.fn("AccountUsage.read")(function* (credentialID: Credential.ID) {
+    const update = Effect.fn("AccountUsage.update")(function* (credentialID: Credential.ID) {
       const found = (yield* connections()).find((item) => item.credentialID === credentialID)
       const reader = found && readers.get(found.integrationID)
       if (!found || !reader) return
@@ -139,12 +144,13 @@ export const layer = Layer.effect(
       const value = yield* integrations.connection.resolve(found.connection).pipe(Effect.orElseSucceed(() => undefined))
       const report = value && (yield* reader.read(value))
       if (report) yield* record(credentialID, report)
+      return report
     })
 
     // One question at a time for each account, answered whether or not what asked it is still there.
     const start = Effect.fnUntraced(function* (credentialID: Credential.ID) {
       if (open.has(credentialID)) return
-      const fiber = yield* read(credentialID).pipe(Effect.forkIn(scope))
+      const fiber = yield* update(credentialID).pipe(Effect.asVoid, Effect.forkIn(scope))
       open.set(credentialID, fiber)
       fiber.addObserver(() => open.delete(credentialID))
     }, Effect.uninterruptible)
@@ -199,7 +205,11 @@ export const layer = Layer.effect(
         )
         return entries.flat()
       }),
-      read,
+      // Only when the user asks: the usage a provider reports lags behind the refusal of a per-minute limit.
+      read: Effect.fn("AccountUsage.read")(function* (credentialID) {
+        const report = yield* update(credentialID)
+        if (report && hasRoom(report)) yield* limits.clear(credentialID)
+      }),
     })
   }),
 )
@@ -207,8 +217,14 @@ export const layer = Layer.effect(
 export const node = makeLocationNode({
   service: Service,
   layer,
-  deps: [Integration.node, KV.node, httpClient],
+  deps: [AccountLimits.node, Integration.node, KV.node, httpClient],
 })
+
+const hasRoom = (report: Report) => {
+  if (report.balances) return report.balances.some((balance) => balance.total > 0)
+  const windows = report.windows ?? []
+  return windows.length > 0 && windows.every((window) => window.usedPercent < 100)
+}
 
 const sourceOf = (known: typeof Known.Type): Entry["source"] => {
   if (known.balances) return "balance"

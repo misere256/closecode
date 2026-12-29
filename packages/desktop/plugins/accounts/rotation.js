@@ -31,6 +31,9 @@ module.exports = function install(env) {
 
     // `phase`: idle (nothing read yet), loading, ready, failed. `info`: the server's rotation. `saving`: a save runs.
     const store = { phase: "idle", info: null, error: null, readAt: 0, saving: false, dragging: null };
+    // Counts the saves: an answer read before one would show the order it replaced.
+    let turn = 0;
+    let sharing = false;
     let disposed = false;
     ctx.Disposing.Connect(() => {
         disposed = true;
@@ -54,12 +57,13 @@ module.exports = function install(env) {
         store.phase = store.info ? "ready" : "loading";
         store.readAt = Date.now();
         redraw();
+        const started = turn;
         const res = await Server.RequestAsync("GET", "/api/experimental/rotation");
-        if (disposed) {
+        if (disposed || started !== turn) {
             return;
         }
         if (res && res.ok && res.json && res.json.data) {
-            store.info = res.json.data;
+            shown(res.json.data);
             store.phase = "ready";
             store.error = null;
         } else if (!store.info) {
@@ -69,29 +73,30 @@ module.exports = function install(env) {
         redraw();
     }
 
-    // Saves `next` (the whole rotation), shown at once and rolled back when the server refuses it.
-    async function save(next) {
+    // The page and the rest of the plugin show the same limits.
+    function shown(info) {
+        store.info = info;
+        env.dispatch({ type: "rotation.loaded", server: currentServer(), info });
+    }
+
+    // Saves `patch` (the parts of the rotation that change), shown at once and rolled back when the server refuses it.
+    async function save(patch) {
         const previous = store.info;
-        store.info = next;
+        store.info = Object.assign({}, previous, patch);
         store.saving = true;
+        turn += 1;
         redraw();
-        const res = await Server.RequestAsync("PUT", "/api/experimental/rotation", {
-            enabled: next.enabled,
-            spread: next.spread,
-            entries: next.entries.map((entry) => {
-                const setting = { credentialID: entry.credentialID, enabled: entry.enabled };
-                if (entry.model) {
-                    setting.model = entry.model;
-                }
-                return setting;
-            }),
-        });
+        const body = !patch.entries ? patch : {
+            entries: patch.entries.map((entry) => Object.assign({ credentialID: entry.credentialID, enabled: entry.enabled }, entry.model ? { model: entry.model } : {})),
+        };
+        const res = await Server.RequestAsync("PUT", "/api/experimental/rotation", body);
         store.saving = false;
+        turn += 1;
         if (disposed) {
             return;
         }
         if (res && res.ok && res.json && res.json.data) {
-            store.info = res.json.data;
+            shown(res.json.data);
         } else {
             store.info = previous;
             Toast.Error(I18n.T("rotationSaveFailed"), failure(res));
@@ -99,9 +104,23 @@ module.exports = function install(env) {
         redraw();
     }
 
-    function withEntries(entries) {
-        return Object.assign({}, store.info, { entries });
-    }
+    // Tells the server which models are switched off in Settings › Models: an account that takes over passes over them.
+    env.shareHidden = async () => {
+        const server = currentServer();
+        const saved = machine.hidden(state, server);
+        const wanted = saved && !sharing ? models.hidden(saved) : null;
+        const list = (refs) => refs.map(models.keyOf).sort().join();
+        if (!wanted || list(wanted) === list(saved)) {
+            return;
+        }
+        sharing = true;
+        const res = await Server.RequestAsync("PUT", "/api/experimental/rotation", { hidden: wanted });
+        sharing = false;
+        if (res && res.ok && res.json && res.json.data) {
+            env.dispatch({ type: "rotation.loaded", server, info: res.json.data });
+        }
+    };
+    ctx.GetService("Models").Changed.Connect(() => task.spawn(env.shareHidden));
 
     function move(from, to) {
         const entries = store.info.entries.slice();
@@ -110,7 +129,7 @@ module.exports = function install(env) {
         }
         const [entry] = entries.splice(from, 1);
         entries.splice(to, 0, entry);
-        task.spawn(() => save(withEntries(entries)));
+        task.spawn(() => save({ entries }));
     }
 
     function update(index, patch) {
@@ -119,7 +138,7 @@ module.exports = function install(env) {
         if (patch.model === null) {
             delete entries[index].model;
         }
-        task.spawn(() => save(withEntries(entries)));
+        task.spawn(() => save({ entries }));
     }
 
     // A dragged account dropped on another one: before or after it, as the pointer says.
@@ -249,6 +268,7 @@ module.exports = function install(env) {
         const busy = store.saving;
         const dragged = store.dragging === entry.credentialID;
         const problem = problemOf(entry);
+        const note = problem != null ? problem : entry.needsDefault ? I18n.T("rotationNeedsDefaultHelp") : null;
         const rankW = count > 9 ? 16 : 8;
         const step = (key, icon, label, to) => ui.iconButton({
             key: `rotation-${key}-${entry.credentialID}`,
@@ -314,7 +334,7 @@ module.exports = function install(env) {
             opacity: dragged ? 0.5 : entry.enabled ? 1 : 0.7,
         }, [
             head,
-            problem != null ? ui.col({ w: "full", pl: 60 + rankW }, [ui.text(problem, Object.assign({}, DETAIL, { truncate: false, wrap: true, w: "full" }))]) : null,
+            note != null ? ui.col({ w: "full", pl: 60 + rankW }, [ui.text(note, Object.assign({}, DETAIL, { truncate: false, wrap: true, w: "full" }))]) : null,
         ]);
         return ui.dropZone({
             key: `rotation-drop-${entry.credentialID}`,
@@ -387,7 +407,7 @@ module.exports = function install(env) {
                         label: I18n.T("rotationEnabled"),
                         checked: info.enabled,
                         disabled: store.saving,
-                        onChange: (event) => task.spawn(() => save(Object.assign({}, info, { enabled: event != null && event.checked === true }))),
+                        onChange: (event) => task.spawn(() => save({ enabled: event != null && event.checked === true })),
                     }),
                 ),
                 ui.settingsRow(
@@ -401,7 +421,7 @@ module.exports = function install(env) {
                         label: I18n.T("rotationSpread"),
                         checked: info.spread,
                         disabled: store.saving,
-                        onChange: (event) => task.spawn(() => save(Object.assign({}, info, { spread: event != null && event.checked === true }))),
+                        onChange: (event) => task.spawn(() => save({ spread: event != null && event.checked === true })),
                     }),
                 ),
             ]),

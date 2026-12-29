@@ -3469,12 +3469,14 @@ export type ExperimentalRotationGetOutput = {
       readonly model?: Model.Ref | undefined
       readonly limitedUntil?: number | undefined
       readonly needsAuth?: boolean | undefined
+      readonly needsDefault?: boolean | undefined
     }>
     readonly agents: {
       readonly [x: string]: ReadonlyArray<{ readonly credentialID: Credential.ID; readonly model: Model.Ref }>
     }
     readonly project: string
     readonly spread: boolean
+    readonly hidden: ReadonlyArray<Model.Ref>
     readonly models: {
       readonly [x: string]: ReadonlyArray<{
         readonly ref: Model.Ref
@@ -3490,16 +3492,21 @@ export type ExperimentalRotationGetOperation<E = never> = (
 
 export type ExperimentalRotationUpdateInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
-  readonly enabled: boolean
-  readonly entries: ReadonlyArray<{
-    readonly credentialID: Credential.ID
-    readonly enabled: boolean
-    readonly model?: Model.Ref | undefined
-  }>
+  readonly enabled?: boolean | undefined
+  readonly entries?:
+    | ReadonlyArray<{
+        readonly credentialID: Credential.ID
+        readonly enabled: boolean
+        readonly model?: Model.Ref | undefined
+      }>
+    | undefined
   readonly agents?:
-    | { readonly [x: string]: ReadonlyArray<{ readonly credentialID: Credential.ID; readonly model: Model.Ref }> }
+    | {
+        readonly [x: string]: ReadonlyArray<{ readonly credentialID: Credential.ID; readonly model: Model.Ref }> | null
+      }
     | undefined
   readonly spread?: boolean | undefined
+  readonly hidden?: ReadonlyArray<Model.Ref> | undefined
 }
 export type ExperimentalRotationUpdateOutput = {
   readonly location: Location.PublicRef
@@ -3515,12 +3522,14 @@ export type ExperimentalRotationUpdateOutput = {
       readonly model?: Model.Ref | undefined
       readonly limitedUntil?: number | undefined
       readonly needsAuth?: boolean | undefined
+      readonly needsDefault?: boolean | undefined
     }>
     readonly agents: {
       readonly [x: string]: ReadonlyArray<{ readonly credentialID: Credential.ID; readonly model: Model.Ref }>
     }
     readonly project: string
     readonly spread: boolean
+    readonly hidden: ReadonlyArray<Model.Ref>
     readonly models: {
       readonly [x: string]: ReadonlyArray<{
         readonly ref: Model.Ref
@@ -3531,7 +3540,7 @@ export type ExperimentalRotationUpdateOutput = {
   }
 }
 export type ExperimentalRotationUpdateOperation<E = never> = (
-  input: ExperimentalRotationUpdateInput,
+  input?: ExperimentalRotationUpdateInput,
 ) => Effect.Effect<ExperimentalRotationUpdateOutput, E>
 
 export interface ExperimentalRotationApi<E = never> {

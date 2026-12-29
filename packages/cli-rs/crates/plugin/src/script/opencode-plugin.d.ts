@@ -1044,6 +1044,7 @@ declare module "opencode:plugin" {
     model?: ModelRef
     limitedUntil?: number
     needsAuth?: boolean
+    needsDefault?: boolean
   }
 
   export type AccountRotationInfo = {
@@ -1052,12 +1053,14 @@ declare module "opencode:plugin" {
     agents: Record<string, AccountRotationAgentChoice[]>
     project: string
     spread: boolean
+    hidden: ModelRef[]
     models: Record<string, AccountRotationModelChoice[]>
   }
 
   export type AccountRotationModelChoice = {
     ref: ModelRef
     name: string
+    variants: string[]
   }
 
   export type AccountRotationSetting = {
@@ -1083,6 +1086,7 @@ declare module "opencode:plugin" {
 
   export type AccountUsageWindow = {
     kind: string
+    model?: string
     usedPercent: number
     windowMinutes?: number
     resetsAt?: number
@@ -5714,12 +5718,13 @@ declare module "opencode:plugin" {
           location: LocationPublicRef
           data: AccountRotationInfo
         }>
-        update: (input: {
+        update: (input?: {
           location?: { directory?: string }
-          enabled: boolean
-          entries: AccountRotationSetting[]
-          agents?: Record<string, AccountRotationAgentChoice[]>
+          enabled?: boolean
+          entries?: AccountRotationSetting[]
+          agents?: Record<string, AccountRotationAgentChoice[] | null>
           spread?: boolean
+          hidden?: ModelRef[]
         }) => Promise<{
           location: LocationPublicRef
           data: AccountRotationInfo

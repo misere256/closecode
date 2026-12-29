@@ -69,6 +69,7 @@ const requests: LLMRequest[] = []
 const options: Array<StreamOptions | undefined> = []
 let account = "account_1"
 let limited: string[] = []
+const asides: Array<boolean | undefined> = []
 let instruction: string | Instructions.Unavailable = "Initial context"
 const sessionID = SessionSchema.ID.make("ses_generate_test")
 
@@ -100,9 +101,10 @@ const client = TestAI.layer({
 })
 const models = Layer.mock(SessionRunnerModel.Service)({
   select: (session) => Effect.fail(new SessionRunnerModel.ModelNotSelectedError({ sessionID: session.id })),
-  resolve: () =>
-    Effect.sync(() =>
-      SessionRunnerModel.resolved(model, {
+  resolve: (_session, _available, request) =>
+    Effect.sync(() => {
+      asides.push(request.aside)
+      return SessionRunnerModel.resolved(model, {
         credentialID: Credential.ID.make(account),
         capabilities: { tools: true, input: ["text", "image"], output: ["text"] },
         cost: [
@@ -113,8 +115,8 @@ const models = Layer.mock(SessionRunnerModel.Service)({
           },
         ],
         limit: { context: 200_000, output: 32_000 },
-      }),
-    ),
+      })
+    }),
 })
 const builtins = Layer.mock(InstructionBuiltIns.Service, {
   load: () =>
@@ -558,6 +560,20 @@ it.effect("includes the selected skill and rejects unknown skills before generat
     const error = yield* generate(Skill.ID.make("missing")).pipe(Effect.flip)
     expect(error).toMatchObject({ _tag: "Session.SkillNotFoundError", skill: "missing" })
     expect(requests).toHaveLength(1)
+  }),
+)
+
+it.effect("keeps a request on another model than the Session's apart from its conversation", () =>
+  Effect.gen(function* () {
+    asides.length = 0
+    const { session, instances } = yield* setup
+    const other = { id: ID.make("other"), providerID: Provider.ID.make("test") }
+    yield* Effect.forEach([undefined, other], (model) =>
+      SessionGenerate.generate({ session, prompt: "Is it safe?", history: false, ...(model ? { model } : {}) }).pipe(
+        Effect.provideService(Instance.Service, instances),
+      ),
+    )
+    expect(asides).toEqual([false, true])
   }),
 )
 

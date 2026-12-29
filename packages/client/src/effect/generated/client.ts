@@ -2663,15 +2663,16 @@ const EndpointExperimentalRotationGet = (raw: RawClient["server.rotation"]) => (
   )
 
 const EndpointExperimentalRotationUpdate =
-  (raw: RawClient["server.rotation"]) => (input: ExperimentalRotationUpdateInput) =>
+  (raw: RawClient["server.rotation"]) => (input?: ExperimentalRotationUpdateInput) =>
     preserveEffect<ExperimentalRotationUpdateOutput>()(
       raw["rotation.update"]({
-        query: { location: input["location"] },
+        query: { location: input?.["location"] },
         payload: {
-          enabled: input["enabled"],
-          entries: input["entries"],
-          agents: input["agents"],
-          spread: input["spread"],
+          enabled: input?.["enabled"],
+          entries: input?.["entries"],
+          agents: input?.["agents"],
+          spread: input?.["spread"],
+          hidden: input?.["hidden"],
         },
       }).pipe(Effect.mapError(mapClientError)),
     )

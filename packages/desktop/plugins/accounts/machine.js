@@ -8,10 +8,13 @@
 //   failed, and waiting (a read again is scheduled because the list lacked an integration).
 // - `sessions`: per server and session, the accounts the session pins
 //   (`opencode_fork.accounts` in its metadata, `packages/core/src/session/account.ts`).
-// - `served`: per server and session, the credential that served its last step.
-// - `limited`: per server and credential, when a provider refused it for a limit.
+// - `served`: per server and session, the credential that served its last step, and the account chosen
+//   for the session then (null when it was not known).
+// - `rotation`: per server, what it says of each account in `GET /api/experimental/rotation` (when its limit
+//   lifts, whether it serves only as the default account) and the hidden models it was told of.
+// - `told`: per server and credential, a limit the user was told of already.
 // - `moving`: per server and session, the limited credential the server is moving the session's step
-//   away from (core retries at once on another account, `packages/core/src/account-limits.ts`), until
+//   away from (core retries at once on another account, `packages/core/src/account-rotation.ts`), until
 //   the next step starts and names the account that took over.
 
 const machine = {};
@@ -19,8 +22,6 @@ const machine = {};
 // Must match `SessionAccount.METADATA_KEY` in `packages/core/src/session/account.ts`.
 machine.METADATA_KEY = "opencode_fork.accounts";
 machine.REQUEST_TIMEOUT = 15;
-// A limit the provider gave no reset time for is assumed to last this long.
-machine.DEFAULT_LIMIT_MS = 60 * 60 * 1000;
 // A retry scheduled sooner than this after a limit is core moving the step to another account; a
 // later one is core waiting for the limit to lift because no other account was free.
 machine.MOVE_WINDOW_MS = 5000;
@@ -37,7 +38,7 @@ machine.USAGE_FIRST_MS = 10 * 1000;
 machine.WARN_FROM = 80;
 
 machine.new = function () {
-    return { integrations: {}, sessions: {}, served: {}, limited: {}, moving: {}, usage: {}, dialog: { kind: "closed" }, attempt: 0 };
+    return { integrations: {}, sessions: {}, served: {}, rotation: {}, told: {}, moving: {}, usage: {}, dialog: { kind: "closed" }, attempt: 0 };
 };
 
 machine.key = function (server, id) {
@@ -158,26 +159,44 @@ machine.current = function (state, server, session, integration, list) {
     return { account: found || accounts[0], pinned: found != null };
 };
 
-// The account that served the session's last step in place of its limited chosen account, of any
-// provider, while that account is free itself, or null.
+// The account, of any provider, that served the session's last step in place of the one still chosen for it, while it
+// is free itself, or null. It took over from a limited account, was given to the session's agent, or shares its work.
 machine.standIn = function (state, server, session, integration, list, now) {
     const served = state.served[machine.key(server, session)];
+    const current = machine.current(state, server, session, integration, list);
+    if (!served || !current || served.credential === current.account.id || machine.limitedUntil(state, server, served.credential, now) != null) {
+        return null;
+    }
+    // Another account picked since serves the next step, unless it is limited.
+    if (served.chosen !== current.account.id && machine.limitedUntil(state, server, current.account.id, now) == null) {
+        return null;
+    }
     // The account standing in may belong to another provider: the rotation crosses providers.
     let found = null;
-    for (const id of Object.keys(list || {})) {
-        found = found || (served ? list[id].accounts.find((a) => a.id === served) : null) || null;
-    }
-    const current = machine.current(state, server, session, integration, list);
-    if (!found || !current || found.id === current.account.id || machine.limitedUntil(state, server, found.id, now) != null) {
-        return null;
+    for (const id of Object.keys(list)) {
+        found = found || list[id].accounts.find((a) => a.id === served.credential) || null;
     }
     return found;
 };
 
 // When the credential's limit lifts, in ms since the epoch, or null when it is not limited.
 machine.limitedUntil = function (state, server, credential, now) {
-    const entry = state.limited[machine.key(server, credential)];
-    return entry && entry.until > now ? entry.until : null;
+    const entry = state.rotation[server];
+    const account = entry && entry.accounts[credential];
+    return account && account.until > now ? account.until : null;
+};
+
+// Whether the account serves only once it is its provider's default one.
+machine.needsDefault = function (state, server, credential) {
+    const entry = state.rotation[server];
+    const account = entry && entry.accounts[credential];
+    return account != null && account.needsDefault;
+};
+
+// The hidden models the server was told of, or null while its answer is awaited.
+machine.hidden = function (state, server) {
+    const entry = state.rotation[server];
+    return entry ? entry.hidden : null;
 };
 
 machine.step = function (state, event) {
@@ -201,6 +220,7 @@ machine.step = function (state, event) {
                 directory: event.directory,
             };
             effects.push({ type: "fetch-integrations", attempt, server: event.server, directory: event.directory });
+            stepRotation(state, { type: "rotation.fetch", server: event.server, force: event.force }, effects);
             break;
         }
         case "integrations.loaded": {
@@ -250,6 +270,7 @@ machine.step = function (state, event) {
                 state.integrations[key] = { kind: "loading", attempt, list: entry.list, tries: 0, server: entry.server, directory: entry.directory };
                 effects.push({ type: "fetch-integrations", attempt, server: entry.server, directory: entry.directory });
             }
+            stepRotation(state, { type: "rotation.fetch", server: event.server, force: true }, effects);
             break;
         }
         case "session.fetch": {
@@ -325,11 +346,19 @@ machine.step = function (state, event) {
             const moving = state.moving[key];
             delete state.moving[key];
             if (typeof event.credential === "string" && event.credential !== "") {
-                state.served[key] = event.credential;
+                state.served[key] = { credential: event.credential, chosen: event.chosen };
                 if (moving && moving.from !== event.credential) {
                     effects.push({ type: "toast-moved", server: event.server, from: moving.from, to: event.credential });
-                    effects.push({ type: "redraw" });
                 }
+                effects.push({ type: "redraw" });
+            }
+            break;
+        }
+        case "step.ended": {
+            // An account that served a call is not limited any more.
+            const served = state.served[machine.key(event.server, event.session)];
+            if (served && machine.limitedUntil(state, event.server, served.credential, event.now) != null) {
+                stepRotation(state, { type: "rotation.fetch", server: event.server, force: true }, effects);
             }
             break;
         }
@@ -337,18 +366,18 @@ machine.step = function (state, event) {
             if (!machine.isLimit(event.error)) {
                 break;
             }
-            const credential = state.served[machine.key(event.server, event.session)];
-            if (!credential) {
+            const served = state.served[machine.key(event.server, event.session)];
+            if (!served) {
                 break;
             }
-            const wait = typeof event.error.retryAfterMs === "number" ? event.error.retryAfterMs : machine.DEFAULT_LIMIT_MS;
+            const credential = served.credential;
             const ckey = machine.key(event.server, credential);
-            const known = state.limited[ckey];
-            state.limited[ckey] = { until: event.now + wait };
+            stepRotation(state, { type: "rotation.fetch", server: event.server, force: true }, effects);
             const moving = typeof event.retryAt === "number" && event.retryAt - event.now < machine.MOVE_WINDOW_MS;
             if (moving) {
                 state.moving[machine.key(event.server, event.session)] = { from: credential };
-            } else if (!known || known.until <= event.now) {
+            } else if (!state.told[ckey] && machine.limitedUntil(state, event.server, credential, event.now) == null) {
+                state.told[ckey] = true;
                 effects.push({
                     type: "toast-limit",
                     server: event.server,
@@ -357,11 +386,11 @@ machine.step = function (state, event) {
                     retryAt: typeof event.retryAt === "number" ? event.retryAt : null,
                 });
             }
-            effects.push({ type: "redraw" });
             break;
         }
         case "server.reset": {
-            for (const map of [state.integrations, state.sessions, state.served, state.moving, state.usage]) {
+            delete state.rotation[event.server];
+            for (const map of [state.integrations, state.sessions, state.served, state.told, state.moving, state.usage]) {
                 for (const key of Object.keys(map)) {
                     if (key.startsWith(`${event.server}\n`)) {
                         delete map[key];
@@ -375,11 +404,56 @@ machine.step = function (state, event) {
             break;
         }
         default:
+            stepRotation(state, event, effects);
             stepUsage(state, event, effects);
             stepDialog(state, event, effects);
     }
     return effects;
 };
+
+// What the server says of the accounts of its rotation. `attempt` is the read under way, or null, and `again` whether
+// something changed since it started.
+function stepRotation(state, event, effects) {
+    const entry = state.rotation[event.server];
+    switch (event.type) {
+        case "rotation.fetch": {
+            if (entry && entry.attempt != null) {
+                entry.again = entry.again || event.force === true;
+                break;
+            }
+            if (entry && !event.force) {
+                break;
+            }
+            const attempt = ++state.attempt;
+            state.rotation[event.server] = Object.assign({ accounts: {}, hidden: null }, entry, { attempt, again: false });
+            effects.push({ type: "fetch-rotation", attempt, server: event.server });
+            break;
+        }
+        case "rotation.loaded": {
+            // An answer of the settings page counts too: it has no attempt.
+            if (event.attempt != null && (!entry || entry.attempt !== event.attempt)) {
+                break;
+            }
+            const next = Object.assign({ accounts: {}, hidden: null, again: false }, entry, event.attempt != null ? { attempt: null } : {});
+            state.rotation[event.server] = next;
+            if (event.info) {
+                next.accounts = {};
+                for (const item of event.info.entries) {
+                    next.accounts[item.credentialID] = { until: item.limitedUntil || 0, needsDefault: item.needsDefault === true };
+                    if (!item.limitedUntil) {
+                        delete state.told[machine.key(event.server, item.credentialID)];
+                    }
+                }
+                next.hidden = event.info.hidden || null;
+                effects.push({ type: "share-hidden" }, { type: "redraw" });
+            }
+            if (event.attempt != null && next.again) {
+                stepRotation(state, { type: "rotation.fetch", server: event.server, force: true }, effects);
+            }
+            break;
+        }
+    }
+}
 
 // Usage, per server and folder: loading, ready or failed, each keeping the last entries read
 // (credential id -> `AccountUsage.Entry`). `gen` names the one scheduled re-read that counts, so a
@@ -427,6 +501,8 @@ function stepUsage(state, event, effects) {
                 if (!after || (before && before.updatedAt === after.updatedAt)) {
                     effects.push({ type: "toast-usage-failed" });
                 }
+                // The server ends the account's limit when the answer shows room.
+                stepRotation(state, { type: "rotation.fetch", server: entry.server, force: true }, effects);
             }
             const known = Object.keys(state.usage[key].entries).length > 0;
             effects.push({

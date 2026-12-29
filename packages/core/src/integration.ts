@@ -101,6 +101,8 @@ export interface OAuthImplementation {
    * names the account (a Session's pin, the rotation, an agent) still does.
    */
   readonly renews?: (credential: Credential.OAuth) => Effect.Effect<Credential.ID | undefined>
+  /** Fork (see FORK.md): discards what is left of a sign-in once the one that renews it is saved. */
+  readonly replaced?: (previous: Credential.OAuth) => Effect.Effect<void>
 }
 
 export interface KeyImplementation {
@@ -594,6 +596,7 @@ const layer = Layer.effect(
             const own = saved?.label === state.get().integrations.get(attempt.integrationID)?.ref.name
             const label = attempt.label ?? (own ? implementation?.label?.(exit.value) : undefined)
             yield* credentials.update(renewed, { value: exit.value, ...(label === undefined ? {} : { label }) })
+            if (saved?.value.type === "oauth") yield* implementation?.replaced?.(saved.value) ?? Effect.void
             return yield* reselect(attempt.integrationID, renewed)
           }
           // A shared sign-in has one account: signing in again replaces it.

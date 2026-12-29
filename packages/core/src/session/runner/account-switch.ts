@@ -32,6 +32,8 @@ export interface Pause {
   readonly delay: number
   /** Whether the user picked another model or account meanwhile, which ends the wait. */
   readonly dropped: Effect.Effect<boolean>
+  /** Whether the account waited for turned out to work again already. */
+  readonly early: Effect.Effect<boolean>
   /** Hands the Session to the account waited for. */
   readonly resume: Effect.Effect<void>
 }
@@ -61,6 +63,8 @@ export interface Interface {
     readonly model: Model.Ref
     readonly reason: AIError["reason"]
   }) => Refused
+  /** To run once a call on this account succeeded: the limit it had before the call is over. */
+  readonly lift: (credentialID: Credential.ID | undefined) => Effect.Effect<Effect.Effect<void>>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/SessionAccountSwitch") {}
@@ -171,6 +175,11 @@ export const layer = Layer.effect(
           yield* record(sessionID, undefined)
           return true
         }),
+        // Told by the clearing, not by the limit being over: a full window may outlast the limit.
+        early: Effect.gen(function* () {
+          const cleared = limits.cleared(choice.credentialID)
+          return cleared !== undefined && cleared >= now && (yield* limits.until(choice.credentialID)) === undefined
+        }),
         resume: Effect.gen(function* () {
           resumed.set(sessionID, { credentialID: choice.credentialID, at: yield* Clock.currentTimeMillis })
           yield* record(sessionID, undefined)
@@ -275,9 +284,11 @@ export const layer = Layer.effect(
       refused: ({ sessionID, credentialID, model, reason }) => ({
         rotate: Effect.gen(function* () {
           const agent = yield* agents.select((yield* store.get(sessionID))?.agent)
+          const own = limits.served.get(sessionID)?.own
           return yield* rotation.rotate(credentialID, reason, {
             images: limits.needImages.has(sessionID),
             agent: agent.id,
+            ...(own === undefined ? {} : { own }),
           })
         }),
         choose: {
@@ -287,6 +298,10 @@ export const layer = Layer.effect(
               ? Effect.succeed(undefined)
               : ask(sessionID, credentialID, model, reason),
         },
+      }),
+      lift: Effect.fnUntraced(function* (credentialID) {
+        const end = credentialID && (yield* limits.until(credentialID))
+        return credentialID && end ? limits.clear(credentialID, end) : Effect.void
       }),
     })
   }),
