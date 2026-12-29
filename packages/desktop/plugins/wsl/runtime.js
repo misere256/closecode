@@ -177,17 +177,10 @@ function validVersion(version) {
 }
 
 // The managed CLI installer, which also puts it on the shell's PATH, then a check that what it
-// installed runs.
-runtime.installScript = function installScript(version) {
-    if (!validVersion(version)) {
-        return null;
-    }
-    return (
-        "set -eu\ncurl -fsSL https://raw.githubusercontent.com/anomalyco/opencode/v2/install | bash -s -- --version " +
-        runtime.quote(version) +
-        '\n"$HOME/.opencode/bin/opencode" --version >/dev/null\n'
-    );
-};
+// installed runs. CloseCode (see FORK.md): the latest version, as this app's own is not one of OpenCode's.
+runtime.INSTALL_SCRIPT =
+    "set -eu\ncurl -fsSL https://raw.githubusercontent.com/anomalyco/opencode/v2/install | bash" +
+    '\n"$HOME/.opencode/bin/opencode" --version >/dev/null\n';
 
 // The server's script: bounded login-shell PATH probe (merged ahead of inherited PATH and
 // deduplicated), standard user bin dirs, Windows `/mnt/*` stripped, saved `opencode service set

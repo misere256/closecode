@@ -296,13 +296,15 @@ export function fromCodex(text: string, id: string): Transcript {
 
 function encodeTranscript(input: Schema.ImportInput, transcript: Transcript, directory: string) {
   const zero = { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } }
+  const updated = transcript.updated || Date.now()
   return {
     info: {
       id: sessionID(input.source, input.id),
       projectID: "global",
       cost: 0,
       tokens: zero,
-      time: { created: transcript.created || Date.now(), updated: transcript.updated || Date.now() },
+      // The app lists a session at the end of its last run, and marks one nobody has seen.
+      time: { created: transcript.created || Date.now(), updated, idle: updated, viewed: updated },
       title: transcript.title,
       location: { directory },
       metadata: { "closecode.import": { source: input.source, id: input.id, directory: transcript.directory } },
@@ -351,6 +353,8 @@ async function locate(roots: Roots, input: Schema.ImportInput) {
 }
 
 const HEAD = 256 * 1024
+// A first message with a pasted image is a single line of several megabytes.
+const LONG_HEAD = 32 * 1024 * 1024
 const TAIL = 64 * 1024
 
 async function summarize(source: Source, file: string): Promise<Entry | undefined> {
@@ -363,15 +367,21 @@ async function summarize(source: Source, file: string): Promise<Entry | undefine
     await handle.read(buffer, 0, buffer.length, start)
     return buffer.toString("utf8")
   }
-  const head = await read(0, HEAD)
+  const fallback = path.basename(file, ".jsonl").replace(/^rollout-.*?-(?=[0-9a-f]{8}-)/, "")
+  // Whole lines only: the head's last and the tail's first may be cut.
+  const begin = async (length: number) => {
+    const text = await read(0, length)
+    const headText = info.size > length ? text.slice(0, text.lastIndexOf("\n") + 1) : text
+    const transcript = source === "claude-code" ? fromClaudeCode(headText, fallback) : fromCodex(headText, fallback)
+    if (!transcript.directory || !transcript.messages.some((message) => message.type === "user")) return undefined
+    return { headText, transcript }
+  }
+  const begun = (await begin(HEAD)) ?? (info.size > HEAD ? await begin(LONG_HEAD) : undefined)
   const tail = info.size > HEAD ? await read(info.size - TAIL, TAIL) : ""
   await handle.close()
-  // Whole lines only: the head's last and the tail's first may be cut.
-  const headText = info.size > HEAD ? head.slice(0, head.lastIndexOf("\n")) : head
+  if (!begun) return undefined
+  const { headText, transcript } = begun
   const tailText = tail.slice(tail.indexOf("\n") + 1)
-  const fallback = path.basename(file, ".jsonl").replace(/^rollout-.*?-(?=[0-9a-f]{8}-)/, "")
-  const transcript = source === "claude-code" ? fromClaudeCode(headText, fallback) : fromCodex(headText, fallback)
-  if (!transcript.directory || !transcript.messages.some((message) => message.type === "user")) return undefined
   const lines = jsonLines(headText)
   const id =
     source === "claude-code"

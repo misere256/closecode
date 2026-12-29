@@ -78,6 +78,16 @@ export function sessionDevice(token: string, config: Info) {
   return parts[0]
 }
 
+/** Names what a browser signed in with: its device, or the password itself, without giving the password away. */
+export function access(config: Info, device: string | undefined) {
+  return device ?? `password:${sign(passwordOf(config) ?? "", "", ACCESS_KEY)}`
+}
+
+/** Every access that still works. */
+export function accesses(config: Info) {
+  return [access(config, undefined), ...(config.devices?.list() ?? []).map((device) => device.id)]
+}
+
 /** The auth a server with this password runs with, sharing one device list per password across the process. */
 export function make(password: Option.Option<string>): Info {
   const value = Option.getOrUndefined(password)
@@ -116,6 +126,7 @@ function verifySignature(token: string, mac: (timestamp: string) => string) {
 }
 
 const DEVICE_KEY = "closecode-device-v1"
+const ACCESS_KEY = "closecode-access-v1"
 const FILE_TICKET_KEY = "opencode-machine-file-v1"
 
 function sign(password: string, payload: string, label: string) {

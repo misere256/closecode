@@ -11,12 +11,15 @@ const TITLE = Object.freeze({ size: 13, weight: "medium", lineHeight: 16, tracki
 const MUTED = Object.freeze({ size: 13, weight: "regular", lineHeight: 18, tracking: -0.04, color: "text-muted", w: "full", wrap: true });
 const DETAIL = Object.freeze({ size: 12, lineHeight: 16, color: "text-muted", truncate: true, shrink: true, minW: 0 });
 
+const REFRESH_SECONDS = 4;
+
 module.exports = plugin.defineWindow((ctx) => {
     const I18n = ctx.GetService("I18n");
     const Server = ctx.GetService("Server");
     const Toast = ctx.GetService("Toast");
     const Layout = ctx.GetService("Layout");
     const Dialog = ctx.GetService("Dialog");
+    const App = ctx.GetService("App");
     const changed = ctx.CreateSignal();
 
     // `phase`: idle (nothing read yet), loading, ready, failed. `busy`: the ids being revoked now.
@@ -43,6 +46,10 @@ module.exports = plugin.defineWindow((ctx) => {
     async function load() {
         store.phase = "loading";
         redraw();
+        await read();
+    }
+
+    async function read() {
         const res = await Server.RequestAsync("GET", "/api/experimental/devices");
         if (disposed) {
             return;
@@ -57,6 +64,24 @@ module.exports = plugin.defineWindow((ctx) => {
         }
         redraw();
     }
+
+    // A phone pairs from the dialog above the list, and nothing tells this window: read it again while the page is open.
+    const shown = (route) => route.kind === "settings" && /pairing|devices/.test(route.settingsPage || "");
+    let watching = false;
+    async function watch(route) {
+        if (watching || !shown(route)) {
+            return;
+        }
+        watching = true;
+        while (!disposed && shown(App.Route())) {
+            if (store.phase !== "loading" && store.busy.size === 0) {
+                await read();
+            }
+            await task.wait(REFRESH_SECONDS);
+        }
+        watching = false;
+    }
+    App.RouteChanged.Connect((route) => task.spawn(() => watch(route)));
 
     async function revoke(device) {
         store.busy.add(device.id);

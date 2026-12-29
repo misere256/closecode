@@ -94,4 +94,23 @@ describe("SessionExternal", () => {
       ["codex", "x1", "List the files", "/work/api"],
     ])
   })
+
+  test("finds a conversation whose first message holds a large image", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "external-"))
+    const folder = path.join(root, "claude", "projects", "-work-app")
+    await mkdir(folder, { recursive: true })
+    const image = { type: "image", source: { type: "base64", media_type: "image/png", data: "A".repeat(700_000) } }
+    const first = {
+      type: "user",
+      uuid: "u1",
+      sessionId: "c1",
+      cwd: "/work/app",
+      timestamp: "2026-01-01T10:00:00Z",
+      message: { role: "user", content: [image, { type: "text", text: "What is on this screenshot?" }] },
+    }
+    await writeFile(path.join(folder, "c1.jsonl"), lines(first, { type: "summary", summary: "Screenshot" }))
+    const found = await SessionExternal.discover({ claude: path.join(root, "claude"), codex: path.join(root, "codex") })
+    await rm(root, { recursive: true, force: true })
+    expect(found.map((entry) => [entry.id, entry.directory])).toEqual([["c1", "/work/app"]])
+  })
 })

@@ -18,6 +18,9 @@ export const Subscription = Schema.Struct({
 })
 export type Subscription = typeof Subscription.Type
 
+/** `access`: what the browser signed in with, so that it stops with it. See `keep`. */
+const Stored = Schema.Struct({ ...Subscription.fields, access: Schema.optional(Schema.String) })
+
 /** What the service worker shows. `session` opens that session when the notification is tapped. */
 export interface Message {
   readonly id: string
@@ -33,8 +36,10 @@ export class InvalidError extends Schema.TaggedError<InvalidError>()("PushWeb.In
 export interface Interface {
   /** The server's VAPID public key, base64url, for `pushManager.subscribe`. */
   readonly publicKey: () => Effect.Effect<string>
-  readonly subscribe: (subscription: Subscription) => Effect.Effect<void, InvalidError>
+  readonly subscribe: (subscription: Subscription, access: string) => Effect.Effect<void, InvalidError>
   readonly unsubscribe: (endpoint: string) => Effect.Effect<void>
+  /** Forgets the browsers whose access is none of these: a revoked device, or a password changed since. */
+  readonly keep: (accesses: ReadonlyArray<string>) => Effect.Effect<void>
   /** Sends to every subscribed browser, dropping the ones their push service says are gone. */
   readonly send: (message: Message) => Effect.Effect<void>
 }
@@ -49,7 +54,7 @@ const RECORD_SIZE = 4096
 
 const Keys = Schema.Struct({ d: Schema.String, x: Schema.String, y: Schema.String })
 const decodeKeys = Schema.decodeUnknownOption(Keys)
-const decodeSubscriptions = Schema.decodeUnknownOption(Schema.Array(Subscription))
+const decodeSubscriptions = Schema.decodeUnknownOption(Schema.Array(Stored))
 
 const layer = Layer.effect(
   Service,
@@ -105,7 +110,7 @@ const layer = Layer.effect(
 
     return Service.of({
       publicKey: () => keys().pipe(Effect.map(publicKey)),
-      subscribe: Effect.fn("PushWeb.subscribe")(function* (subscription: Subscription) {
+      subscribe: Effect.fn("PushWeb.subscribe")(function* (subscription: Subscription, access: string) {
         if (!subscription.endpoint.startsWith("https://"))
           return yield* new InvalidError({ reason: "A push endpoint is an https URL" })
         if (decode(subscription.keys.p256dh).length !== 65 || decode(subscription.keys.auth).length !== 16)
@@ -113,10 +118,15 @@ const layer = Layer.effect(
         const current = yield* subscriptions()
         yield* kv.set(SUBSCRIPTIONS, [
           ...current.filter((item) => item.endpoint !== subscription.endpoint),
-          subscription,
+          { ...subscription, access },
         ])
       }),
       unsubscribe,
+      keep: Effect.fn("PushWeb.keep")(function* (accesses: ReadonlyArray<string>) {
+        const current = yield* subscriptions()
+        const kept = current.filter((item) => item.access !== undefined && accesses.includes(item.access))
+        if (kept.length < current.length) yield* kv.set(SUBSCRIPTIONS, kept)
+      }),
       send: Effect.fn("PushWeb.send")(function* (message: Message) {
         const payload = JSON.stringify(message)
         yield* Effect.forEach(yield* subscriptions(), (item) => deliver(item, payload), {

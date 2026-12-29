@@ -309,12 +309,7 @@ module.exports = plugin.defineApp((ctx) => {
     }
 
     async function installCli(distro, attempt) {
-        const script = runtime.installScript(Server.Version() || "");
-        if (!script) {
-            dispatch({ type: "job.failed", distro, attempt, message: I18n.T("error.installOpencode") });
-            return;
-        }
-        const [out, err] = await wsl(runtime.inDistro(["bash", "-lc", script], distro), runtime.INSTALL_TIMEOUT);
+        const [out, err] = await wsl(runtime.inDistro(["bash", "-lc", runtime.INSTALL_SCRIPT], distro), runtime.INSTALL_TIMEOUT);
         const failed = out ? runtime.failed(out, I18n.T("error.installOpencode")) : err;
         if (failed) {
             dispatch({ type: "job.failed", distro, attempt, message: failed });

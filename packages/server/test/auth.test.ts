@@ -33,6 +33,18 @@ test("pairing tokens name a registered device, resist tampering, and stop with t
   expect(ServerAuth.issueSession({ ...config, password: Option.none() }, {})).toBeUndefined()
 })
 
+test("a browser's access ends with its device, or with the password it was given", () => {
+  const config = { ...pairing(), password: Option.some("secret") }
+  const token = ServerAuth.issueSession(config, {})
+  const device = token?.split(".")[0]
+  const rotated = { ...pairing(), password: Option.some("rotated") }
+  expect(ServerAuth.accesses(config)).toContain(ServerAuth.access(config, device))
+  expect(ServerAuth.accesses(config)).toContain(ServerAuth.access(config, undefined))
+  expect(ServerAuth.accesses(rotated)).not.toContain(ServerAuth.access(config, undefined))
+  config.devices.revoke(device ?? "")
+  expect(ServerAuth.accesses(config)).not.toContain(ServerAuth.access(config, device))
+})
+
 test("a device's last use moves with each verified request", () => {
   const config = { ...pairing(), password: Option.some("secret") }
   const token = ServerAuth.issueSession(config, {})

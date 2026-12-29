@@ -32,10 +32,19 @@ jobs:
 
       - name: Install Rust toolchain
         working-directory: packages/desktop
-        run: rustup show
+        run: |
+          rustup show
+          rustup target add wasm32-unknown-unknown
+          $version = (Select-String Cargo.lock -Pattern '^name = "wasm-bindgen"$' -Context 0, 1).Context.PostContext[0] -replace '.*"(.*)".*', '$1'
+          cargo install wasm-bindgen-cli --version $version --locked
 
       - name: Install dependencies
         run: bun install
+
+      # The built-in browser and Office previews: no server publishes them, so the installer carries them.
+      - name: Build engines
+        shell: pwsh
+        run: ./script/fork/engines.ps1
 
       - name: Build installer
         shell: pwsh
