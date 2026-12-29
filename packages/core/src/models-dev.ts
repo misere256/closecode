@@ -1052,6 +1052,12 @@ const bundledSnapshot = Effect.suspend(() => {
   return load.pipe(Effect.tap((snapshot) => Effect.sync(() => (bundledCache.value = snapshot))))
 })
 
+/** CloseCode (see FORK.md): the IDs of the providers the bundled catalog lists, read without the network. */
+export const bundledIDs = bundledSnapshot.pipe(
+  Effect.map((list) => list.map((item) => String(item.info.id))),
+  Effect.orDie,
+)
+
 // Versioned so an entry cached for another catalog query or format is never read: v1 was the v1 API, v2 had no
 // realtime models, v3 no embedding or transcription models, v4 stored raw JSON bodies, v5 had no speeds, v6 no promotions,
 // v7 only stored subscription model IDs, v8 omitted declared effort defaults.

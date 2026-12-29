@@ -290,6 +290,11 @@ neuve ; il porte surtout sur les relectures de la conversation principale, donc 
     commentaires et les champs qu'elle ne montre pas. Une entrée à l'ancien format (`provider`) passe au nouveau quand
     on la modifie. Les fournisseurs d'un projet (son `opencode.json` ou `.opencode`) marchent comme avant, à la main ; les
     routes savent les écrire, la page ne montre que les communs.
+  - L'app garde toujours raison (`packages/core/src/config/project-providers.ts`) : OpenCode fusionne l'entrée d'un projet dans
+    celle de l'app qui a le même identifiant, si bien qu'un dépôt cloné pouvait envoyer la clé de l'utilisateur à une autre
+    adresse. Ici, une entrée de projet est ignorée (avec un avertissement dans le journal) quand son identifiant est déjà
+    dans la config de l'app ou parmi les fournisseurs qu'OpenCode connaît. Sous un autre identifiant, les deux coexistent,
+    même à la même adresse.
   - La clé va avec les comptes (`Credential`), jamais dans le fichier. Le fournisseur devient un compte ordinaire : barre
     latérale, pastille, ordre de passage, agents. Retirer le fournisseur commun supprime aussi sa clé, sauf si OpenCode
     connaît ce fournisseur sans l'entrée.

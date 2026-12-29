@@ -129,7 +129,7 @@
   "privacySaveFailed": "Le réglage n'a pas pu être enregistré",
   "privacyCommand": "Confidentialité : données et comptes",
   "providersTitle": "Fournisseurs API",
-  "providersHelp": "Tout service qui parle l'API d'OpenAI ou d'Anthropic : une passerelle, un hébergeur ou un modèle qui tourne sur ce PC. Ils sont écrits dans le fichier opencode.json commun à tous les projets. Un projet peut avoir les siens dans son opencode.json ou son dossier .opencode.",
+  "providersHelp": "Tout service qui parle l'API d'OpenAI ou d'Anthropic : une passerelle, un hébergeur ou un modèle qui tourne sur ce PC. Ils servent dans tous vos projets, comme vos autres comptes. Un projet peut déclarer les siens dans son dossier .opencode, sans jamais modifier ceux-ci.",
   "providersAdd": "Ajouter",
   "providerNew": "Ajouter un fournisseur API",
   "providerEdit": "Modifier {{name}}",

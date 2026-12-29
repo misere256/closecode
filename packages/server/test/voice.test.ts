@@ -281,12 +281,23 @@ it.live("discovers private realtime models from Console config with empty user o
     })
 
     // 2. Console and global config have no realtime models; project .opencode/opencode.json defines one.
+    // CloseCode (see FORK.md): under an ID and a key of its own, since a project can neither change nor use the app's
+    // "opencode" provider.
+    const projectConfig = {
+      providers: {
+        team: {
+          package: "@opencode/ai/providers/openai",
+          settings: { apiKey: "test-team-key" },
+          ...JSON.parse(liveModelConfig).providers.opencode,
+        },
+      },
+    }
     const tmpProject = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-voice-project-")))
     const emptyGlobal = path.join(tmpProject.path, "global")
     const workspace = path.join(tmpProject.path, "workspace")
     yield* Effect.promise(() => fs.mkdir(emptyGlobal, { recursive: true }))
     yield* Effect.promise(() => fs.mkdir(path.join(workspace, ".opencode"), { recursive: true }))
-    yield* Effect.promise(() => fs.writeFile(path.join(workspace, ".opencode", "opencode.json"), liveModelConfig))
+    yield* Effect.promise(() => fs.writeFile(path.join(workspace, ".opencode", "opencode.json"), JSON.stringify(projectConfig)))
     const projectHandler = yield* ServerFetch.make(
       {
         database: { path: ":memory:" },
@@ -296,16 +307,16 @@ it.live("discovers private realtime models from Console config with empty user o
       },
       { overrides: [mockConsoleHttp({ providers: {} })] },
     )
-    const fromProject = yield* waitForVoiceModel(projectHandler, "opencode/jeff-live", {
+    const fromProject = yield* waitForVoiceModel(projectHandler, "team/jeff-live", {
       "x-opencode-directory": encodeURIComponent(workspace),
     })
     expect(fromProject).toEqual({
-      default: "opencode/jeff-live",
+      default: "team/jeff-live",
       match: {
-        model: "opencode/jeff-live",
+        model: "team/jeff-live",
         name: "Jeff Live",
         engine: "openai-live",
-        provider: "opencode",
+        provider: "team",
         transports: ["webrtc"],
         available: true,
       },

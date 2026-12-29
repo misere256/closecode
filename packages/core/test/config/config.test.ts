@@ -602,7 +602,8 @@ describe("Config", () => {
             return names(yield* config.entries())
           })
           const integration = Integration.ID.make("opencode")
-          expect(names(yield* config.entries())).toEqual(["wellknown", "global", "project"])
+          // CloseCode (see FORK.md): a project's entry under an ID the app has is left out.
+          expect(names(yield* config.entries())).toEqual(["wellknown", "global", undefined])
           expect(
             yield* updated(
               config.integration!(
@@ -614,11 +615,11 @@ describe("Config", () => {
                 }),
               ),
             ),
-          ).toEqual(["console", "wellknown", "global", "project"])
+          ).toEqual(["console", "wellknown", "global", undefined])
           expect(yield* updated(config.integration!(integration, undefined))).toEqual([
             "wellknown",
             "global",
-            "project",
+            undefined,
           ])
         }).pipe(
           Effect.provide(testLayer(project, global, project, undefined, undefined, credentialNode, wellknownNode)),
@@ -2133,9 +2134,11 @@ describe("Config", () => {
     Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
       Effect.flatMap((tmp) =>
         Effect.gen(function* () {
+          // CloseCode (see FORK.md): in the user's config, since a project can't set up a provider the app has.
+          yield* Effect.promise(() => fs.mkdir(path.join(tmp.path, "global")))
           yield* Effect.promise(() =>
             fs.writeFile(
-              path.join(tmp.path, "opencode.json"),
+              path.join(tmp.path, "global", "opencode.json"),
               JSON.stringify({
                 shell: "/bin/zsh",
                 default_agent: "reviewer",

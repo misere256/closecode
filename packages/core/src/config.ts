@@ -22,6 +22,7 @@ import { ConfigNormalize } from "./config/normalize.js"
 import { ConfigDiscovery } from "./config/discovery.js"
 import { ConfigWatch } from "./config/watch.js"
 import { ConfigIntegration } from "./config/integration.js"
+import { ConfigProjectProviders } from "./config/project-providers.js"
 import { ManagedPolicy } from "./managed-policy.js"
 import { Connection } from "@opencode/schema/connection"
 import { WellKnown } from "./wellknown.js"
@@ -425,14 +426,19 @@ export const layer = (options?: Options) =>
             ),
           ),
         )
-        const below = [
+        const own = [
           ...managedPolicies,
           ...integrated.map((result) => result.document),
           ...wellknownDocuments.flat(),
           ...globalSupplementary,
           ...explicit,
-          ...direct,
-          ...projectSupplementary,
+        ]
+        const below = [
+          ...own,
+          ...(yield* ConfigProjectProviders.keep(
+            [...direct, ...projectSupplementary],
+            [...own, ...content, ...managedSettings],
+          )),
         ]
         const above = [...content, ...managedSettings]
         // Config can't read the Flag service, which reads Config, so it resolves project_overlay from everything but
