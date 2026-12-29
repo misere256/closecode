@@ -2,7 +2,7 @@
 
 Fork d'[OpenCode](https://github.com/anomalyco/opencode) (licence MIT) visant une application de bureau Windows
 multi-comptes (ChatGPT, Claude et DeepSeek), avec des sessions universelles partagées par tous les comptes.
-L'application s'appelle **CloseCode** ; le dépôt GitHub garde son nom d'origine.
+L'application et le dépôt GitHub s'appellent **CloseCode**.
 
 ## Objectifs
 
@@ -20,10 +20,11 @@ L'application s'appelle **CloseCode** ; le dépôt GitHub garde son nom d'origin
 
 | Remote | Rôle |
 |---|---|
-| `origin` | `misere256/opencode_fork` (privé). Notre travail. |
+| `origin` | `misere256/closecode` (privé). Notre travail. |
 | `upstream` | `anomalyco/opencode`. Source des mises à jour d'OpenCode. |
 
 - `main` : notre branche principale (partie de `upstream/dev` au commit `8854df49bbd7`).
+- Dans un nouveau clone : `git remote add upstream https://github.com/anomalyco/opencode`.
 - Pour récupérer les nouveautés d'OpenCode : `git fetch upstream` puis `git merge upstream/dev` dans `main`.
   Garder nos modifications localisées (nouveaux fichiers plutôt que réécritures) limite les conflits de fusion.
 
@@ -324,7 +325,7 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   Le code d'Extensions reste en place pour les fusions avec OpenCode.
 - Serveurs MCP recommandés (`catalog.js`) : un clic pré-remplit le formulaire ; l'enregistrement reste bloqué tant
   qu'un blanc `<...>` (jeton, dossier) n'est pas rempli. « Se connecter » ouvre la fenêtre de connexion.
-- Menu « + » de la zone de saisie : « Agents… », « Skills… », « Serveurs MCP… » et « Instructions du projet… » ouvrent l'onglet voulu.
+- Menu « + » de la zone de saisie : « Personnaliser… » et « Instructions du projet… » ouvrent l'onglet voulu.
 
 ### Interface centrée sur ChatGPT, Claude et DeepSeek
 
@@ -423,7 +424,7 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
 
 - Paramètres › Appareils, « Appareils connectés » (plugin `packages/desktop/plugins/devices`), liste les appareils appairés par QR
   code : système et navigateur (d'après leur user agent), date d'appairage, dernière activité, adresse si connue,
-  badge « Cet appareil ». « Déconnecter » (un appareil) ou « Tout déconnecter » coupe l'accès après confirmation.
+  badge « Cet appareil ». La liste se relit toutes les 4 s tant que la page est ouverte. « Déconnecter » (un appareil) ou « Tout déconnecter » coupe l'accès après confirmation.
 - Serveur : chez OpenCode, un jeton d'appairage était `<expiration>.<mac>`, enregistré nulle part, valable 400
   jours et révocable seulement en changeant le mot de passe du serveur. Le fork le remplace par
   `<appareil>.<mac>` (`packages/server/src/auth.ts`) : chaque code utilisé enregistre un appareil dans
@@ -476,7 +477,8 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   d'activer les notifications (`offerWebPush` dans `packages/desktop/apps/web/boot.js`) puis envoie son abonnement
   à `/api/experimental/webpush` ; son service worker affiche les notifications et ouvre la session touchée. Le
   serveur envoie ce qu'il envoie à l'app téléphone d'OpenCode (session terminée, question ou permission en
-  attente), selon la cloche de chaque session. Le téléphone doit joindre le serveur par HTTPS, comme pour la PWA.
+  attente), selon la cloche de chaque session. Chaque abonnement retient l'accès qui l'a créé (l'appareil, ou le mot de passe
+  du serveur) : déconnecter l'appareil ou changer le mot de passe l'efface (`PushWeb.keep`). Le téléphone doit joindre le serveur par HTTPS, comme pour la PWA.
 - Approbations automatiques, comme l'« auto mode » de Claude Code et l'« auto-review » de Codex : Réglages › Autorisations
   écrit `experimental.approvals` (`rules`, par défaut, ou `auto` ; un projet peut activer le contrôle, jamais le couper).
   En `auto`, `Permission.assert` (`packages/core/src/permission.ts`) soumet à une IA chaque action que seule une règle
@@ -587,7 +589,7 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   L'app fixe `CLOSECODE_HOME` au lancement (`dirs::claim_own_home`) ; le serveur
   (`packages/util/src/global-roots.ts`) et l'app (`local_service::own_home`) en déduisent les mêmes dossiers. Pas de
   variable `XDG_*` : git et les commandes de l'agent les liraient aussi. Le port par défaut diffère de celui du mode
-  dev : les deux peuvent tourner en même temps. La désinstallation arrête le serveur et garde les données, sauf si la case est cochée.
+  dev : les deux peuvent tourner en même temps. La désinstallation arrête le serveur et garde les données, sauf si la case est cochée ; le dossier `projects` de `opencode-server`, qui contient le travail de l'utilisateur, reste dans tous les cas.
 - Moteurs du navigateur intégré et des aperçus Office : aucun serveur ne publie ceux du fork, l'installeur les contient
   donc (`engines/`, source `app:engines/…` résolue par `net_trust::sidecar::installed_source`), s'ils ont été construits
   par `engines.ps1`. Leur SHA-256 est fixé à la compilation.
@@ -621,7 +623,7 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
 ### Compiler en local
 
 Les chemins du dépôt dépassent la limite de 260 caractères de Windows quand il est cloné dans un dossier profond :
-cloner dans un chemin court (par exemple `C:\src\opencode_fork`), ou `subst O: <dossier du dépôt>` puis travailler
+cloner dans un chemin court (par exemple `C:\src\closecode`), ou `subst O: <dossier du dépôt>` puis travailler
 depuis `O:\`.
 
 ```powershell
@@ -670,7 +672,6 @@ Deux endroits portent un commentaire indicatif, sans aucune implémentation :
 ## Avantages différenciants
 
 Ces capacités sont la vision du fork : ce sont elles qui donnent à CloseCode un vrai edge sur les autres clients.
-Les mentions « à construire » désignent les features qui restent à implémenter.
 
 - **Rotation automatique des comptes à l'atteinte des quotas (fait).** Quand un compte atteint sa limite,
   CloseCode bascule automatiquement vers le compte suivant de la liste ordonnée dans les Paramètres, quel que soit

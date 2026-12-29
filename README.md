@@ -1,116 +1,110 @@
 <p align="center">
-  <a href="https://opencode.ai">
-    <picture>
-      <source srcset=".github/assets/logo-ornate-dark.svg" media="(prefers-color-scheme: dark)">
-      <source srcset=".github/assets/logo-ornate-light.svg" media="(prefers-color-scheme: light)">
-      <img src=".github/assets/logo-ornate-light.svg" alt="OpenCode logo">
-    </picture>
-  </a>
+  <img src=".github/assets/closecode/logo.svg" width="96" alt="Logo CloseCode">
 </p>
-<p align="center">The open source AI coding agent.</p>
-<p align="center">
-  <a href="https://opencode.ai/discord"><img alt="Discord" src="https://img.shields.io/discord/1391832426048651334?style=flat-square&label=discord" /></a>
-  <a href="https://www.npmjs.com/package/@opencode/cli"><img alt="npm" src="https://img.shields.io/npm/v/@opencode/cli?style=flat-square" /></a>
-  <a href="https://github.com/anomalyco/opencode/actions/workflows/release.yml"><img alt="Build status" src="https://img.shields.io/github/actions/workflow/status/anomalyco/opencode/release.yml?style=flat-square&branch=dev" /></a>
-</p>
+
+<h1 align="center">CloseCode</h1>
 
 <p align="center">
-  <a href="README.md">English</a> |
-  <a href="README.zh.md">简体中文</a> |
-  <a href="README.zht.md">繁體中文</a> |
-  <a href="README.ko.md">한국어</a> |
-  <a href="README.de.md">Deutsch</a> |
-  <a href="README.es.md">Español</a> |
-  <a href="README.fr.md">Français</a> |
-  <a href="README.it.md">Italiano</a> |
-  <a href="README.da.md">Dansk</a> |
-  <a href="README.ja.md">日本語</a> |
-  <a href="README.pl.md">Polski</a> |
-  <a href="README.ru.md">Русский</a> |
-  <a href="README.bs.md">Bosanski</a> |
-  <a href="README.ar.md">العربية</a> |
-  <a href="README.no.md">Norsk</a> |
-  <a href="README.br.md">Português (Brasil)</a> |
-  <a href="README.th.md">ไทย</a> |
-  <a href="README.tr.md">Türkçe</a> |
-  <a href="README.uk.md">Українська</a> |
-  <a href="README.bn.md">বাংলা</a> |
-  <a href="README.gr.md">Ελληνικά</a> |
-  <a href="README.vi.md">Tiếng Việt</a>
+  L'agent de code de bureau pour Windows qui réunit tous vos comptes ChatGPT, Claude et DeepSeek.
 </p>
 
-[![OpenCode Terminal UI](services/site/public/v1/docs/assets/lander/screenshot.png)](https://opencode.ai)
+![Une conversation dans CloseCode](.github/assets/closecode/conversation.png)
 
----
+CloseCode est un fork d'[OpenCode](https://github.com/anomalyco/opencode). Il en garde le moteur, les outils et les
+sessions, et ajoute ce qu'il faut pour travailler avec plusieurs abonnements : le compte se choisit par conversation, et
+quand l'un atteint sa limite, un autre prend la suite sans perdre l'historique.
 
-### Installation
+## Ce que CloseCode ajoute à OpenCode
 
-```bash
-# YOLO
-curl -fsSL https://opencode.ai/v2/install | bash
+### Vos comptes travaillent ensemble
 
-# Package managers
-npm i -g @opencode/cli@latest      # or bun/pnpm/yarn
-brew install anomalyco/tap/opencode-v2 # macOS and Linux (recommended, always up to date)
-brew install opencode              # macOS and Linux (official brew formula, updated less)
-sudo pacman -S opencode            # Arch Linux (Stable)
-paru -S opencode-beta              # Arch Linux (Latest from AUR)
-mise use -g opencode               # Any OS
-nix run github:anomalyco/opencode  # Nix
+![La page Comptes](.github/assets/closecode/comptes.png)
+
+- **Autant de comptes que voulu** : abonnements ChatGPT, abonnements Claude (par la connexion officielle de Claude Code)
+  et clés API OpenAI, Anthropic et DeepSeek.
+- **Un compte par conversation**, modifiable à tout moment. L'historique appartient à la conversation, pas au compte.
+- **Rotation automatique** : à la limite d'un compte, le suivant de votre liste continue le travail, avec le modèle et le
+  niveau de raisonnement choisis pour lui. Rotation coupée, CloseCode vous demande qui prend la suite.
+- **Reprise à la réinitialisation** : si aucun compte n'est libre, choisissez l'abonnement à attendre. Le travail repart
+  seul à l'heure de sa réinitialisation, tant que CloseCode tourne et que le PC reste allumé.
+- **Quotas et soldes** visibles dans la barre latérale.
+
+### Des agents spécialisés
+
+![La page Agents](.github/assets/closecode/agents.png)
+
+- **Équipes d'agents** : un chef répartit la demande, les agents avancent dans le même projet et se passent leurs résultats.
+- **Des comptes et des modèles par agent**, et une répartition des agents entre vos comptes.
+- **Personnalisation au même endroit** : instructions, agents, skills, commandes, mémoire, serveurs MCP et plugins, pour
+  tous vos projets ou pour un seul. Une conversation peut aussi avoir ses propres instructions.
+- **Mémoire de projet** : l'agent retient ce qui sert d'une conversation à l'autre.
+
+### Du contrôle sur ce que fait l'agent
+
+- **Approbation automatique** : une IA relit les actions et ne vous demande que celles qui le méritent.
+- **Bac à sable Windows** pour les commandes de l'agent.
+- **Contrôle de l'ordinateur** : l'agent peut utiliser les applications Windows, avec votre accord.
+- **Retour en arrière au choix** : la conversation, le code, ou les deux.
+- **Commandes intégrées**, dont `/security-review` et `/merge-worktree`.
+
+### Au quotidien
+
+- **Import des conversations** de Claude Code et de Codex, pour les reprendre avec n'importe quel compte.
+- **Sur votre iPhone** : appairez-le pour suivre et piloter vos sessions, avec des notifications. Chaque appareil se
+  déconnecte séparément.
+- **Automatisations** programmées, et maintien de l'écran allumé pendant le travail.
+- **Interface en français et en anglais**, recentrée sur ChatGPT, Claude et DeepSeek. Les autres fournisseurs d'OpenCode
+  restent disponibles.
+- **Aucune télémétrie.**
+
+Le détail de chaque fonction, avec ses limites et ses fichiers, est dans [FORK.md](FORK.md).
+
+## Installer
+
+CloseCode vise Windows 64 bits (utilisé et testé sur Windows 11). L'installeur se construit depuis ce dépôt (voir ci-dessous) et s'installe sans
+droits d'administrateur. Il n'est pas signé : Windows peut afficher un avertissement SmartScreen au premier lancement.
+
+Au premier démarrage, ouvrez **Comptes** dans la barre latérale et ajoutez un compte. Un abonnement Claude demande
+[Claude Code](https://code.claude.com/docs) sur le PC ; CloseCode vous guide s'il manque.
+
+### Où sont vos données
+
+| Contenu | Dossier |
+|---|---|
+| Application | `%LOCALAPPDATA%\Programs\CloseCode` |
+| Réglages de l'interface | `%APPDATA%\CloseCode` et `%LOCALAPPDATA%\CloseCode` |
+| Conversations, comptes et configuration | `%LOCALAPPDATA%\opencode-server` |
+
+La désinstallation les garde, sauf si vous cochez leur suppression. Le dossier `projects` de `opencode-server` est
+conservé dans tous les cas.
+
+## Développer
+
+Il faut Git, [Bun](https://bun.sh), [Rust](https://rustup.rs), PowerShell 7 et Visual Studio Build Tools avec la charge
+de travail C++. Clonez dans un chemin court : certains fichiers dépassent sinon la limite de 260 caractères de Windows.
+
+```powershell
+git clone https://github.com/misere256/closecode C:\src\closecode
+cd C:\src\closecode
+bun install
+powershell -ExecutionPolicy Bypass -File script/fork/engines.ps1        # une fois : navigateur intégré et aperçus Office
+powershell -ExecutionPolicy Bypass -File script/fork/dev.ps1            # application de développement
 ```
 
-> [!TIP]
-> Remove versions older than 0.1.x before installing.
+Pour construire l'installeur dans `dist/fork` :
 
-### Desktop App (BETA)
-
-OpenCode is also available as a desktop application. Download it from [opencode.ai/download](https://opencode.ai/download).
-
-| Platform              | Download                           |
-| --------------------- | ---------------------------------- |
-| macOS (Apple Silicon) | `opencode-desktop-mac-arm64.dmg`   |
-| macOS (Intel)         | `opencode-desktop-mac-x64.dmg`     |
-| Windows               | `opencode-desktop-win-x64.exe`     |
-| Linux                 | `.deb`, `.rpm`, or `.AppImage`     |
-
-```bash
-# macOS (Homebrew)
-brew install --cask opencode-desktop
+```powershell
+pwsh -ExecutionPolicy Bypass -File script/fork/build-windows.ps1 -Version 0.1.4 -Fast
 ```
 
-To build OpenCode (Rune) from source or try `dev` desktop builds, see [`packages/desktop`](./packages/desktop).
+`-Fast` allège l'optimisation finale ; sans cette option, la compilation prend plusieurs heures. L'architecture, les
+choix et la synchronisation avec OpenCode sont décrits dans [FORK.md](FORK.md), les règles de code dans
+[AGENTS.md](AGENTS.md).
 
-#### Installation Directory
+## Licence et marques
 
-The install script installs OpenCode to `$HOME/.opencode/bin`.
+CloseCode est distribué sous [licence MIT](LICENSE), comme OpenCode, dont il reprend le code.
 
-### Agents
-
-OpenCode includes two built-in agents you can switch between with the `Tab` key.
-
-- **build** - Default, full-access agent for development work
-- **plan** - Read-only agent for analysis and code exploration
-  - Denies file edits by default
-  - Asks permission before running bash commands
-  - Ideal for exploring unfamiliar codebases or planning changes
-
-Also included is a **general** subagent for complex searches and multistep tasks.
-This is used internally and can be invoked using `@general` in messages.
-
-Learn more about [agents](https://opencode.ai/docs/agents).
-
-### Documentation
-
-For more info on how to configure OpenCode, [**head over to our docs**](https://opencode.ai/docs).
-
-### Contributing
-
-If you're interested in contributing to OpenCode, please read our [contributing docs](./CONTRIBUTING.md) before submitting a pull request.
-
-### Building on OpenCode
-
-If you are working on a project that's related to OpenCode and is using "opencode" as part of its name, for example "opencode-dashboard" or "opencode-mobile", please add a note to your README to clarify that it is not built by the OpenCode team and is not affiliated with us in any way.
-
----
-
-**Join our community** [Discord](https://discord.gg/opencode) | [X.com](https://x.com/opencode)
+CloseCode n'est pas développé par l'équipe d'OpenCode et n'est affilié ni à elle, ni à OpenAI, Anthropic ou DeepSeek.
+Leurs noms et marques leur appartiennent. Les conditions de ces fournisseurs encadrent l'usage de leurs comptes et
+interdisent de contourner leurs limites : l'usage de plusieurs comptes reste sous votre responsabilité.
