@@ -17,16 +17,17 @@ const DETAIL = Object.freeze({ size: 12, lineHeight: 16, color: "text-muted", tr
 // The kinds of applications that have a protection of their own, with the server's defaults (core/src/computer/apps.ts).
 const KINDS = Object.freeze([
     { id: "browsers", level: "view" },
-    { id: "trading", level: "view" },
-    { id: "code", level: "click" },
+    { id: "code", level: "view" },
 ]);
-const LEVELS = Object.freeze(["view", "click", "full"]);
+const LEVELS = Object.freeze(["none", "view", "full"]);
 
 module.exports = plugin.defineWindow((ctx) => {
     const I18n = ctx.GetService("I18n");
     const Server = ctx.GetService("Server");
     const Toast = ctx.GetService("Toast");
     const Layout = ctx.GetService("Layout");
+    const Dialog = ctx.GetService("Dialog");
+    const search = ctx.CreateEditor("");
     const changed = ctx.CreateSignal();
 
     // `phase`: idle (nothing read yet), loading, ready, failed. `apps`: name and place of each application approved for
@@ -171,87 +172,114 @@ module.exports = plugin.defineWindow((ctx) => {
         });
     }
 
+    function ownLevels() {
+        return Object.entries(store.levels.apps || {}).sort((a, b) => a[1].name.localeCompare(b[1].name));
+    }
+
+    // A section as Personalization draws its own: title, what it is, and its action at the end of the title's line.
+    function section(key, title, description, action, rows) {
+        return ui.col({ key, w: "full", gap: 16, mt: 8 }, [
+            ui.row({ key: `${key}-head`, w: "full", gap: 16, align: "start" }, [
+                ui.col({ grow: 1, shrink: true, minW: 0, gap: 8 }, [ui.text(title, TITLE), ui.text(description, MUTED)]),
+                action ? ui.row({ key: `${key}-action`, h: 16, align: "center" }, [action]) : null,
+            ]),
+            ui.settingsList({ key: `${key}-list`, catalog: true }, rows),
+        ]);
+    }
+
+    function entry(key, name, detail, controls) {
+        return ui.row({ key, w: "full", minH: 48, py: 14, gap: 16, align: "center" }, [
+            ui.col({ grow: 1, shrink: true, minW: 0, gap: 4 }, [ui.text(name, TITLE), detail]),
+        ].concat(controls));
+    }
+
+    function removeButton(key, onPress) {
+        return ui.button({ key, text: I18n.T("remove"), variant: "ghost-muted", mr: -8, disabled: store.saving, onPress });
+    }
+
     // One row a kind of application, then the applications with a level of their own.
     function protections() {
-        const own = Object.entries(store.levels.apps || {}).sort((a, b) => a[1].name.localeCompare(b[1].name));
-        const free = store.installed.filter((app) => !own.some(([id]) => id === app.id));
-        // Two programs can have the same name: their file tells them apart.
-        const label = (app) => (free.some((other) => other !== app && other.name === app.name) ? `${app.name} (${app.id.split("\\").pop()})` : app.name);
-        return KINDS.map((kind) =>
-            ui.settingsRow(
-                { id: `computer-level-${kind.id}`, title: I18n.T(kind.id), description: I18n.T(`${kind.id}Description`) },
-                levelSelect(`computer-level-${kind.id}-select`, I18n.T(kind.id), store.levels[kind.id] || kind.level, (level) => setKind(kind, level)),
-            ),
-        ).concat(
-            [
-                ui.settingsRow(
-                    { id: "computer-level-app", title: I18n.T("one"), description: I18n.T("oneDescription") },
-                    ui.select({
-                        key: "computer-level-app-select",
-                        label: I18n.T("one"),
-                        placeholder: I18n.T("oneAdd"),
-                        maxW: 220,
-                        options: free.map((app) => ({ value: app.id, label: label(app) })),
-                        disabled: store.saving || free.length === 0,
-                        onChange: (event) => {
-                            const app = event && free.find((item) => item.id === event.value);
-                            if (app) {
-                                // One nothing limits is added to be limited. Another keeps the level it has until the user picks one.
-                                task.spawn(() => setApp(app.id, app.name, app.level === "full" ? "view" : app.level));
-                            }
-                        },
-                    }),
-                ),
-            ],
-            own.map(([id, app]) =>
-                ui.row({ key: `computer-level-app-${id}`, w: "full", minH: 48, py: 14, gap: 16, align: "center" }, [
-                    ui.col({ grow: 1, shrink: true, minW: 0, gap: 4 }, [ui.text(app.name, TITLE), ui.text(id, Object.assign({ mono: true }, DETAIL))]),
-                    levelSelect(`computer-level-app-${id}-select`, app.name, app.level, (level) => setApp(id, app.name, level)),
-                    ui.button({
-                        key: `computer-level-app-${id}-remove`,
-                        text: I18n.T("remove"),
-                        variant: "ghost-muted",
-                        mr: -8,
-                        disabled: store.saving,
-                        onPress: () => task.spawn(() => setApp(id, app.name, null)),
-                    }),
+        return section(
+            "computer-levels",
+            I18n.T("protections"),
+            I18n.T("protectionsDescription"),
+            ui.button({
+                key: "computer-levels-add",
+                text: I18n.T("add"),
+                icon: "plus",
+                variant: "ghost-muted",
+                disabled: store.saving || store.installed.length === 0,
+                onPress: () => {
+                    search.SetText("");
+                    Dialog.Open("add");
+                },
+            }),
+            KINDS.map((kind) =>
+                entry(`computer-level-${kind.id}`, I18n.T(kind.id), ui.text(I18n.T(`${kind.id}Description`), MUTED), [
+                    levelSelect(`computer-level-${kind.id}-select`, I18n.T(kind.id), store.levels[kind.id] || kind.level, (level) => setKind(kind, level)),
                 ]),
+            ).concat(
+                ownLevels().map(([id, app]) =>
+                    entry(`computer-level-app-${id}`, app.name, ui.text(id, Object.assign({ mono: true }, DETAIL)), [
+                        levelSelect(`computer-level-app-${id}-select`, app.name, app.level, (level) => setApp(id, app.name, level)),
+                        removeButton(`computer-level-app-${id}-remove`, () => task.spawn(() => setApp(id, app.name, null))),
+                    ]),
+                ),
             ),
         );
     }
 
-    async function forget(app) {
-        store.saving = true;
-        redraw();
-        const results = await Promise.all(app.ids.map((id) => Server.RequestAsync("DELETE", `/api/permission/saved/${id}`)));
-        store.saving = false;
-        if (disposed) {
-            return;
-        }
-        const failed = results.find((res) => !res || !res.ok);
-        if (failed !== undefined) {
-            Toast.Error(I18n.T("saveFailed"), failure(failed));
-        }
-        await load();
+    function plain(text) {
+        return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
     }
 
-    // The approved applications' row, then one row an application.
-    function applications() {
-        return [
-            ui.settingsRow({ id: "computer-apps", title: I18n.T("apps"), description: I18n.T(store.apps.length > 0 ? "appsDescription" : "appsEmpty") }),
-        ].concat(store.apps.map((app) =>
-            ui.row({ key: `computer-app-${app.ids[0]}`, w: "full", minH: 48, py: 14, gap: 16, align: "center" }, [
-                ui.col({ grow: 1, shrink: true, minW: 0, gap: 4 }, [ui.text(app.name, TITLE), app.place ? ui.text(app.place, Object.assign({ mono: true }, DETAIL)) : null]),
-                ui.button({
-                    key: `computer-app-${app.ids[0]}-remove`,
-                    text: I18n.T("remove"),
-                    variant: "ghost-muted",
-                    mr: -8,
-                    disabled: store.saving,
-                    onPress: () => task.spawn(() => forget(app)),
-                }),
+    // The applications without a level of their own. The one picked starts read only.
+    function picker() {
+        const taken = new Set(ownLevels().map(([id]) => id));
+        const query = plain(search.Text().trim());
+        const found = store.installed.filter((app) => !taken.has(app.id) && plain(app.name).includes(query));
+        return ui.col({ key: "computer-add", w: "full", h: 368 }, [
+            ui.dialogHeader({ title: I18n.T("add") }),
+            ui.col({ key: "computer-add-body", w: "full", grow: 1, shrink: true, minH: 0, px: 12, pb: 12, gap: 12 }, [
+                ui.field({ key: "computer-add-search", editor: search, w: "full", placeholder: I18n.T("search"), label: I18n.T("search") }),
+                found.length === 0
+                    ? ui.row({ key: "computer-add-none", w: "full", py: 24, justify: "center" }, [ui.text(I18n.T("noResults"), Object.assign({}, MUTED, { w: undefined }))])
+                    : ui.col({ key: "computer-add-list", w: "full", grow: 1, shrink: true, minH: 0, scrollY: true }, found.map((app) =>
+                        ui.row({
+                            key: `computer-add-${app.id}`,
+                            role: "button",
+                            label: app.name,
+                            w: "full",
+                            minH: 44,
+                            px: 8,
+                            py: 6,
+                            radius: 6,
+                            align: "center",
+                            hover: "surface-hover",
+                            press: "surface-press",
+                            onPress: () => {
+                                Dialog.Close();
+                                task.spawn(() => setApp(app.id, app.name, "view"));
+                            },
+                        }, [ui.col({ grow: 1, shrink: true, minW: 0, gap: 2 }, [ui.text(app.name, TITLE), ui.text(app.id, Object.assign({ mono: true }, DETAIL))])]),
+                    )),
             ]),
-        ));
+        ]);
+    }
+
+    // The applications answered "Always" to, shown once there is one: this is where to take that back.
+    function applications() {
+        return section(
+            "computer-apps",
+            I18n.T("apps"),
+            I18n.T("appsDescription"),
+            null,
+            store.apps.map((app) =>
+                entry(`computer-app-${app.ids[0]}`, app.name, app.place ? ui.text(app.place, Object.assign({ mono: true }, DETAIL)) : null, [
+                    removeButton(`computer-app-${app.ids[0]}-remove`, () => task.spawn(() => forget(app))),
+                ]),
+            ),
+        );
     }
 
     function body() {
@@ -276,10 +304,10 @@ module.exports = plugin.defineWindow((ctx) => {
                         onChange: (event) => task.spawn(() => turn(event != null && event.checked === true)),
                     }),
                 ),
-            ].concat(applications())),
-            store.on ? ui.text(I18n.T("protections"), Object.assign({ mt: 8 }, TITLE)) : null,
-            store.on ? ui.settingsList({ key: "computer-levels" }, protections()) : null,
-            ui.text(I18n.T(store.on ? "refused" : "levels"), NOTE),
+            ]),
+            store.on ? protections() : null,
+            store.on ? ui.text(I18n.T("refused"), NOTE) : null,
+            store.on && store.apps.length > 0 ? applications() : null,
         ]);
     }
 
@@ -303,6 +331,14 @@ module.exports = plugin.defineWindow((ctx) => {
                 ui.col({ key: "computer-page", w: "full", gap: 16 }, [ui.text(I18n.T("intro"), Object.assign({ mt: -8 }, MUTED)), body()]),
             );
         },
+    });
+
+    ctx.AddDialog({
+        id: "add",
+        title: I18n.T("add"),
+        size: "normal",
+        layer: "standard",
+        render: (view) => view.Memo("computer-add", `${changed.Version()}:${search.Version()}:${I18n.Locale().id}`, picker),
     });
 
     ctx.AddCommand({

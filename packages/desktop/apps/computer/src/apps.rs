@@ -31,7 +31,6 @@ use crate::{input, notice};
 pub enum Access {
     None,
     View,
-    Click,
     Full,
 }
 
@@ -45,7 +44,6 @@ impl Grants {
                 .map(|(id, access)| {
                     let access = match access.as_str() {
                         Some("full") => Access::Full,
-                        Some("click") => Access::Click,
                         Some("view") => Access::View,
                         _ => Access::None,
                     };

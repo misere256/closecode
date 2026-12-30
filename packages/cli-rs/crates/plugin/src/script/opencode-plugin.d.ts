@@ -1444,13 +1444,12 @@ declare module "opencode:plugin" {
 
   export type ConfigEntry = ConfigDocumentEncoded | ConfigDirectoryEncoded
 
-  /** What the agent may do in an approved application: "view" (look only), "click" (plain left clicks and scrolling) or "full" (mouse and keyboard). */
-  export type ConfigExperimentalComputerLevel = "view" | "click" | "full"
+  /** What the agent may do in an application: "none" (it cannot even ask), "view" (once approved, look only) or "full" (once approved, look and use the mouse and keyboard). */
+  export type ConfigExperimentalComputerLevel = "none" | "view" | "full"
 
   /** How far computer use goes in the applications you approve. Only read from the global config. Password managers, Windows' security screens and agents' own applications stay refused whatever it says. */
   export type ConfigExperimentalComputerLevels = {
     browsers?: ConfigExperimentalComputerLevel
-    trading?: ConfigExperimentalComputerLevel
     code?: ConfigExperimentalComputerLevel
     apps?: Record<string, {
       name: string

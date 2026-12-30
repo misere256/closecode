@@ -137,7 +137,7 @@ export const Plugin = define({
       Object.fromEntries(
         [...(granted.get(sessionID)?.values() ?? [])].flatMap((app) => {
           const access = ComputerApps.access(app, chosen)
-          return access ? [[app.id, access]] : []
+          return access && access !== "none" ? [[app.id, access]] : []
         }),
       )
 
@@ -164,7 +164,7 @@ export const Plugin = define({
         return [
           "Installed or open applications:",
           ...apps
-            .filter((app) => ComputerApps.access(app) !== undefined)
+            .filter((app) => (ComputerApps.access(app, current) ?? "none") !== "none")
             .map((app) => app.name)
             .toSorted(),
         ].join("\n")
@@ -187,6 +187,11 @@ export const Plugin = define({
         return yield* new ToolFailure({
           message: `${refused.map((app) => app.name).join(", ")} can never be used this way: it holds passwords, controls security, or runs agents. Ask the user to do that part.`,
         })
+      const closed = found.filter((app) => ComputerApps.access(app, current) === "none")
+      if (closed.length > 0)
+        return yield* new ToolFailure({
+          message: `The user gives no access to ${closed.map((app) => app.name).join(", ")} in Settings > Permissions > Computer use. Do without, or tell them what you needed it for.`,
+        })
       const session = granted.get(context.sessionID) ?? new Map<string, ComputerApps.App>()
       const asked = found.filter((app) => !session.has(app.id))
       if (asked.length > 0) {
@@ -208,9 +213,7 @@ export const Plugin = define({
       return found
         .map((app) => {
           const level = ComputerApps.access(app, current)
-          const limit =
-            level === "view" ? "look only" : level === "click" ? "plain left clicks and scrolling only" : "full use"
-          return `${app.name}: ${limit}${app.elevated ? ", but it runs as administrator, so Windows ignores your input there" : ""}`
+          return `${app.name}: ${level === "full" ? "full use" : "look only"}${app.elevated ? ", but it runs as administrator, so Windows ignores your input there" : ""}`
         })
         .join("\n")
     })
@@ -423,8 +426,8 @@ export function request(
     const access = ComputerApps.access(app, levels)
     const reach = ComputerApps.reach(app)
     const level = french
-      ? { view: "voir seulement", click: "voir et cliquer, sans taper", full: "utilisation complète" }[access ?? "view"]
-      : { view: "look only", click: "look and click, without typing", full: "full use" }[access ?? "view"]
+      ? (access === "full" ? "accès complet" : "lecture seule")
+      : (access === "full" ? "full access" : "read only")
     const warnings = french
       ? {
           files: "peut ouvrir, modifier ou supprimer vos fichiers",
@@ -436,7 +439,7 @@ export function request(
           settings: "can change Windows settings",
           commands: "can run commands",
         }
-    return `${app.name}${french ? " : " : ": "}${level}${reach ? ` (${warnings[reach]})` : ""}`
+    return `${app.name}${french ? " : " : ": "}${level}${reach && access === "full" ? ` (${warnings[reach]})` : ""}`
   })
   const intro = reason?.trim()
     ? [french ? `L'agent dit : « ${reason.trim()} »` : `The agent says: "${reason.trim()}"`]

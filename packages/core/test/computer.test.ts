@@ -21,10 +21,9 @@ describe("ComputerApps.access", () => {
     ["C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", "view"],
     ["Mozilla.Firefox_n80bbvh6b1yt2", "view"],
     ["Microsoft.MicrosoftEdge.Stable_8wekyb3d8bbwe", "view"],
-    ["C:\\MT5\\terminal64.exe", "view"],
-    ["Microsoft.WindowsTerminal_8wekyb3d8bbwe", "click"],
-    ["C:\\Users\\me\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe", "click"],
-    ["C:\\JetBrains\\bin\\idea64.exe", "click"],
+    ["Microsoft.WindowsTerminal_8wekyb3d8bbwe", "view"],
+    ["C:\\Users\\me\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe", "view"],
+    ["C:\\JetBrains\\bin\\idea64.exe", "view"],
     ["Microsoft.WindowsCalculator_8wekyb3d8bbwe", "full"],
     ["C:\\Windows\\explorer.exe", "full"],
     ["C:\\Program Files\\LM Studio\\LM Studio.exe", "full"],
@@ -41,17 +40,16 @@ describe("ComputerApps.access with the user's levels", () => {
 
   test("a category's level replaces its default, and leaves the others", () => {
     expect(ComputerApps.access(chrome, { browsers: "full" })).toBe("full")
-    expect(ComputerApps.access(app("C:\\MT5\\terminal64.exe"), { browsers: "full" })).toBe("view")
-    expect(ComputerApps.access(code, { browsers: "full" })).toBe("click")
-    expect(ComputerApps.access(code, { code: "view" })).toBe("view")
+    expect(ComputerApps.access(code, { browsers: "full" })).toBe("view")
+    expect(ComputerApps.access(code, { code: "none" })).toBe("none")
   })
 
   test("an application's own level comes before its category's, across its updates", () => {
     const apps = {
-      "c:\\chrome\\chrome.exe": { name: "Chrome", level: "click" as const },
+      "c:\\chrome\\chrome.exe": { name: "Chrome", level: "none" as const },
       "c:\\discord\\app-1.0.9\\discord.exe": { name: "Discord", level: "view" as const },
     }
-    expect(ComputerApps.access(chrome, { browsers: "full", apps })).toBe("click")
+    expect(ComputerApps.access(chrome, { browsers: "full", apps })).toBe("none")
     expect(ComputerApps.access(app("C:\\Helium\\chrome.exe"), { browsers: "full", apps })).toBe("full")
     expect(ComputerApps.access(app("C:\\Discord\\app-1.0.10\\Discord.exe"), { apps })).toBe("view")
     expect(ComputerApps.access(app("C:\\Other\\Discord.exe"), { apps })).toBe("full")
@@ -214,8 +212,9 @@ describe("ComputerPlugin", () => {
       true,
     )
     expect(text).toContain("Je range vos captures")
-    expect(text).toContain("Chrome : voir seulement")
-    expect(text).toContain("Explorateur : utilisation complète (peut ouvrir, modifier ou supprimer vos fichiers)")
-    expect(text).toContain("Invite : voir et cliquer, sans taper (peut lancer des commandes)")
+    expect(text).toContain("Chrome : lecture seule")
+    expect(text).toContain("Explorateur : accès complet (peut ouvrir, modifier ou supprimer vos fichiers)")
+    expect(text).toContain("Invite : lecture seule")
+    expect(text).not.toContain("peut lancer des commandes")
   })
 })

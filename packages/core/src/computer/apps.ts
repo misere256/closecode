@@ -2,9 +2,9 @@ export * as ComputerApps from "./apps.js"
 
 import type { ConfigExperimental } from "@opencode/schema/config/experimental"
 
-// Fork (see FORK.md): which applications the agent may use through computer use, and how far. The categories are Claude
-// Code's: browsers and trading only to look at, terminals and editors only to click, the rest in full. The user can
-// change the level of a category or of one application (`experimental.computer_levels`).
+// Fork (see FORK.md): which applications the agent may use through computer use, and how far. Browsers, terminals and
+// editors are only to look at, the rest is used in full. The user can change the level of a category or of one
+// application (`experimental.computer_levels`).
 
 export type Access = ConfigExperimental.ComputerLevel
 export type Levels = ConfigExperimental.ComputerLevels
@@ -42,21 +42,6 @@ const BROWSERS = names(
     "dia",
     "comet",
     "helium",
-  ],
-)
-const TRADING = names(
-  ...["terminal64", "metatrader\\d?", "metaeditor", "thinkorswim", "tradingview", "tws", "ibgateway", "ctrader"],
-  ...[
-    "ninjatrader",
-    "etoro",
-    "binance",
-    "coinbase",
-    "ledger live",
-    "ledgerlive",
-    "exodus",
-    "electrum",
-    "trezor suite",
-    "metamask",
   ],
 )
 const CODE = names(
@@ -143,14 +128,13 @@ const REFUSED = names(
 
 const matches = (app: App, pattern: RegExp) => pattern.test(app.id) || pattern.test(app.program.toLowerCase())
 
-/** What the agent gets once the user approves the application, or nothing for one it can never use. */
+/** What the agent gets once the user approves the application ("none": it can't ask), or nothing for one it can never use. */
 export function access(app: App, levels: Levels = {}): Access | undefined {
   if (matches(app, REFUSED)) return undefined
   const chosen = Object.entries(levels.apps ?? {}).find(([id]) => unversioned(id) === unversioned(app.id))
   if (chosen) return chosen[1].level
   if (matches(app, BROWSERS)) return levels.browsers ?? "view"
-  if (matches(app, TRADING)) return levels.trading ?? "view"
-  return matches(app, CODE) ? (levels.code ?? "click") : "full"
+  return matches(app, CODE) ? (levels.code ?? "view") : "full"
 }
 
 /** Applications that update into a new folder (`discord\\app-1.0.9\\discord.exe`) keep the level the user chose. */

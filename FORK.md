@@ -540,9 +540,10 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   accord application par application (permission `computer`, jamais couverte par la règle générale ni par « accepter
   automatiquement » ; seule votre configuration globale, ou un agent qui s'y trouve, peut l'autoriser d'avance : la
   configuration et les agents d'un projet peuvent seulement l'interdire ou faire demander), valable pour la session ou, avec « Toujours », pour le projet ; `computer` enchaîne des actions et
-  rend une capture. Niveaux de Claude Code (`packages/core/src/computer/apps.ts`) : navigateurs et trading à regarder
-  seulement, terminaux et éditeurs au clic gauche seulement, le reste en entier ; gestionnaires de mots de passe, écrans
-  de sécurité de Windows et applications d'agents toujours refusés. Ces niveaux sont les valeurs par défaut : la même page
+  rend une capture. Trois niveaux (`packages/core/src/computer/apps.ts`) : aucun accès
+  (l'agent ne peut même pas demander), lecture seule, accès complet. Navigateurs, terminaux et éditeurs en lecture seule,
+  le reste en entier ; gestionnaires de mots de passe, écrans de sécurité de Windows et applications d'agents toujours
+  refusés. Ces niveaux sont les valeurs par défaut : la même page
   les change par catégorie ou pour une application (`experimental.computer_levels`, configuration de l'utilisateur
   seulement, relu à chaque action), sans jamais ouvrir ce qui est toujours refusé. `GET /api/experimental/computer/app`
   liste les applications à qui en donner un. Une règle `deny` sur `computer` et une application

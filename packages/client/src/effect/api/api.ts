@@ -3612,11 +3612,10 @@ export type ExperimentalConfigUpdateInput = {
         readonly computer?: boolean | null | undefined
         readonly computer_levels?:
           | {
-              readonly browsers?: ("view" | "click" | "full") | undefined
-              readonly trading?: ("view" | "click" | "full") | undefined
-              readonly code?: ("view" | "click" | "full") | undefined
+              readonly browsers?: ("none" | "view" | "full") | undefined
+              readonly code?: ("none" | "view" | "full") | undefined
               readonly apps?:
-                | { readonly [x: string]: { readonly name: string; readonly level: "view" | "click" | "full" } }
+                | { readonly [x: string]: { readonly name: string; readonly level: "none" | "view" | "full" } }
                 | undefined
             }
           | null
@@ -3634,7 +3633,7 @@ export type ExperimentalConfigUpdateOperation<E = never> = (
 export type ExperimentalConfigExperimentalComputerAppsOutput = ReadonlyArray<{
   readonly id: string
   readonly name: string
-  readonly level: "view" | "click" | "full"
+  readonly level: "none" | "view" | "full"
 }>
 export type ExperimentalConfigExperimentalComputerAppsOperation<E = never> = () => Effect.Effect<
   ExperimentalConfigExperimentalComputerAppsOutput,

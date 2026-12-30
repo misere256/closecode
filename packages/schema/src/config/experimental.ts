@@ -27,17 +27,16 @@ export const Sandbox = Schema.Struct({
 })
 
 // Fork (see FORK.md): what the agent may do in an application the user approves for computer use.
-export const ComputerLevel = Schema.Literals(["view", "click", "full"]).annotate({
+export const ComputerLevel = Schema.Literals(["none", "view", "full"]).annotate({
   identifier: "ConfigExperimental.ComputerLevel",
   description:
-    'What the agent may do in an approved application: "view" (look only), "click" (plain left clicks and scrolling) or "full" (mouse and keyboard).',
+    'What the agent may do in an application: "none" (it cannot even ask), "view" (once approved, look only) or "full" (once approved, look and use the mouse and keyboard).',
 })
 export type ComputerLevel = typeof ComputerLevel.Type
 
 export const ComputerLevels = Schema.Struct({
   browsers: ComputerLevel.pipe(optional).annotate({ description: 'Web browsers. Defaults to "view".' }),
-  trading: ComputerLevel.pipe(optional).annotate({ description: 'Trading and wallet applications. Defaults to "view".' }),
-  code: ComputerLevel.pipe(optional).annotate({ description: 'Terminals and code editors. Defaults to "click".' }),
+  code: ComputerLevel.pipe(optional).annotate({ description: 'Terminals and code editors. Defaults to "view".' }),
   apps: Schema.Record(Schema.String, Schema.Struct({ name: Schema.String, level: ComputerLevel }))
     .pipe(optional)
     .annotate({

@@ -25859,16 +25859,13 @@
       },
       "ConfigExperimental.ComputerLevel": {
         "type": "string",
-        "enum": ["view", "click", "full"],
-        "description": "What the agent may do in an approved application: \"view\" (look only), \"click\" (plain left clicks and scrolling) or \"full\" (mouse and keyboard)."
+        "enum": ["none", "view", "full"],
+        "description": "What the agent may do in an application: \"none\" (it cannot even ask), \"view\" (once approved, look only) or \"full\" (once approved, look and use the mouse and keyboard)."
       },
       "ConfigExperimental.ComputerLevels": {
         "type": "object",
         "properties": {
           "browsers": {
-            "$ref": "#/components/schemas/ConfigExperimental.ComputerLevel"
-          },
-          "trading": {
             "$ref": "#/components/schemas/ConfigExperimental.ComputerLevel"
           },
           "code": {

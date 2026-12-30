@@ -572,7 +572,7 @@ export type ConfigExperimentalSandbox = {
   writable_roots?: Array<string>
 }
 
-export type ConfigExperimentalComputerLevel = "view" | "click" | "full"
+export type ConfigExperimentalComputerLevel = "none" | "view" | "full"
 
 export type ConfigShellOption = { path: string; name: string; acceptable: boolean }
 
@@ -1462,7 +1462,6 @@ export type ConfigModelCapabilities = {
 
 export type ConfigExperimentalComputerLevels = {
   browsers?: ConfigExperimentalComputerLevel
-  trading?: ConfigExperimentalComputerLevel
   code?: ConfigExperimentalComputerLevel
   apps?: { [x: string]: { name: string; level: ConfigExperimentalComputerLevel } }
 }
@@ -6203,10 +6202,9 @@ export type ExperimentalConfigUpdateInput = {
         } | null
         readonly computer?: boolean | null
         readonly computer_levels?: {
-          readonly browsers?: "view" | "click" | "full"
-          readonly trading?: "view" | "click" | "full"
-          readonly code?: "view" | "click" | "full"
-          readonly apps?: { readonly [x: string]: { readonly name: string; readonly level: "view" | "click" | "full" } }
+          readonly browsers?: "none" | "view" | "full"
+          readonly code?: "none" | "view" | "full"
+          readonly apps?: { readonly [x: string]: { readonly name: string; readonly level: "none" | "view" | "full" } }
         } | null
         readonly approvals?: "rules" | "auto" | null
         readonly model_catalog?: boolean | null

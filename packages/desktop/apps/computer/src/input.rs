@@ -64,16 +64,10 @@ fn need(grants: &Grants, app: Option<App>, access: Access, doing: &str) -> Outco
     if granted >= access {
         return Ok(());
     }
-    Err(match granted {
-        Access::View => format!(
-            "{} is view-only: read it in screenshots, and use the browser tools or ask the user for anything else.",
-            app.name
-        ),
-        _ => format!(
-            "{} only allows plain left clicks and scrolling: use the shell tool for commands and the file tools for files.",
-            app.name
-        ),
-    })
+    Err(format!(
+        "{} is view-only: read it in screenshots, and use the browser, shell or file tools or ask the user for anything else.",
+        app.name
+    ))
 }
 
 fn under(grants: &Grants, (x, y): (i32, i32), access: Access) -> Outcome<()> {
@@ -131,16 +125,11 @@ pub fn move_to(grants: &Grants, at: (i32, i32)) -> Outcome<()> {
 
 pub fn click(grants: &Grants, at: (i32, i32), kind: &str, modifiers: &str) -> Outcome<()> {
     let held = keys::combination(modifiers)?;
-    let access = if kind == "left_click" && held.is_empty() {
-        Access::Click
-    } else {
-        Access::Full
-    };
-    under(grants, at, access)?;
+    under(grants, at, Access::Full)?;
     place(at)?;
     pause(40)?;
     // Moving there can have opened something else under the pointer.
-    under(grants, at, access)?;
+    under(grants, at, Access::Full)?;
     let (down, up, times) = match kind {
         "right_click" => (MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, 1),
         "middle_click" => (MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP, 1),
@@ -190,10 +179,10 @@ pub fn scroll(grants: &Grants, at: (i32, i32), direction: &str, ticks: i32) -> O
             ));
         }
     };
-    under(grants, at, Access::Click)?;
+    under(grants, at, Access::Full)?;
     place(at)?;
     for _ in 0..ticks {
-        under(grants, at, Access::Click)?;
+        under(grants, at, Access::Full)?;
         send(&[mouse(flag, (0, 0), step)])?;
         pause(15)?;
     }

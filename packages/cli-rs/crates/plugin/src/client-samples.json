@@ -222,7 +222,7 @@
 "experimental.flag.get":{"location":{"directory":"s3"}},
 "config.get":{"location":{"directory":"s3"}},
 "config.shells":{},
-"experimental.config.update":{"shell":"s1","agents":{"key":{"model":"s3"}},"experimental":{"mcp_apps":true,"env_secrets":true,"sandbox":{"mode":"off","network":true,"writable_roots":["s4"]},"computer":true,"computer_levels":{"browsers":"view","trading":"view","code":"view","apps":{"key":{"name":"s5","level":"view"}}},"approvals":"rules","model_catalog":true}},
+"experimental.config.update":{"shell":"s1","agents":{"key":{"model":"s3"}},"experimental":{"mcp_apps":true,"env_secrets":true,"sandbox":{"mode":"off","network":true,"writable_roots":["s4"]},"computer":true,"computer_levels":{"browsers":"none","code":"none","apps":{"key":{"name":"s5","level":"none"}}},"approvals":"rules","model_catalog":true}},
 "experimental.config.experimental.computer.apps":{},
 "experimental.config.experimental.customize.get":{"location":{"directory":"s3"}},
 "experimental.config.experimental.customize.instructions":{"location":{"directory":"s3"},"scope":"global","text":"s0"},

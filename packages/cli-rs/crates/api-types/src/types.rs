@@ -15270,8 +15270,8 @@ pub struct ConfigExperimentalSandbox {
 literal_enum! {
 /// `ConfigExperimental.ComputerLevel`
 ConfigExperimentalComputerLevel {
+    None => "none",
     View => "view",
-    Click => "click",
     Full => "full",
 }
 }
@@ -15286,8 +15286,6 @@ pub struct ConfigExperimentalComputerLevelsAppsValue {
 pub struct ConfigExperimentalComputerLevels {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub browsers: Option<ConfigExperimentalComputerLevel>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub trading: Option<ConfigExperimentalComputerLevel>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<ConfigExperimentalComputerLevel>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

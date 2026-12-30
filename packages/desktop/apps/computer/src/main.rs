@@ -3,12 +3,11 @@
 //!
 //! It reads one JSON request a line on stdin (`{"id":1,"op":"left_click","x":10,"y":20,"grants":{...}}`)
 //! and writes one answer a line on stdout (`{"id":1,"ok":{...}}` or `{"id":1,"error":"..."}`). `grants` maps
-//! an application's id to what the user allowed: `view`, `click` or `full`. Every rule is applied here, right
+//! an application's id to what the user allowed: `view` or `full`. Every rule is applied here, right
 //! before the input is sent, because what is on screen can change between two requests:
 //!
 //! - a screenshot blacks out the windows of every other application
-//! - a click needs `click` or `full` on the application under the pointer, and only a plain left click passes with
-//!   `click`; typing needs `full` on the application in front
+//! - a click needs `full` on the application under the pointer, and typing on the one in front
 //! - the user pressing Escape stops everything (`{"event":"stopped"}`), and the agent waits while they use the
 //!   mouse or keyboard
 //!
