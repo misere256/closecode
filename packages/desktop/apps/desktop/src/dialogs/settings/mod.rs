@@ -440,14 +440,12 @@ impl SettingsHost for App {
         self.commands().iter().any(|c| c.id == id)
     }
 
-    fn hide_project(&mut self, id: &str, tx: &mut Tx) {
-        let server = crate::servers::runtime::active(self).clone();
-        App::close_project(self, &server, id, tx);
+    fn hide_project(&mut self, server: &ServerKey, id: &str, tx: &mut Tx) {
+        App::close_project(self, server, id, tx);
     }
 
-    fn forget_project(&mut self, id: &str, tx: &mut Tx) {
-        let server = crate::servers::runtime::active(self).clone();
-        App::forget_project(self, &server, id, tx);
+    fn forget_project(&mut self, server: &ServerKey, id: &str, tx: &mut Tx) {
+        App::forget_project(self, server, id, tx);
     }
 
     fn project_avatar_image(&self, p: &Pal, project: &Project, size: f32) -> El {

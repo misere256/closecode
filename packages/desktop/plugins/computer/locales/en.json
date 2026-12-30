@@ -7,6 +7,7 @@
   "loadFailed": "Couldn't read the settings: {{error}}",
   "retry": "Try again",
   "saveFailed": "Couldn't save the setting",
+  "listFailed": "Some applications may be missing from this page",
   "toggle": "Allow computer use",
   "toggleDescription": "Off, the agent cannot see or touch anything on screen. Windows only.",
   "caution": "What the agent sees goes to the AI model of your account. A window can show text meant to mislead it: keep sensitive applications closed and watch what it does.",

@@ -51,7 +51,7 @@ module.exports = plugin.defineWindow((ctx) => {
             return I18n.T("offline");
         }
         const json = res.json && typeof res.json === "object" ? res.json : null;
-        return (json && (json.message || (json.error && json.error.message))) || res.error || `HTTP ${res.status}`;
+        return (json && (json.message || (json.error && json.error.message))) || (res.error || "").replace(/^[A-Z]+ \/\S+: /, "") || `HTTP ${res.status}`;
     }
 
     function approved(list) {
@@ -70,10 +70,35 @@ module.exports = plugin.defineWindow((ctx) => {
     // Approvals are kept by project, and this page shows them all.
     async function savedPermissions() {
         const items = (res) => (res && res.ok ? (Array.isArray(res.json) ? res.json : (res.json && res.json.data) || []) : []);
-        const projects = items(await Server.RequestAsync("GET", "/api/project"));
-        const queries = [""].concat(projects.map((project) => `?projectID=${encodeURIComponent(project.id)}`));
+        const projects = await Server.RequestAsync("GET", "/api/project");
+        const queries = [""].concat(items(projects).map((project) => `?projectID=${encodeURIComponent(project.id)}`));
         const lists = await Promise.all(queries.map((query) => Server.RequestAsync("GET", `/api/permission/saved${query}`)));
+        warn([projects].concat(lists));
         return Array.from(new Map(lists.flatMap(items).map((item) => [item.id, item])).values());
+    }
+
+    // Says that a list on the page may lack something, rather than showing it as complete.
+    function warn(results) {
+        const failed = results.find((res) => !res || !res.ok);
+        if (failed !== undefined && !disposed) {
+            Toast.Error(I18n.T("listFailed"), failure(failed));
+        }
+    }
+
+    // Takes back an application's "Always", in every project that has it.
+    async function forget(app) {
+        store.saving = true;
+        redraw();
+        const results = await Promise.all(app.ids.map((id) => Server.RequestAsync("DELETE", `/api/permission/saved/${encodeURIComponent(id)}`)));
+        store.saving = false;
+        if (disposed) {
+            return;
+        }
+        const failed = results.find((res) => !res || !res.ok);
+        if (failed !== undefined) {
+            Toast.Error(I18n.T("saveFailed"), failure(failed));
+        }
+        await load();
     }
 
     async function load() {
@@ -115,6 +140,7 @@ module.exports = plugin.defineWindow((ctx) => {
         if (disposed) {
             return;
         }
+        warn([installed, displays]);
         store.installed = list(installed);
         store.displays = list(displays);
         redraw();

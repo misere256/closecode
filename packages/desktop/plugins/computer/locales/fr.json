@@ -7,6 +7,7 @@
   "loadFailed": "Impossible de lire les réglages : {{error}}",
   "retry": "Réessayer",
   "saveFailed": "Impossible d'enregistrer le réglage",
+  "listFailed": "Des applications peuvent manquer sur cette page",
   "toggle": "Autoriser le contrôle de l'ordinateur",
   "toggleDescription": "Désactivé, l'agent ne peut rien voir ni toucher à l'écran. Windows seulement.",
   "caution": "Ce que l'agent voit est envoyé au modèle d'IA de votre compte. Une fenêtre peut afficher un texte fait pour le tromper : gardez fermées les applications sensibles et surveillez ce qu'il fait.",

@@ -322,9 +322,9 @@ pub trait SettingsHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback +
     }
     fn apply_project(&mut self, _updated: Project) {}
     fn touch_project(&mut self, _id: &str) {}
-    fn hide_project(&mut self, _id: &str, _tx: &mut Tx) {}
-    /// CloseCode: drops project `id`, which the server just removed, from this window: its tabs, lists and selection.
-    fn forget_project(&mut self, _id: &str, _tx: &mut Tx) {}
+    fn hide_project(&mut self, _server: &ServerKey, _id: &str, _tx: &mut Tx) {}
+    /// CloseCode: drops project `id`, which `server` just removed, from this window: its tabs, lists and selection.
+    fn forget_project(&mut self, _server: &ServerKey, _id: &str, _tx: &mut Tx) {}
     fn project_has_unread(&self, _project: &Project) -> bool {
         false
     }

@@ -12,14 +12,14 @@ module.exports = function install(env) {
     const { ctx, I18n, Server, Toast, failure, redraw, changed } = env;
     const Popover = ctx.GetService("Popover");
     const editor = ctx.CreateEditor("");
-    // Per session: the saved text (null until read), whether a read or a save is in flight.
+    // Per session: the saved text (null until read), why it could not be read, whether a read or a save is in flight.
     const sessions = new Map();
     let filledFor = null;
 
     function entry(sessionId) {
         let e = sessions.get(sessionId);
         if (!e) {
-            e = { text: null, reading: false, saving: false };
+            e = { text: null, error: null, reading: false, saving: false };
             sessions.set(sessionId, e);
         }
         return e;
@@ -31,14 +31,20 @@ module.exports = function install(env) {
 
     function read(sessionId) {
         const e = entry(sessionId);
-        if (e.reading || e.text !== null) {
+        if (e.reading || e.text !== null || e.error !== null) {
             return;
         }
         e.reading = true;
         task.spawn(async () => {
             const res = await Server.RequestAsync("GET", path(sessionId));
             e.reading = false;
-            const list = res && res.ok && res.json && Array.isArray(res.json.data) ? res.json.data : [];
+            // Read as empty, it would be saved over what the conversation has.
+            if (!res || !res.ok || !res.json || !Array.isArray(res.json.data)) {
+                e.error = failure(res);
+                redraw();
+                return;
+            }
+            const list = res.json.data;
             const found = list.find((item) => item.key === KEY);
             e.text = found && typeof found.value === "string" ? found.value : "";
             if (filledFor === sessionId) {
@@ -106,8 +112,12 @@ module.exports = function install(env) {
                         label: I18n.T("convTitle"),
                         w: "full",
                         minH: 120,
-                        disabled: e.saving,
+                        disabled: e.saving || e.text === null,
                     }),
+                    e.error === null ? null : ui.col({ key: "conv-failed", w: "full", align: "start", gap: 8 }, [
+                        ui.text(I18n.T("loadFailed", { error: e.error }), Object.assign({}, MUTED, { color: "status-danger" })),
+                        ui.button({ key: "conv-retry", text: I18n.T("retry"), size: "small", variant: "neutral", onPress: () => { e.error = null; read(sessionId); redraw(); } }),
+                    ]),
                     ui.row({ key: "conv-actions", w: "full", align: "center", gap: 8 }, [
                         ui.button({ key: "conv-project", text: I18n.T("convProject"), size: "small", variant: "ghost-muted", ml: -8, onPress: () => { Popover.Close(); env.openProject("instructions"); } }),
                         ui.row({ grow: 1 }, []),
@@ -117,7 +127,7 @@ module.exports = function install(env) {
                             text: I18n.T("save"),
                             size: "small",
                             variant: "contrast",
-                            disabled: e.saving || editor.Text().trim() === (e.text || ""),
+                            disabled: e.saving || e.text === null || editor.Text().trim() === (e.text || ""),
                             onPress: () => save(sessionId, editor.Text()),
                         }),
                     ]),

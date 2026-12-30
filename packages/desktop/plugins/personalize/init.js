@@ -62,7 +62,7 @@ module.exports = plugin.defineWindow((ctx) => {
             return I18n.T("offline");
         }
         const json = res.json && typeof res.json === "object" ? res.json : null;
-        return (json && (json.message || (json.error && json.error.message))) || res.error || `HTTP ${res.status}`;
+        return (json && (json.message || (json.error && json.error.message))) || (res.error || "").replace(/^[A-Z]+ \/\S+: /, "") || `HTTP ${res.status}`;
     }
 
     async function load(directory) {
@@ -140,7 +140,8 @@ module.exports = plugin.defineWindow((ctx) => {
     }
 
     // Runs one change, then reads everything again so the page shows what the files now hold. `after` goes on from there.
-    function mutate(method, path, body, done, after) {
+    // `accepted` runs as soon as the server took the change: a form closes there, so a refusal leaves what was typed.
+    function mutate(method, path, body, done, after, accepted) {
         if (store.busy) {
             return;
         }
@@ -153,6 +154,9 @@ module.exports = plugin.defineWindow((ctx) => {
             }
             store.busy = false;
             if (res && res.ok) {
+                if (accepted) {
+                    accepted();
+                }
                 if (done) {
                     Toast.Success(done);
                 }

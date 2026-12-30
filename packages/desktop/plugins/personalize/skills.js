@@ -64,8 +64,7 @@ module.exports = function install(env, kit) {
             kit.labelled("skill-body", I18n.T("skillBody"), kit.input("skill-body", ed.skillBody, I18n.T("skillBody"), { multiline: true, placeholder: I18n.T("skillBodyPlaceholder"), minH: 180 })),
         ], kit.formActions("skill", valid, () => { form.skill = null; redraw(); }, () => {
             const body = { scope: kit.scope(), name, description: ed.skillDesc.Text().trim(), body: ed.skillBody.Text() };
-            form.skill = null;
-            mutate("PUT", "/skill", body, I18n.T("skillSaved", { name }));
+            mutate("PUT", "/skill", body, I18n.T("skillSaved", { name }), undefined, kit.closes("skill", f));
         }));
     }
 

@@ -92,8 +92,8 @@ module.exports = function install(env, kit) {
         kit.focus(ed.name);
     }
 
-    function save(agent, done, after) {
-        mutate("PUT", "/agent", agent, done, after);
+    function save(agent, done, after, accepted) {
+        mutate("PUT", "/agent", agent, done, after, accepted);
     }
 
     function modelMenu(f) {
@@ -225,12 +225,11 @@ module.exports = function install(env, kit) {
                 const list = f.accounts;
                 // The file names the first model too, for a computer without these accounts.
                 const body = { scope: f.scope, name, description, brief: ed.brief.Text(), mode: f.mode, model: list ? accounts.first(list) : f.model, disabled: f.disabled, permissions: f.rules, team: f.team };
-                form.agent = null;
                 save(f.id ? Object.assign({ id: f.id }, body) : body, I18n.T("agentSaved", { name }), () => {
                     // The server names a new agent.
                     const saved = (store.snapshot.agents || []).find((agent) => agent.scope === f.scope && (f.id ? agent.id === f.id : agent.name === name));
                     return saved ? accounts.save(saved.scope, saved.id, list) : undefined;
-                });
+                }, kit.closes("agent", f));
             }),
         ]);
     }

@@ -238,8 +238,7 @@ module.exports = function install(env) {
             ),
         ], kit.formActions("mcp", SERVER_NAME.test(name) && validTarget && !blank, () => { form.mcp = null; redraw(); }, () => {
             const body = { scope: f.scope, name, config: serverConfig(f) };
-            form.mcp = null;
-            mutate("PUT", "/mcp", body, I18n.T("mcpSaved", { name }));
+            mutate("PUT", "/mcp", body, I18n.T("mcpSaved", { name }), undefined, kit.closes("mcp", f));
         }));
     }
 
@@ -322,8 +321,7 @@ module.exports = function install(env) {
             if (name === "") {
                 return;
             }
-            ed.plugin.SetText("");
-            mutate("PUT", "/plugin", { scope: scope(), package: name }, I18n.T("pluginAdded", { name }));
+            mutate("PUT", "/plugin", { scope: scope(), package: name }, I18n.T("pluginAdded", { name }), undefined, () => ed.plugin.SetText(""));
         };
         const rows = plugins.map((p) => {
             const id = `plugin-${p.scope}-${p.package}`;

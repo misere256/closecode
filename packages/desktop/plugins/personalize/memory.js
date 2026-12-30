@@ -28,8 +28,7 @@ module.exports = function install(env, kit) {
             kit.labelled("note-text", I18n.T("noteText"), kit.input("note-text", ed.text, I18n.T("noteText"), { multiline: true, placeholder: I18n.T("noteTextPlaceholder"), minH: 180 })),
         ], kit.formActions("note", valid, () => { form.note = null; redraw(); }, () => {
             const body = { scope: kit.scope(), title, text: ed.text.Text() };
-            form.note = null;
-            mutate("PUT", "/memory", name ? Object.assign({ name }, body) : body, I18n.T("noteSaved"));
+            mutate("PUT", "/memory", name ? Object.assign({ name }, body) : body, I18n.T("noteSaved"), undefined, kit.closes("note", form.note));
         }));
     }
 

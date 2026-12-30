@@ -50,11 +50,10 @@ pub fn apply(s: &mut dyn SettingsHost, server: ServerKey, id: &str, name: &str, 
     tx.instant();
     match result {
         Ok(removed) => {
-            if s.active_server_key() == server {
-                match removed {
-                    Removed::Forgotten => s.forget_project(id, tx),
-                    Removed::OffList => s.hide_project(id, tx),
-                }
+            // The window may be on another server by now, or never was on this one (Home lists every server's projects).
+            match removed {
+                Removed::Forgotten => s.forget_project(&server, id, tx),
+                Removed::OffList => s.hide_project(&server, id, tx),
             }
             let description = match removed {
                 Removed::Forgotten => t!("closecode.project.removed.description", name = name),

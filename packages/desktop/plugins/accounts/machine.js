@@ -232,7 +232,14 @@ machine.step = function (state, event) {
             const where = { server: entry.server, directory: entry.directory, tries: entry.tries };
             state.integrations[key] = event.list
                 ? Object.assign({ kind: "ready", list: event.list }, where)
-                : Object.assign({ kind: "failed", list: entry.list }, where);
+                : Object.assign({ kind: "failed", list: entry.list }, where, { tries: entry.tries + 1 });
+            if (!event.list && entry.tries < machine.MISSING_RETRIES) {
+                effects.push({
+                    type: "schedule",
+                    ms: machine.MISSING_RETRY_MS,
+                    event: { type: "integrations.fetch", server: entry.server, directory: entry.directory, force: true },
+                });
+            }
             effects.push({ type: "redraw" });
             break;
         }
@@ -276,7 +283,7 @@ machine.step = function (state, event) {
         case "session.fetch": {
             const key = machine.key(event.server, event.session);
             const entry = state.sessions[key];
-            if (entry && (entry.kind === "loading" || entry.kind === "saving" || !event.force)) {
+            if (entry && (entry.kind === "loading" || entry.kind === "saving" || (entry.kind !== "failed" && !event.force))) {
                 break;
             }
             const attempt = ++state.attempt;
@@ -299,11 +306,12 @@ machine.step = function (state, event) {
         case "pin": {
             const key = machine.key(event.server, event.session);
             const entry = state.sessions[key];
-            if (!entry || entry.kind !== "ready") {
+            if (entry && entry.kind === "saving") {
                 break;
             }
             const attempt = ++state.attempt;
-            state.sessions[key] = { kind: "saving", attempt, previous: entry };
+            // Saving reads the metadata itself, so an account can be picked before this window has, or after it failed to.
+            state.sessions[key] = { kind: "saving", attempt, previous: entry && entry.kind === "ready" ? entry : { kind: "failed" } };
             effects.push({
                 type: "save-pin",
                 attempt,

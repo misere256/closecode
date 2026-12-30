@@ -1,7 +1,7 @@
 //! CloseCode (see FORK.md): Move to… in a session's menu. The session goes on in another project or folder
 //! (`POST /api/session/:id/move`, the same move the missing-folder card makes): its history stays, and the sidebar
-//! files it under its new project once the server's `session.moved` arrives. Picks come back as `move:<n>`, the
-//! n-th project listed, or `move:pick` for a folder chosen in the system dialog.
+//! files it under its new project once the server's `session.moved` arrives. Picks come back as `move:to:<folder>`,
+//! or `move:pick` for a folder chosen in the system dialog.
 
 use opencode_i18n::t;
 use opencode_kit::servers::ServerKey;
@@ -30,8 +30,7 @@ pub(crate) fn submenu(s: &App, server: &ServerKey, session: &str) -> Option<Menu
     let title = t!("closecode.session.moveTo");
     let menu = targets(s, session)
         .into_iter()
-        .enumerate()
-        .fold(Menu::new(title), |m, (n, (name, _))| m.item(Item::new(format!("move:{n}"), name)));
+        .fold(Menu::new(title), |m, (name, directory)| m.item(Item::new(format!("move:to:{directory}"), name)));
     Some(menu.separator().item(Item::new("move:pick", format!("{}\u{2026}", t!("closecode.session.moveChoose")))))
 }
 
@@ -42,14 +41,16 @@ pub(crate) fn run(s: &mut App, session: &str, picked: &str, tx: &mut Tx) -> bool
         let id = session.to_owned();
         let options = FileDialogOptions { title: t!("closecode.session.moveChooseTitle").into(), ..Default::default() };
         tx.open_folder(options, move |s: &mut App, picked, _tx: &mut Tx| {
-            if let Ok(Some(folder)) = picked {
-                start(s, id, folder.to_string_lossy().into_owned());
+            match picked {
+                Ok(Some(folder)) => start(s, id, folder.to_string_lossy().into_owned()),
+                Ok(None) => {}
+                Err(e) => crate::status_toast::fail(s, t!("closecode.session.moveFailed"), e.to_string()),
             }
         });
         return true;
     }
-    if let Some((_, directory)) = rest.parse::<usize>().ok().and_then(|n| targets(s, session).into_iter().nth(n)) {
-        start(s, session.to_owned(), directory);
+    if let Some(directory) = rest.strip_prefix("to:") {
+        start(s, session.to_owned(), directory.to_owned());
     }
     true
 }

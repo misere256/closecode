@@ -127,6 +127,15 @@ module.exports = function install(env) {
         return ui.field(Object.assign({ key, editor, label, w: "full" }, options));
     }
 
+    // Closes a form the server took, unless another one was opened since.
+    function closes(kind, opened) {
+        return () => {
+            if (form[kind] === opened) {
+                form[kind] = null;
+            }
+        };
+    }
+
     function formActions(key, valid, onCancel, onSave) {
         return ui.row({ key: `${key}-actions`, w: "full", align: "center", justify: "end", gap: 8 }, [
             ui.button({ key: `${key}-cancel`, text: I18n.T("cancel"), variant: "neutral", onPress: onCancel }),
@@ -163,5 +172,5 @@ module.exports = function install(env) {
         ]);
     }
 
-    return { TITLE, NAME, MUTED, NOTE, MONO, scope, form, tabs, section, addButton, list, row, words, empty, entryActions, focus, formSection, labelled, input, formActions, search, noResults, shared };
+    return { TITLE, NAME, MUTED, NOTE, MONO, scope, form, tabs, section, addButton, list, row, words, empty, entryActions, focus, formSection, labelled, input, formActions, closes, search, noResults, shared };
 };

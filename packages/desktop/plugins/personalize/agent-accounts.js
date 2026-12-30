@@ -151,8 +151,15 @@ module.exports = function install(env, kit) {
     }
 
     async function write(scope, id, choices) {
-        const saved = store.rotation ? store.rotation.agents[keyOf(scope, id)] || null : null;
-        if (!store.rotation || JSON.stringify(saved) === JSON.stringify(choices)) {
+        if (!store.rotation) {
+            // The list was picked, then the accounts could not be read again.
+            if (choices && choices.length > 0) {
+                Toast.Error(I18n.T("agentAccountsFailed"), I18n.T("offline"));
+            }
+            return;
+        }
+        const saved = store.rotation.agents[keyOf(scope, id)] || null;
+        if (JSON.stringify(saved) === JSON.stringify(choices)) {
             return;
         }
         const res = await Server.RequestAsync("PUT", `${PATH}${query(store.directory)}`, { agents: { [keyOf(scope, id)]: choices } });

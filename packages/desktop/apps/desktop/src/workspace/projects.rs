@@ -396,20 +396,23 @@ impl App {
     /// CloseCode (see FORK.md): drops project `id`, which `server` just removed, from this window: its tabs close,
     /// then it leaves the projects list and the used and closed lists, with every other entry for its folder.
     pub fn forget_project(&mut self, server: &ServerKey, id: &str, tx: &mut Tx) {
-        let Some(key) = self.project(id).map(|p| opencode_servers::home::same_directory_key(&p.directory)) else { return };
+        let folder = |s: &mut App| s.project(id).map(|p| opencode_servers::home::same_directory_key(&p.directory));
+        let Some(key) = crate::servers::runtime::with_server(self, server, folder).flatten() else { return };
         self.close_project(server, id, tx);
-        let gone: Vec<String> = self
-            .projects
-            .iter()
-            .filter(|p| p.id == id || opencode_servers::home::same_directory_key(&p.directory) == key)
-            .map(|p| p.id.clone())
-            .collect();
-        ProjectsHost::projects_mut(self).retain(|p| !gone.contains(&p.id));
-        let st = self.project_state_mut();
-        st.used.retain(|x| !gone.contains(x));
-        st.closed.retain(|x| !gone.contains(x));
-        save_used_projects(self);
-        rune::Tracked::touch(&self.projects);
+        crate::servers::runtime::with_server(self, server, |s| {
+            let gone: Vec<String> = s
+                .projects
+                .iter()
+                .filter(|p| p.id == id || opencode_servers::home::same_directory_key(&p.directory) == key)
+                .map(|p| p.id.clone())
+                .collect();
+            ProjectsHost::projects_mut(s).retain(|p| !gone.contains(&p.id));
+            let st = s.project_state_mut();
+            st.used.retain(|x| !gone.contains(x));
+            st.closed.retain(|x| !gone.contains(x));
+            save_used_projects(s);
+            rune::Tracked::touch(&s.projects);
+        });
     }
 
     /// Closes every open tab belonging to project `id` on `server` and hides the project from this
