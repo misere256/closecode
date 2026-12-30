@@ -19,6 +19,7 @@ use super::nav_key;
 use super::view_model::{NavProject, NavServer, NavSession, SharedSlice, Status, SubagentView, UserSection, ViewInput};
 use crate::tabs::pins::{self, PinItem};
 use crate::{App, Route, TabStatus};
+use opencode_feature_settings::new_navigation::GroupBy;
 
 type ProjectStamp = ((u64, u64), (u64, u64), u64);
 
@@ -594,6 +595,12 @@ pub(super) fn resolve_selected(s: &App) -> Option<String> {
     resolve_selected_with(s, here, show_subagents, &server_filter)
 }
 
+/// The projects on the list, whatever their order: using one moves it first without changing the sidebar.
+pub(super) fn listed_stamp(s: &App) -> u64 {
+    use std::hash::BuildHasher;
+    s.project_state.used.iter().fold(0, |sum, id| sum.wrapping_add(rustc_hash::FxBuildHasher.hash_one(id)))
+}
+
 /// Builds a [`ViewInput`] from live [`App`] state across the active server and every visible,
 /// non-signed-out parked server, reusing unchanged `Rc<NavSession>` entries from the window's
 /// `NEW_NAV` cache so sidebar rebuilds on 1,500+ sessions avoid cloning unchanged strings or
@@ -758,7 +765,19 @@ pub fn collect_input(s: &App) -> ViewInput {
             Rc::make_mut(row).title = next.into_boxed_str();
         }
     }
+    // Only the window's server: another one's projects show with their sessions.
+    let listed: Rc<[NavProject]> = if s.settings.new_navigation.group_by == GroupBy::Project && server_filter.includes(&here) {
+        let _paused = rune::tracked::Paused::new();
+        s.used_projects()
+            .into_iter()
+            .filter(|p| p.id != "global" && !s.is_project_closed(&p.id))
+            .map(|p| NavProject { server: here.clone(), id: Rc::from(p.id.as_str()), name: Rc::from(p.name.as_str()) })
+            .collect()
+    } else {
+        Rc::from([])
+    };
     ViewInput {
+        listed,
         sessions: SharedSlice::from(sessions),
         drafts: SharedSlice::from(drafts),
         pins: SharedSlice::from(pin_keys),

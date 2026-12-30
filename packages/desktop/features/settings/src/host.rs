@@ -323,11 +323,6 @@ pub trait SettingsHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback +
     fn apply_project(&mut self, _updated: Project) {}
     fn touch_project(&mut self, _id: &str) {}
     fn hide_project(&mut self, _id: &str, _tx: &mut Tx) {}
-    /// CloseCode (see FORK.md): whether any session this window knows works in `project`, which keeps it from
-    /// being removed (the server deletes a project's sessions with it, so it refuses that too).
-    fn project_has_sessions(&self, _project: &Project) -> bool {
-        false
-    }
     /// CloseCode: drops project `id`, which the server just removed, from this window: its tabs, lists and selection.
     fn forget_project(&mut self, _id: &str, _tx: &mut Tx) {}
     fn project_has_unread(&self, _project: &Project) -> bool {

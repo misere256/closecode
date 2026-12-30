@@ -419,6 +419,16 @@ impl App {
             return;
         };
         let target_key = opencode_servers::home::same_directory_key(&proj_dir);
+        // CloseCode (see FORK.md): New session starts in the last folder picked. Left on this one, it would bring the
+        // project back at once.
+        crate::servers::runtime::with_server(self, server, |s| {
+            let in_it = |dir: &str| opencode_servers::home::same_directory_key(dir) == target_key;
+            if in_it(&s.default_dir)
+                && let Some(next) = s.used_projects().into_iter().map(|p| p.directory.clone()).find(|dir| !in_it(dir))
+            {
+                *s.default_dir = next;
+            }
+        });
         let matching_uids: Vec<String> = self
             .tabs
             .iter()

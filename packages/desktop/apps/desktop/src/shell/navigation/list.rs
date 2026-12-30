@@ -20,7 +20,7 @@ use super::DeferredFocus;
 use crate::view::{INSTANT, UI, UI_MED, UI_SMALL};
 use crate::view::sidebar::{GAP_ROOM, INSET_END, INSET_START, section_head};
 use crate::{App, Route};
-use section::render_section_header;
+use section::{projects_header, render_section_header};
 
 pub const SCROLL_KEY: &str = "nav-sessions-scroll";
 const SHELF_SCROLL_KEY: &str = "nav-running-shelf-scroll";
@@ -316,8 +316,11 @@ pub fn view(s: &App, p: &Pal) -> El {
         // group, so a fold wipes the group shut as one and the blocks below glide up.
         // List options sit on the list's first automatic heading; pinned sessions and a person's
         // own sections above it have none.
-        let options_hdr =
-            lines.iter().position(|l| matches!(l, NavLine::Header { sec } if list_view.sections[*sec as usize].kind != SectionKind::User));
+        // Project groups have a heading of their own over them, which holds the options.
+        let first_project = lines.iter().position(|l| matches!(list_view.sections[l.sec() as usize].heading, Some(SectionHeading::Project { .. })));
+        let options_hdr = if first_project.is_some() { None } else {
+            lines.iter().position(|l| matches!(l, NavLine::Header { sec } if list_view.sections[*sec as usize].kind != SectionKind::User))
+        };
         let actions: &[RowAction] = settings.row_actions.as_slice();
         // Past side tabs' threshold, only rows near the viewport are built; the rest are spacers
         // of their estimated height. The selected row always is, so focus and reveal find it.
@@ -355,7 +358,14 @@ pub fn view(s: &App, p: &Pal) -> El {
                 }
                 continue;
             }
-            let above = if first_block { 0.0 } else { 12.0 };
+            let grouped = matches!(section.heading, Some(SectionHeading::Project { .. }));
+            if first_project == Some(i) {
+                let above = if first_block { 0.0 } else { 12.0 };
+                y += above + crate::view::sidebar::section_head::H;
+                blocks = blocks.child(projects_header(s, p).mt(above));
+                first_block = false;
+            }
+            let above = if first_block { 0.0 } else if grouped { 8.0 } else { 12.0 };
             first_block = false;
             y += above;
             let mut header = None;

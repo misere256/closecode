@@ -237,7 +237,7 @@ pub enum SettingsReply {
         field: ProjectField,
         updated: Option<Project>,
     },
-    ProjectRemoved { server: ServerKey, id: String, name: String, result: Result<(), String> },
+    ProjectRemoved { server: ServerKey, id: String, name: String, result: Result<crate::pages::project::remove::Removed, String> },
     ProjectRenamed {
         result: Result<Option<Project>, WireError>,
     },

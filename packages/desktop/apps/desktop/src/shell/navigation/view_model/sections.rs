@@ -19,7 +19,13 @@ pub(super) fn finish(
     make_session_row: &dyn Fn(SessionEntry) -> Row,
 ) -> Section {
     // Today can't collapse: at midnight its sessions would slide into a collapsed Yesterday.
-    let collapsible = item.heading.is_some() && !matches!(item.heading, Some(SectionHeading::Date(DateSection::Today)));
+    // Nor can a project with no session: there is nothing to fold.
+    let fixed = match item.heading {
+        Some(SectionHeading::Date(DateSection::Today)) => true,
+        Some(SectionHeading::Project { shelf: None, .. }) => item.entries.is_empty(),
+        _ => false,
+    };
+    let collapsible = item.heading.is_some() && !fixed;
     let collapsed = collapsible && input.collapsed.contains(&item.id);
     let selected_key = input.selected.as_deref();
     let vhdr_key = format!("nav-vhdr-{}", item.id);

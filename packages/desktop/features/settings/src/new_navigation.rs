@@ -30,18 +30,18 @@ named_enum! {
         Project => "project", "navigation.setting.groupBy.project",
         Server => "server", "navigation.setting.groupBy.server",
         Date => "date", "navigation.setting.groupBy.date",
-    } default None
+    } default Project
 }
 
 impl GroupBy {
-    /// The Group by choices the sidebar offers: status, or no grouping.
+    /// The Group by choices the sidebar offers: project (CloseCode, see FORK.md), status, or no grouping.
     pub fn for_servers(_servers: usize) -> Vec<Self> {
-        vec![Self::None, Self::Status]
+        vec![Self::Project, Self::Status, Self::None]
     }
 
-    /// Grouping the list uses: only Status groups; any other saved choice reads as None.
+    /// Grouping the list uses: any saved choice the menu doesn't offer reads as None.
     pub fn effective(self, _servers: usize) -> Self {
-        if self == Self::Status { Self::Status } else { Self::None }
+        if matches!(self, Self::Project | Self::Status) { self } else { Self::None }
     }
 }
 
@@ -135,7 +135,7 @@ impl Default for NavigationSettings {
         Self {
             mode: NavMode::Sessions,
             sidebar_sort: SidebarSort::Recent,
-            group_by: GroupBy::None,
+            group_by: GroupBy::Project,
             manual_group_by: ManualGroupBy::None,
             row_details: RowDetails::Compact,
             row_layout: None,
@@ -206,6 +206,7 @@ impl NavigationSettings {
             "mode": self.mode.name(),
             "sidebarSort": self.sidebar_sort.name(),
             "groupBy": self.group_by.name(),
+            "projectGroups": true,
             "manualGroupBy": self.manual_group_by.name(),
             "rowDetails": self.row_details.name(),
             "showProject": self.show_project,
@@ -238,7 +239,11 @@ impl NavigationSettings {
             // Fork (see FORK.md): a saved `"tabs"` mode from OpenCode reads as the Sidebar.
             mode: NavMode::Sessions,
             sidebar_sort: if side_tabs { SidebarSort::Manual } else { SidebarSort::parse(v["sidebarSort"].as_str()) },
-            group_by: GroupBy::parse(v["groupBy"].as_str()),
+            // CloseCode: "none" was the default before projects were offered, saved without anyone picking it.
+            group_by: match GroupBy::parse(v["groupBy"].as_str()) {
+                GroupBy::None if v["projectGroups"].as_bool() != Some(true) => d.group_by,
+                saved => saved,
+            },
             manual_group_by: ManualGroupBy::parse(v["manualGroupBy"].as_str()),
             row_details: RowDetails::parse(v["rowDetails"].as_str()),
             show_project: v["showProject"].as_bool().unwrap_or(d.show_project),

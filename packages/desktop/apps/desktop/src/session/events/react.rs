@@ -392,6 +392,18 @@ impl App {
                 self.ensure_session_worktrees(sid, true);
             }
         }
+        // CloseCode (see FORK.md): a session moved, imported or started in a project taken off the list brings the
+        // project back, or it would vanish from the sidebar as it lands there.
+        let arrived = ty == "session.moved" || (ty == "session.created" && data["parentID"].as_str().is_none_or(str::is_empty));
+        if arrived && !data["title"].as_str().is_some_and(crate::view::is_automation) {
+            let folder = data["location"]["directory"].as_str().and_then(|dir| self.project_at(dir)).map(|p| p.id.clone());
+            for id in data["projectID"].as_str().map(str::to_owned).into_iter().chain(folder) {
+                if self.is_project_closed(&id) {
+                    self.touch_project(&id);
+                    changed = true;
+                }
+            }
+        }
         if matches!(ty, "session.archived" | "session.unarchived" | "session.deleted") {
             self.session_search.invalidate();
         }

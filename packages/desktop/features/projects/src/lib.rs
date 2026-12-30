@@ -172,10 +172,14 @@ fn used_projects_scope(host: &dyn ProjectsHost, server_base: &str) -> String {
     key.scope().to_string()
 }
 
-/// Reads saved closed project IDs for `server_base` from `opencode.global.dat` (`server.closedProjectIDs`).
+/// CloseCode (see FORK.md): the projects taken off the list, until used again. Not OpenCode's `closedProjectIDs`: what
+/// an older version or OpenCode left there kept hiding sessions with nothing to show them again.
+const REMOVED_KEY: &str = "removedProjectIDs";
+
+/// Reads saved closed project IDs for `server_base` from `opencode.global.dat` (`server.removedProjectIDs`).
 pub fn load_closed_projects(host: &dyn ProjectsHost, server_base: &str) -> Vec<String> {
     let Some(v) = host.storage_read_json(home::GLOBAL, "server") else { return Vec::new() };
-    let Some(list) = v["closedProjectIDs"].get(used_projects_scope(host, server_base)).and_then(Value::as_array) else {
+    let Some(list) = v[REMOVED_KEY].get(used_projects_scope(host, server_base)).and_then(Value::as_array) else {
         return Vec::new();
     };
     list.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect()
@@ -221,7 +225,7 @@ pub fn touch_project(host: &mut dyn ProjectsHost, id: &str) {
 }
 
 /// Persists `project_state.used` and `project_state.closed` to `opencode.global.dat`
-/// (`server.usedProjectIDs` and `server.closedProjectIDs`) when live and persistence is enabled.
+/// (`server.usedProjectIDs` and `server.removedProjectIDs`) when live and persistence is enabled.
 pub fn save_used_projects(host: &mut dyn ProjectsHost) {
     let Some(base) = host.live_server().map(|s| s.base.clone()) else { return };
     if !host.persists() {
@@ -235,7 +239,7 @@ pub fn save_used_projects(host: &mut dyn ProjectsHost) {
         if let Some(used) = used.as_object_mut() {
             used.insert(scope.clone(), json!(ids));
         }
-        let closed = m.entry("closedProjectIDs").or_insert_with(|| Value::Object(Map::new()));
+        let closed = m.entry(REMOVED_KEY).or_insert_with(|| Value::Object(Map::new()));
         if let Some(closed) = closed.as_object_mut() {
             closed.insert(scope, json!(closed_ids));
         }
@@ -348,7 +352,7 @@ pub fn last_used_project(host: &dyn ProjectsHost) -> Option<&Project> {
     host.project_state().used.iter().find_map(|id| projects.iter().find(|p| &p.id == id))
 }
 
-/// Server projects this client hasn't added or has hidden from its used list.
+/// Server projects this client hasn't added. CloseCode: one taken off the list is in no list until used again.
 pub fn other_projects(host: &dyn ProjectsHost) -> Vec<&Project> {
     let used_dirs: HashSet<String> = used_projects(host).into_iter().map(|p| opencode_servers::home::same_directory_key(&p.directory)).collect();
     let mut seen = HashSet::new();
@@ -356,7 +360,7 @@ pub fn other_projects(host: &dyn ProjectsHost) -> Vec<&Project> {
         .iter()
         .filter(|p| {
             let d = opencode_servers::home::same_directory_key(&p.directory);
-            !used_dirs.contains(&d) && seen.insert(d)
+            !used_dirs.contains(&d) && !is_project_closed(host, &p.id) && seen.insert(d)
         })
         .collect()
 }

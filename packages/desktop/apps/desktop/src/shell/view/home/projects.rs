@@ -289,11 +289,8 @@ fn open_project_menu_in(s: &mut App, id: &str, dir: Option<&str>, anchor: String
     if local {
         menu = menu.item(Item::new("reveal", super::super::location_card::reveal_label()));
     }
-    // CloseCode (see FORK.md): Remove in place of Close, which only hid it under Other projects; it is offered once
-    // no session works in the project, since the server deletes its sessions with it.
-    let busy = opencode_feature_settings::SettingsHost::project_has_sessions(s, &proj);
-    let remove = if busy { t!("closecode.project.removeBusy") } else { t!("closecode.project.remove") };
-    menu = menu.item(Item::new("clear", t!("sidebar.project.clearNotifications")).enabled(unread)).separator().item(Item::new("remove", remove).danger(true).enabled(!busy));
+    // CloseCode (see FORK.md): Remove in place of Close, which only hid it under Other projects.
+    menu = menu.item(Item::new("clear", t!("sidebar.project.clearNotifications")).enabled(unread)).separator().item(Item::new("remove", t!("closecode.project.remove")).danger(true));
     popup::open_drawn(s, menu, anchor, tx, move |s: &mut App, picked, tx| {
         // A New session leaves Home for the project's server; the rest act on it from here.
         if picked == Some("new-session") {

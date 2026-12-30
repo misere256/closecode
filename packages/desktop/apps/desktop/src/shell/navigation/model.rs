@@ -219,6 +219,8 @@ pub struct ViewInput {
     pub now: i64,
     pub servers: SharedSlice<NavServer>,
     pub projects: Rc<[NavProject]>,
+    /// CloseCode (see FORK.md): the projects on the list, which keep their group with no session in it.
+    pub listed: Rc<[NavProject]>,
     pub collapsed: Rc<HashSet<String>>,
     pub subagents: Rc<HashMap<String, SubagentView>>,
     pub user_sections: Rc<[UserSection]>,
@@ -237,6 +239,7 @@ impl ViewInput {
             && self.selected == other.selected
             && self.sessions.len() == other.sessions.len()
             && Rc::ptr_eq(&self.projects, &other.projects)
+            && self.listed == other.listed
             && (self.pins.ptr_eq(&other.pins) || self.pins == other.pins)
             && (self.drafts.ptr_eq(&other.drafts) || self.drafts == other.drafts)
             && (self.servers.ptr_eq(&other.servers) || self.servers == other.servers)

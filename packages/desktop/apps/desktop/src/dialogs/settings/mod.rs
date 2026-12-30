@@ -445,11 +445,6 @@ impl SettingsHost for App {
         App::close_project(self, &server, id, tx);
     }
 
-    fn project_has_sessions(&self, project: &Project) -> bool {
-        let dir = crate::projects::clean_dir(&project.directory);
-        self.sessions.iter().any(|i| i.project.as_str() == project.id.as_str() || crate::projects::clean_dir(&i.directory) == dir)
-    }
-
     fn forget_project(&mut self, id: &str, tx: &mut Tx) {
         let server = crate::servers::runtime::active(self).clone();
         App::forget_project(self, &server, id, tx);

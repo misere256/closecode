@@ -15,14 +15,13 @@ use super::{Tab, project_by_id};
 /// notifications for one in use, and Remove.
 ///
 /// CloseCode (see FORK.md): no "Add project" (it only put the project back in the sidebar, without a word) and no
-/// "Close" (it only moved it to Other projects). Remove forgets the project, leaving its folder on disk, and is offered
-/// only once no session works in it, since the server deletes a project's sessions with it.
+/// "Close" (it only moved it to Other projects). Remove takes the project off the list, leaving its folder on disk and
+/// its sessions on the server; opening the folder again brings both back.
 pub fn options<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, x: &Project, key: &str, size: f32) -> El {
     options_with(s, p, x, key, size, false)
 }
 
-fn build_options_menu(s: &dyn SettingsHost, used: bool, unread: bool, busy: bool, row_menu: bool) -> Menu {
-    let remove = if busy { t!("closecode.project.removeBusy") } else { t!("closecode.project.remove") };
+fn build_options_menu(s: &dyn SettingsHost, used: bool, unread: bool, row_menu: bool) -> Menu {
     Menu::new(t!("rune.settings.project.menu"))
         .align(rune::Align::End)
         .gap(4.0)
@@ -31,7 +30,7 @@ fn build_options_menu(s: &dyn SettingsHost, used: bool, unread: bool, busy: bool
         .item(Item::new("reveal", s.reveal_label()))
         .items(used.then(|| Item::new("clear", t!("sidebar.project.clearNotifications")).enabled(unread)))
         .separator()
-        .item(Item::new("remove", remove).danger(true).enabled(!busy))
+        .item(Item::new("remove", t!("closecode.project.remove")).danger(true))
         .hug()
 }
 
@@ -79,9 +78,7 @@ pub fn options_with<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, x: &P
     let anchor_open = anchor.clone();
     let open = s.popup().open_at(&anchor);
     crate::dots_menu_button::<H>(p, anchor, size, open, move |s: &mut H, tx: &mut Tx| {
-        // Read when the menu opens, so a session started since the page drew counts.
-        let busy = project_by_id(s, &id).is_some_and(|x| s.project_has_sessions(x));
-        let menu = build_options_menu(s, used, unread, busy, row_menu);
+        let menu = build_options_menu(s, used, unread, row_menu);
         let (dir, id) = (dir.clone(), id.clone());
         popup::open(s, menu, anchor_open.clone(), tx, move |s: &mut H, picked, tx| handle_option_pick(s, picked, &dir, &id, tx));
     })

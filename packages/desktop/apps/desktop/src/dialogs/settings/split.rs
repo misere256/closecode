@@ -62,6 +62,8 @@ enum PendingSettingsAction {
     OpenFromToggle,
     EditProject(String),
     Reveal(Box<search::Entry>),
+    /// Server work asked from outside Settings (Remove project, in the sidebar) before it ever opened.
+    Job(Box<SettingsJob>),
 }
 
 /// Explicit coordination phase for loading and initializing the `settings` chunk.
@@ -469,6 +471,7 @@ pub(crate) fn poll(s: &mut App, tx: &mut Tx) -> bool {
                 }
                 (m.reveal_entry)(s, &entry, tx);
             }
+            PendingSettingsAction::Job(job) => (m.spawn_job)(s, *job),
         }
     }
     changed || became_ready || drained
@@ -596,7 +599,8 @@ pub(super) fn mcp_row_trailing(s: &App, p: &Pal, dir: &str, server: &McpServer) 
     ready_module(s).map_or_else(el, |m| (m.mcp_row_trailing)(s, p, dir, server))
 }
 pub(super) fn spawn_job(s: &mut App, job: SettingsJob) {
-    if let Some(m) = ready_module(s) { (m.spawn_job)(s, job); }
+    if let Some(m) = ready_module(s) { (m.spawn_job)(s, job); return; }
+    enqueue_and_start(s, PendingSettingsAction::Job(Box::new(job)), None);
 }
 pub(crate) fn reveal_of_app(s: &App, target: &str) -> Option<bool> {
     ready_module(s).and_then(|m| (m.reveal_of)(s, target))

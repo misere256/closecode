@@ -439,6 +439,13 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
 - « Déplacer vers », dans le menu d'une session : un autre projet du serveur, ou un dossier choisi dans la fenêtre du système
   (`shell/navigation/move_session.rs`, `POST /api/session/:id/move`). L'historique suit.
 - Paramètres › Projets montre tous les projets en une liste. En retirer un l'enlève de CloseCode sans toucher à son dossier.
+  Un projet qui a des sessions quitte seulement la liste de cette fenêtre, sessions gardées ; sans session, le serveur
+  l'oublie. Dans les deux cas, rien n'est définitif : rouvrir son dossier, y ouvrir, y créer ou y déplacer une session le
+  ramène. La liste est `removedProjectIDs` (`features/projects/src/lib.rs`), et non le `closedProjectIDs` d'OpenCode, dont
+  les restes cachaient des sessions sans rien pour les revoir.
+- Barre latérale : les sessions sont rangées par projet, chaque projet se replie et porte un « + » (nouvelle session dedans)
+  et un menu (`shell/navigation/list/section.rs`). Un projet ouvert y reste même sans session. Les réglages de la liste
+  proposent aussi par statut, ou sans groupe. OpenCode a ce rangement mais ne le propose plus (`GroupBy::effective`).
 
 ### Transfert de conversations (Claude Code, Codex)
 

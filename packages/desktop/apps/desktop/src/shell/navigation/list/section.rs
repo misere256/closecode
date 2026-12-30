@@ -5,9 +5,9 @@ use opencode_kit::model::{Project, SharedStr};
 use opencode_kit::servers::ServerKey;
 use opencode_ui::focus::FocusExt;
 use opencode_ui::palette::Pal;
-use opencode_ui::popup::{self, Item, Menu};
+use opencode_ui::popup::{self, Item, Menu, MenuButton as _};
 use opencode_ui::virtual_key::with_prefixed_key;
-use rune::{El, Tx, el, icon, row, spacer, text};
+use rune::{El, PopupAnchor, Tx, el, icon, row, spacer, text};
 use rune_kit::shell::TabItemStatus;
 use rune_theme_opencode::icons as ic;
 
@@ -70,6 +70,7 @@ pub(super) fn render_section_header(s: &App, p: &Pal, sec: &Section, options: bo
     });
     let hidden_draft = sec.collapsed
         && sec.hidden_sessions.iter().any(|(srv, id)| crate::view::sidebar::pins::session_has_draft(s, srv, id, false));
+    let menu_anchor = format!("nav-sec-menu-{}", sec.id);
     let hdr_ver = {
         use std::hash::{DefaultHasher, Hash, Hasher};
         fn hash_proj(h: &mut DefaultHasher, pr: Option<&Project>) {
@@ -88,7 +89,7 @@ pub(super) fn render_section_header(s: &App, p: &Pal, sec: &Section, options: bo
             (sec.hidden_sessions.len(), sec.rows.len()),
             projectless,
             menu_server.map(ServerKey::as_str),
-            (options, options && s.popup.open_at(super::super::customize::ANCHOR)),
+            (options, options && s.popup.open_at(super::super::customize::ANCHOR), s.popup.open_at(&menu_anchor)),
         )
             .hash(&mut h);
         if let Some((srv, pid)) = parked_proj {
@@ -215,9 +216,19 @@ pub(super) fn render_section_header(s: &App, p: &Pal, sec: &Section, options: bo
             hdr = if tray {
                 hdr.child(title_el).child(count_badge(sec.hidden_sessions.len() + sec.rows.len())).child(spacer())
             } else {
-                hdr.children(leading).child(title_el).children(collapsed_count).child(spacer())
+                let chevron = (sec.collapsible && matches!(heading, SectionHeading::Project { .. })).then(|| {
+                    icon(&ic::CHEVRON_DOWN, 14.0).color(p.icon_muted)
+                        .icon_rotation(if sec.collapsed { -std::f32::consts::FRAC_PI_2 } else { 0.0 })
+                        .mirror_in_rtl()
+                });
+                hdr.children(leading).child(title_el).children(chevron).children(collapsed_count).child(spacer())
             };
-            (hdr, hdr_end) = section_head::end(s, p, hdr, end, marked, options && !tray, sec.collapsed);
+            if let SectionHeading::Project { server, project_id, .. } = heading {
+                hdr = hdr.children(marked.then_some(end)).children(project_buttons(s, p, sec, &label, server.as_ref(), project_id.as_deref(), projectless, &menu_anchor));
+                hdr_end = 2.0;
+            } else {
+                (hdr, hdr_end) = section_head::end(s, p, hdr, end, marked, options && !tray, sec.collapsed);
+            }
         }
         hdr = hdr.pr(hdr_end + if tray { crate::view::sidebar::INSET_END + crate::view::sidebar::GAP_ROOM } else { 0.0 });
         let project_id = match heading {
@@ -230,19 +241,14 @@ pub(super) fn render_section_header(s: &App, p: &Pal, sec: &Section, options: bo
             let read = Rc::clone(&sec.read);
             let (fold_id, folded) = (sec.id.clone(), sec.collapsed);
             hdr = hdr.on_secondary_press(move |s: &mut App, press, tx| {
+                if let Some(id) = &project_id {
+                    open_project_menu(s, &server, id, &unread, press.into(), tx);
+                    return;
+                }
                 let mut has_base = false;
                 let mut menu = if projectless {
                     has_base = true;
                     Menu::new(t!("navigation.section.noProject")).item(Item::new("new", t!("command.session.new")))
-                } else if let Some(id) = &project_id {
-                    has_base = true;
-                    // CloseCode (see FORK.md): Remove in place of Close, offered once no session works in the project.
-                    let busy = s.project(id).cloned().is_some_and(|x| opencode_feature_settings::SettingsHost::project_has_sessions(s, &x));
-                    let remove = if busy { t!("closecode.project.removeBusy") } else { t!("closecode.project.remove") };
-                    Menu::new(t!("common.moreOptions"))
-                        .item(Item::new("edit", t!("dialog.project.edit.title")))
-                        .separator()
-                        .item(Item::new("remove", remove).danger(true).enabled(!busy))
                 } else {
                     Menu::new(t!("common.moreOptions"))
                 };
@@ -265,22 +271,12 @@ pub(super) fn render_section_header(s: &App, p: &Pal, sec: &Section, options: bo
                         super::super::row_actions::hide_menu(t!("rune.navigation.section.hideAll"), false),
                     );
                 }
-                let (pid, srv, unread, read, fold_id) = (project_id.clone(), server.clone(), Rc::clone(&unread), Rc::clone(&read), fold_id.clone());
+                let (unread, read, fold_id) = (Rc::clone(&unread), Rc::clone(&read), fold_id.clone());
                 popup::open(s, menu, press, tx, move |s: &mut App, picked, tx| {
                     let Some(picked) = picked else { return };
                     tx.instant();
                     match picked {
                         "new" => s.start_scratch(crate::start_location::Scratch::New, tx),
-                        "edit" => {
-                            if let Some(id) = &pid {
-                                s.open_project_settings(&srv, id, tx);
-                            }
-                        }
-                        "remove" => {
-                            if let Some(x) = pid.as_deref().and_then(|id| s.project(id)).cloned() {
-                                opencode_feature_settings::pages::project::remove::start(s, &x, tx);
-                            }
-                        }
                         "sec:mark-read" => mark_section_read(s, &unread, true),
                         "sec:fold" => {
                             let c = &mut state_mut(s).collapsed;
@@ -296,6 +292,99 @@ pub(super) fn render_section_header(s: &App, p: &Pal, sec: &Section, options: bo
         }
         hdr
     }))
+}
+
+/// CloseCode (see FORK.md): the heading over the project groups: List options and Add project.
+pub(super) fn projects_header(s: &App, p: &Pal) -> El {
+    let add = crate::view::home::projects::icon_button(p, "nav-add-project", t!("home.project.add"), &ic::FOLDER_ADD_LEFT, false)
+        .help(t!("home.project.add"))
+        .focus_inset(p)
+        .on_press(|s: &mut App, tx: &mut Tx| s.open_project_dialog(tx));
+    row()
+        .key("nav-projects-header")
+        .w_full()
+        .h(section_head::H)
+        .pl(section_head::PAD_START)
+        .pr(2.0)
+        .gap(section_head::GAP)
+        .center_y()
+        .child(section_head::label(t!("home.projects").to_owned(), p.muted, false))
+        .child(spacer())
+        .child(super::super::customize::button(s, p))
+        .child(add)
+}
+
+type Press = Box<dyn Fn(&mut App, &mut Tx)>;
+
+/// A project header's buttons: its menu, while the header is hovered or the menu is open, then New session there.
+#[allow(clippy::too_many_arguments)]
+fn project_buttons(
+    s: &App,
+    p: &Pal,
+    sec: &Section,
+    name: &str,
+    server: Option<&ServerKey>,
+    project_id: Option<&str>,
+    projectless: bool,
+    anchor: &str,
+) -> Vec<El> {
+    use crate::view::home::projects::icon_button;
+    let new_label = t!("command.session.new");
+    let add = |press: Press| {
+        icon_button(p, &format!("nav-sec-new-{}", sec.id), &format!("{new_label}, {name}"), &ic::PLUS, false)
+            .help(new_label)
+            .focus_inset(p)
+            .on_press(move |s: &mut App, tx: &mut Tx| press(s, tx))
+    };
+    let (Some(server), Some(id)) = (server, project_id) else {
+        let scratch = |s: &mut App, tx: &mut Tx| s.start_scratch(crate::start_location::Scratch::New, tx);
+        return projectless.then(|| add(Box::new(scratch))).into_iter().collect();
+    };
+    let open = s.popup.open_at(anchor);
+    let (menu_server, menu_id, menu_at, unread) = (server.clone(), id.to_owned(), anchor.to_owned(), Rc::clone(&sec.unread));
+    let menu = icon_button(p, anchor, t!("common.moreOptions"), &ic::OUTLINE_DOTS, open)
+        .help(t!("common.moreOptions"))
+        .focus_inset(p)
+        .menu_button(anchor, move |s: &mut App, tx: &mut Tx| open_project_menu(s, &menu_server, &menu_id, &unread, menu_at.clone().into(), tx));
+    let menu = if open { menu } else { menu.group_opacity(0.0, 1.0) };
+    let (new_server, new_id) = (server.clone(), id.to_owned());
+    let start = move |s: &mut App, tx: &mut Tx| {
+        crate::servers::runtime::switch(s, &new_server);
+        if let Some(dir) = s.project(&new_id).map(|x| x.directory.clone()) {
+            s.new_session_in(&dir, tx);
+        }
+    };
+    vec![menu, add(Box::new(start))]
+}
+
+/// A project's menu, from its header's button or a right-click: New session, Edit, Mark all read, Remove.
+fn open_project_menu(s: &mut App, server: &ServerKey, id: &str, unread: &Rc<[(ServerKey, SharedStr)]>, at: PopupAnchor, tx: &mut Tx) {
+    let menu = Menu::new(t!("common.moreOptions"))
+        .item(Item::new("new", t!("command.session.new")))
+        .item(Item::new("edit", t!("dialog.project.edit.title")))
+        .items((!unread.is_empty()).then(|| Item::new("read", t!("navigation.section.markAllRead"))))
+        .separator()
+        .item(Item::new("remove", t!("closecode.project.remove")).danger(true));
+    let (server, id, unread) = (server.clone(), id.to_owned(), Rc::clone(unread));
+    popup::open(s, menu, at, tx, move |s: &mut App, picked, tx| {
+        let Some(picked) = picked else { return };
+        tx.instant();
+        if picked == "read" {
+            mark_section_read(s, &unread, true);
+            return;
+        }
+        if picked == "edit" {
+            s.open_project_settings(&server, &id, tx);
+            return;
+        }
+        crate::servers::runtime::switch(s, &server);
+        let Some(project) = s.project(&id).cloned() else { return };
+        match picked {
+            "new" => s.new_session_in(&project.directory, tx),
+            "remove" => opencode_feature_settings::pages::project::remove::start(s, &project, tx),
+            _ => {}
+        }
+    });
 }
 
 fn hide_section<'a>(s: &mut App, keys: impl Iterator<Item = &'a (ServerKey, SharedStr)>, picked: &str, tx: &mut Tx) {

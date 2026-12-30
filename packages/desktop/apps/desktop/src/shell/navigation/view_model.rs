@@ -379,6 +379,16 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
                     bucket.list.push(idx);
                 }
             }
+            for p in input.listed.iter() {
+                buckets.entry(Some((p.server.as_str(), &*p.id))).or_insert_with(|| ProjectBucket {
+                    rank: 0,
+                    server: Some(p.server.clone()),
+                    project_id: Some(p.id.to_string()),
+                    name: p.name.to_string(),
+                    list: Vec::new(),
+                    shelf: None,
+                });
+            }
             let mut ordered: Vec<(String, ProjectBucket)> = buckets
                 .into_iter()
                 .map(|(key, bucket)| {
@@ -453,7 +463,7 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
         .into_iter()
         .filter_map(|item| {
             let empty = item.entries.is_empty();
-            if empty && !matches!(item.heading, Some(SectionHeading::Project { shelf: Some(_), .. })) {
+            if empty && !matches!(item.heading, Some(SectionHeading::Project { project_id: Some(_), .. })) {
                 return None;
             }
             let mut sec = finish(item, input, &requests, &status_of, &make_session_row);
@@ -474,7 +484,8 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
             order.push(r.uid().to_owned());
         }
     }
-    let empty = base_count == 0 && input.drafts.is_empty();
+    let grouped = sections.iter().any(|sec| matches!(sec.heading, Some(SectionHeading::Project { .. })));
+    let empty = base_count == 0 && input.drafts.is_empty() && !grouped;
     let shelf_idx = (!empty).then(|| sections.iter().position(|sec| sec.kind == SectionKind::Working)).flatten();
     let (lines_inline, lines_shelf) = if empty {
         let empty_lines: Rc<[NavLine]> = Rc::from([]);

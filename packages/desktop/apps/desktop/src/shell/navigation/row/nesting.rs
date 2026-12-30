@@ -12,13 +12,15 @@ pub(super) enum Nesting {
     Compact,
     Iconless,
     Named,
+    /// CloseCode (see FORK.md): under a project's header, on its name.
+    Grouped,
 }
 
 /// Rows that lead with the project's tile nest under it; the project's tile below the title
 /// (`Design::Project`) starts its own rail, and rows without a tile nest by a shorter step.
 pub(super) fn nesting_of(design: Design, under_project: bool) -> Nesting {
     match design {
-        _ if under_project => Nesting::Iconless,
+        _ if under_project => Nesting::Grouped,
         d if d.tile() => Nesting::Compact,
         Design::Project => Nesting::Named,
         _ => Nesting::Iconless,
@@ -28,7 +30,7 @@ pub(super) fn nesting_of(design: Design, under_project: bool) -> Nesting {
 fn indent_step(nesting: Nesting) -> f32 {
     match nesting {
         Nesting::Compact | Nesting::Named => 22.0,
-        Nesting::Iconless => 16.0,
+        Nesting::Iconless | Nesting::Grouped => 16.0,
     }
 }
 
@@ -38,7 +40,7 @@ fn indent_at(nesting: Nesting, depth: usize) -> f32 {
     }
     let step = indent_step(nesting);
     match nesting {
-        Nesting::Iconless | Nesting::Named => depth as f32 * step,
+        Nesting::Iconless | Nesting::Named | Nesting::Grouped => depth as f32 * step,
         Nesting::Compact => (depth - 1) as f32 * step,
     }
 }
@@ -47,9 +49,9 @@ fn indent_at(nesting: Nesting, depth: usize) -> f32 {
 /// guide line (including Compact subagents, which omit the root's 16 pt avatar + 8 pt gap).
 pub(super) fn row_start(nesting: Nesting, depth: usize) -> f32 {
     if depth == 0 {
-        return 8.0;
+        return if nesting == Nesting::Grouped { 32.0 } else { 8.0 };
     }
-    indent_at(nesting, depth) + if nesting == Nesting::Compact { 32.0 } else { 8.0 }
+    indent_at(nesting, depth) + if matches!(nesting, Nesting::Compact | Nesting::Grouped) { 32.0 } else { 8.0 }
 }
 
 /// A rail is centered under its parent's 16 pt avatar or status slot.

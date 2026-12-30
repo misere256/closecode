@@ -479,7 +479,7 @@ fn render_session_row(
         Nesting::Compact => Some(if stacked { 6.0 } else { (h - 16.0) * 0.5 } + 16.0 + 2.0),
         // The 14 pt tile at the start of the second line.
         Nesting::Named => Some(6.0 + 16.0 + design.line_gap() + 1.0 + 14.0 + 2.0),
-        Nesting::Iconless => None,
+        Nesting::Iconless | Nesting::Grouped => None,
     };
 
     if sr.depth == 0 && stem_top.is_none() {
