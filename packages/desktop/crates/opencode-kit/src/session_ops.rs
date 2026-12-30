@@ -52,6 +52,16 @@ struct FormReplyBody<'a> {
 }
 
 impl Server {
+    /// `decision`: `once`, `always`, `reject`, or CloseCode's `mouse` (see FORK.md): once, lending the mouse too.
+    pub async fn reply_permission(&self, session: &str, request: &str, decision: &str) -> Result<(), WireError> {
+        let path = format!("/api/session/{session}/permission/{request}/reply");
+        let body = match decision {
+            "mouse" => serde_json::json!({ "decision": "once", "message": "mouse" }),
+            _ => serde_json::json!({ "decision": decision }),
+        };
+        self.write("POST", &path, Some(body)).await.map(|_| ())
+    }
+
     /// Runs `command` in the session's directory; the server reports it as `shell.*` events.
     /// Waits until the command finishes (`packages/app/src/composer/submit.ts`), with no 15 s cap.
     pub async fn shell(&self, session: &str, id: Option<&str>, command: &str) -> Result<(), WireError> {

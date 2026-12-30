@@ -448,6 +448,16 @@ pub fn face<S: DockHost>(s: &S, p: &Pal) -> Option<Vec<El>> {
     if !message.is_empty() {
         lines.push((message, Detail::Text));
     }
+    // CloseCode (see FORK.md): the server marks the applications the agent would use without the mouse
+    // (`ComputerApps.background`), which the user may lend it at once.
+    let behind = action == "computer" && resources.iter().any(|r| r.ends_with(" (background)"));
+    let watching = action == "computer" && resources.iter().all(|r| r.ends_with(" (read only)"));
+    // The buttons and the message say it already, in the user's language.
+    let resources: Vec<String> = if action == "computer" {
+        resources.into_iter().map(|r| r.trim_end_matches(" (background)").trim_end_matches(" (read only)").to_owned()).collect()
+    } else {
+        resources
+    };
     let is_shell = matches!(action.as_str(), "shell" | "bash");
     let wildcard_is_scope = is_shell || action == "external_directory";
     if let Some(job) = &automation {
@@ -537,7 +547,11 @@ pub fn face<S: DockHost>(s: &S, p: &Pal) -> Option<Vec<El>> {
         answer("perm-once", label, Variant::Submit, "once")
     } else {
         // CloseCode (see FORK.md): lasting computer use is the menu's choice, not the button's.
-        let main = if action == "computer" {
+        let main = if behind {
+            answer("perm-once", t!("rune.permission.background"), Variant::Submit, "once")
+        } else if watching {
+            answer("perm-once", t!("rune.permission.watch"), Variant::Submit, "once")
+        } else if action == "computer" {
             answer("perm-once", t!("rune.permission.allowSession"), Variant::Submit, "once")
         } else {
             answer("perm-always", t!("ui.permission.allowAlways"), Variant::Submit, "always")
@@ -546,7 +560,14 @@ pub fn face<S: DockHost>(s: &S, p: &Pal) -> Option<Vec<El>> {
         if live {
             arrow = s.dock_permission_menu(&id, arrow);
         }
-        permission_split_row(p, main, arrow)
+        let split = permission_split_row(p, main, arrow);
+        if behind {
+            row().key("permission-choices").gap(8.0).flex_wrap().justify_end()
+                .child(answer("perm-mouse", t!("rune.permission.mouse"), Variant::Neutral, "mouse"))
+                .child(split)
+        } else {
+            split
+        }
     };
     let card = permission_card_frame(
         p,

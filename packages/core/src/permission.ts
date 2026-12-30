@@ -46,6 +46,8 @@ export type Reply = typeof Reply.Type
 export interface AssertInput extends Omit<Request, "id" | "message"> {
   readonly id?: ID
   readonly agent?: Agent.ID
+  /** Fork (see FORK.md): told what the user sent along with an approval, such as "mouse" for computer use. */
+  readonly approved?: (message: string) => void
 }
 
 /** The requester fields of a permission request made by a tool call. */
@@ -190,6 +192,7 @@ export class Service extends Context.Service<Service, Interface>()("@opencode/Pe
 interface Pending {
   readonly request: Request
   readonly agent?: Agent.ID
+  readonly approved?: AssertInput["approved"]
   readonly deferred: Deferred.Deferred<void, DeclinedError | CancelledError | CorrectedError>
 }
 
@@ -396,11 +399,11 @@ const layer = Layer.effect(
       }
     }
 
-    const create = (request: Request, agent?: Agent.ID) =>
+    const create = (request: Request, agent?: Agent.ID, approved?: AssertInput["approved"]) =>
       Effect.uninterruptible(
         Effect.gen(function* () {
           const deferred = yield* Deferred.make<void, DeclinedError | CancelledError | CorrectedError>()
-          const item = { request, agent, deferred }
+          const item = { request, agent, approved, deferred }
           if (closed) {
             yield* Deferred.fail(deferred, new CancelledError())
             return item
@@ -430,7 +433,7 @@ const layer = Layer.effect(
           Effect.gen(function* () {
             if (result.effect === "deny") return yield* blocked(input, result)
             if (result.effect === "allow") return
-            const item = yield* create(request(input, result), input.agent).pipe(
+            const item = yield* create(request(input, result), input.agent, input.approved).pipe(
               // Internal callers never supply a request ID, so a duplicate is a defect here, not caller input.
               Effect.catchTag("Permission.AlreadyExistsError", (error) => Effect.die(error)),
             )
@@ -501,6 +504,7 @@ const layer = Layer.effect(
               resources: existing.request.save,
             })
           }
+          if (input.message) existing.approved?.(input.message)
           yield* Deferred.succeed(existing.deferred, undefined)
           pending.delete(input.requestID)
           if (input.reply !== "always" || !existing.request.save?.length) return

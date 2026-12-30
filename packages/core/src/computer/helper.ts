@@ -110,10 +110,10 @@ export function pool(open: (session: string) => Promise<Helper>, idle: number) {
 
 /**
  * Starts the helper. `stopped` runs when the user presses Escape. Rejects when another agent has the computer: one
- * mouse serves one of them.
+ * mouse serves one of them. With `background`, it works in windows without the mouse, and neither applies.
  */
-export function start(file: string, stopped: () => void): Promise<Helper> {
-  const child = spawn(file, [], { stdio: ["pipe", "pipe", "ignore"], windowsHide: true })
+export function start(file: string, stopped: () => void, background = false): Promise<Helper> {
+  const child = spawn(file, background ? ["--background"] : [], { stdio: ["pipe", "pipe", "ignore"], windowsHide: true })
   const pending = new Map<number, { resolve: (value: Answer) => void; reject: (error: Error) => void }>()
   const counter = { id: 0 }
   const ready = Promise.withResolvers<void>()
@@ -141,10 +141,11 @@ export function start(file: string, stopped: () => void): Promise<Helper> {
     if (message.ok) return request.resolve(message.ok)
     request.reject(new Error(message.error ?? "The computer use helper gave no answer."))
   })
-  // Closing its input lets it release the mouse button or keys it holds. One that hangs is ended.
+  // Closing its input lets it release the mouse button or keys it holds, or show again the window it hid. One that
+  // hangs is ended, later than the 7 seconds an application may take to answer (background.rs).
   const close = () => {
     child.stdin.end()
-    setTimeout(() => child.kill(), 3_000).unref()
+    setTimeout(() => child.kill(), background ? 15_000 : 3_000).unref()
   }
   const call = (request: Request) => {
     const id = ++counter.id

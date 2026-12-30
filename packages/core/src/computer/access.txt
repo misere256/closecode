@@ -1,7 +1,9 @@
-Ask the user to let you use applications of their computer (screen, mouse, keyboard), or list the applications.
+Ask the user to let you use applications of their computer, or list the applications.
 
 Use the computer only for what nothing else can do. Prefer, in this order: a connected service or MCP tool, the shell and file tools, the browser tools for websites, then this. Never use an application to get around a refusal or a limit of another tool.
 
 Pass the applications the task needs and, in `reason`, one short sentence in the user's language saying what you will do. The user approves or refuses. An approval lasts for this session. With an empty `apps`, it lists what is open and installed and asks nothing.
+
+By default you ask to work in the background: you see the applications' windows and act in them with computer_background, while the user keeps their mouse and keyboard. They may lend you the mouse at once; the answer says which tool to use. When the background turned out not to be enough, call this again with `control` "mouse" and say in `reason` what did not work. Ask for the mouse at the start only for what can't work without it, such as drawing.
 
 What an approval gives depends on the application. By default, browsers, terminals and code editors can only be looked at, others can be used in full. The user can change this in Settings > Permissions > Computer use, by kind of application or for one application; the answer says what you got. Never change it yourself: tell the user when a task needs more. Every other window is blacked out in screenshots, and actions on it are refused.

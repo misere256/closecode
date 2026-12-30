@@ -1,7 +1,7 @@
 {
   "title": "Contrôle de l'ordinateur",
   "description": "Laisser l'agent utiliser des applications sur cet ordinateur",
-  "intro": "Comme dans Claude Code et Codex, l'agent peut voir votre écran et utiliser votre souris et votre clavier, pour ce que ni le terminal ni le navigateur ne savent faire. Il demande d'abord votre accord, application par application, et Échap l'arrête à tout moment.",
+  "intro": "Comme dans Claude Code et Codex, l'agent peut utiliser vos applications, pour ce que ni le terminal ni le navigateur ne savent faire. Il demande votre accord pour chacune : il travaille en arrière-plan pendant que vous faites autre chose, ou avec votre souris et votre clavier si vous les lui prêtez, et Échap l'arrête alors à tout moment.",
   "offline": "Aucun serveur connecté",
   "loading": "Chargement…",
   "loadFailed": "Impossible de lire les réglages : {{error}}",
@@ -26,5 +26,7 @@
   "search": "Rechercher une application",
   "noResults": "Aucune application trouvée",
   "level_none": "Aucun accès",
+  "onlyBackground": "En arrière-plan seulement",
+  "onlyView": "Lecture seule",
   "cmdOpen": "Ouvrir les réglages du contrôle de l'ordinateur"
 }

@@ -209,6 +209,7 @@ describe("ComputerPlugin", () => {
       [app("C:\\chrome.exe", "Chrome"), app("C:\\Windows\\explorer.exe", "Explorateur"), app("C:\\cmd.exe", "Invite")],
       "Je range vos captures",
       {},
+      "mouse",
       true,
     )
     expect(text).toContain("Je range vos captures")
@@ -216,5 +217,19 @@ describe("ComputerPlugin", () => {
     expect(text).toContain("Explorateur : accès complet (peut ouvrir, modifier ou supprimer vos fichiers)")
     expect(text).toContain("Invite : lecture seule")
     expect(text).not.toContain("peut lancer des commandes")
+  })
+
+  test("the request says whether the mouse is taken", () => {
+    const text = (control: "background" | "more") => ComputerPlugin.request([app("C:\\paint.exe", "Paint")], undefined, {}, control, true)
+    expect(text("background")).toContain("sans toucher à votre souris")
+    expect(text("more")).toContain("L'arrière-plan ne suffit pas")
+  })
+
+  test("an application always allowed in the background never gets the mouse, nor more than it was allowed", () => {
+    const paint = app("C:\\paint.exe", "Paint")
+    const saved = [{ action: "computer", resource: ComputerApps.background(paint, "view"), effect: "allow" as const }]
+    expect(Permission.evaluate("computer", ComputerApps.background(paint, "view"), saved).effect).toBe("allow")
+    expect(Permission.evaluate("computer", ComputerApps.background(paint, "full"), saved).effect).toBe("ask")
+    expect(Permission.evaluate("computer", ComputerApps.resource(paint), saved).effect).toBe("ask")
   })
 })

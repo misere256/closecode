@@ -120,41 +120,75 @@ pub fn capture(grants: &Grants, display: Option<u64>) -> Outcome<(Value, View)> 
         ));
     };
     let (pixels, hidden) = pixels(grants, &area)?;
+    let (mut shot, view) = picture(&pixels, area)?;
+    shot["display"] = json!(index + 1);
+    shot["displays"] = json!(displays.len());
+    shot["hidden"] = json!(hidden);
+    shot["front"] = json!(
+        apps::of(unsafe { GetForegroundWindow() })
+            .filter(|app| grants.of(&app.id) != Access::None)
+            .map(|app| app.name)
+    );
+    Ok((shot, view))
+}
+
+/// The image of an area for the model, and what turns its coordinates into the screen's.
+pub fn picture(pixels: &[u8], area: RECT) -> Outcome<(Value, View)> {
     let (full_width, full_height) = (f64::from(width(&area)), f64::from(height(&area)));
     let scale = (LONG_EDGE / full_width.max(full_height))
         .min((PIXELS / (full_width * full_height)).sqrt())
         .min(1.0);
     let size = (
-        (full_width * scale).round() as u32,
-        (full_height * scale).round() as u32,
+        ((full_width * scale).round() as u32).max(1),
+        ((full_height * scale).round() as u32).max(1),
     );
-    let shot = json!({
-        "image": encode(&pixels, width(&area) as u32, height(&area) as u32, size)?,
-        "width": size.0,
-        "height": size.1,
-        "display": index + 1,
-        "displays": displays.len(),
-        "hidden": hidden,
-        "front": apps::of(unsafe { GetForegroundWindow() }).filter(|app| grants.of(&app.id) != Access::None).map(|app| app.name),
-    });
-    Ok((shot, View { area, scale }))
+    let image = encode(pixels, width(&area) as u32, height(&area) as u32, size)?;
+    Ok((
+        json!({ "image": image, "width": size.0, "height": size.1 }),
+        View { area, scale },
+    ))
 }
 
-pub fn zoom(grants: &Grants, view: &View, [x0, y0, x1, y1]: [f64; 4]) -> Outcome<Value> {
+pub fn zoom(grants: &Grants, view: &View, region: [f64; 4]) -> Outcome<Value> {
+    let area = part(view, region)?;
+    let (pixels, _) = pixels(grants, &area)?;
+    enlarged(&pixels, &area)
+}
+
+/// [`zoom`] in the pixels the view was made from.
+pub fn crop(pixels: &[u8], view: &View, region: [f64; 4]) -> Outcome<Value> {
+    let area = part(view, region)?;
+    let row = width(&view.area) as usize * 4;
+    let (left, right) = (
+        (area.left - view.area.left) as usize * 4,
+        (area.right - view.area.left) as usize * 4,
+    );
+    let cut: Vec<u8> = pixels
+        .chunks_exact(row)
+        .skip((area.top - view.area.top) as usize)
+        .take(height(&area) as usize)
+        .flat_map(|line| line[left..right].iter().copied())
+        .collect();
+    enlarged(&cut, &area)
+}
+
+fn part(view: &View, [x0, y0, x1, y1]: [f64; 4]) -> Outcome<RECT> {
     if x1 - x0 < 1.0 || y1 - y0 < 1.0 {
         return Err(
             "region needs [x0, y0, x1, y1], the top-left corner then the bottom-right one.".into(),
         );
     }
     let ((left, top), (right, bottom)) = (view.to_screen(x0, y0)?, view.to_screen(x1, y1)?);
-    let area = RECT {
+    Ok(RECT {
         left,
         top,
         right: right.max(left + 1),
         bottom: bottom.max(top + 1),
-    };
-    let (pixels, _) = pixels(grants, &area)?;
-    let (full_width, full_height) = (f64::from(width(&area)), f64::from(height(&area)));
+    })
+}
+
+fn enlarged(pixels: &[u8], area: &RECT) -> Outcome<Value> {
+    let (full_width, full_height) = (f64::from(width(area)), f64::from(height(area)));
     let scale = (LONG_EDGE / full_width.max(full_height))
         .min((PIXELS / (full_width * full_height)).sqrt())
         .min(ZOOM);
@@ -162,7 +196,7 @@ pub fn zoom(grants: &Grants, view: &View, [x0, y0, x1, y1]: [f64; 4]) -> Outcome
         ((full_width * scale) as u32).max(1),
         ((full_height * scale) as u32).max(1),
     );
-    let image = encode(&pixels, width(&area) as u32, height(&area) as u32, size)?;
+    let image = encode(pixels, width(area) as u32, height(area) as u32, size)?;
     Ok(json!({ "image": image, "width": size.0, "height": size.1 }))
 }
 

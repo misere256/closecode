@@ -11,9 +11,12 @@
 //! - the user pressing Escape stops everything (`{"event":"stopped"}`), and the agent waits while they use the
 //!   mouse or keyboard
 //!
+//! `--background` works in the applications' windows without the user's mouse, keyboard or focus (`background.rs`):
+//! no notice, no Escape key, and any number at once.
+//!
 //! `--apps` only lists the open and installed applications, and exits.
 //!
-//! A notice stays on screen the whole time. Only one of these runs at once in a Windows session.
+//! Otherwise a notice stays on screen the whole time, and only one of these runs at once in a Windows session.
 
 #![allow(
     unsafe_code,
@@ -25,6 +28,8 @@
 
 #[cfg(target_os = "windows")]
 mod apps;
+#[cfg(target_os = "windows")]
+mod background;
 #[cfg(target_os = "windows")]
 mod input;
 #[cfg(target_os = "windows")]

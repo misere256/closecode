@@ -18,6 +18,8 @@ use crate::requests::{Outcome, pause, running};
 static SENT: AtomicU32 = AtomicU32::new(0);
 /// How long the user's mouse and keyboard must be still before the agent goes on.
 const QUIET_MS: u32 = 1_000;
+/// A pause between two words, in which the window in front can change for an instant.
+const LULL_MS: u32 = 350;
 
 /// Waits while the user is using the mouse or keyboard, so the two never fight over them.
 pub fn yield_to_user() -> Outcome<()> {
@@ -34,6 +36,22 @@ pub fn yield_to_user() -> Outcome<()> {
         pause(100)?;
     }
     Err("The user is using the mouse or keyboard. Wait for them to finish, or ask them.".into())
+}
+
+/// Waits a moment for a pause in the user's typing: a key pressed while another window is in front is lost to them.
+pub fn lull() -> Outcome<()> {
+    for _ in 0..60 {
+        let mut last = LASTINPUTINFO {
+            cbSize: size_of::<LASTINPUTINFO>() as u32,
+            dwTime: 0,
+        };
+        let read = unsafe { GetLastInputInfo(&raw mut last) }.as_bool();
+        if !read || unsafe { GetTickCount() }.wrapping_sub(last.dwTime) >= LULL_MS {
+            break;
+        }
+        pause(50)?;
+    }
+    running()
 }
 
 fn send(inputs: &[INPUT]) -> Outcome<()> {

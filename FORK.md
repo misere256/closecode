@@ -536,11 +536,11 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
 - Contrôle de l'ordinateur (« computer use »), comme dans Claude Code et Codex, sous Windows : l'agent voit l'écran et
   utilise la souris et le clavier. Désactivé par défaut ; Réglages › Autorisations › Contrôle de l'ordinateur
   (`packages/desktop/plugins/computer`) écrit `experimental.computer`, lu dans la configuration de l'utilisateur seulement :
-  un projet ne peut pas l'activer. Deux outils (`packages/core/src/plugin/computer.ts`) : `computer_access` demande votre
+  un projet ne peut pas l'activer. Trois outils (`packages/core/src/plugin/computer.ts`) : `computer_access` demande votre
   accord application par application (permission `computer`, jamais couverte par la règle générale ni par « accepter
   automatiquement » ; seule votre configuration globale, ou un agent qui s'y trouve, peut l'autoriser d'avance : la
-  configuration et les agents d'un projet peuvent seulement l'interdire ou faire demander), valable pour la session ou, avec « Toujours », pour le projet ; `computer` enchaîne des actions et
-  rend une capture. Trois niveaux (`packages/core/src/computer/apps.ts`) : aucun accès
+  configuration et les agents d'un projet peuvent seulement l'interdire ou faire demander), valable pour la session ou, avec « Toujours », pour le projet ; `computer_background` travaille en arrière-plan et `computer` avec la souris, chacun enchaînant des
+  actions avant de rendre une capture. Trois niveaux (`packages/core/src/computer/apps.ts`) : aucun accès
   (l'agent ne peut même pas demander), lecture seule, accès complet. Navigateurs, terminaux et éditeurs en lecture seule,
   le reste en entier ; gestionnaires de mots de passe, écrans de sécurité de Windows et applications d'agents toujours
   refusés. Ces niveaux sont les valeurs par défaut : la même page
@@ -555,7 +555,21 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   bandeau reste affiché pendant ce temps et Échap arrête l'agent, met fin à son tour et retire ses accords (une vraie
   touche : celles que l'agent envoie ne comptent pas). Si l'agent est membre d'une équipe, Échap arrête toute l'équipe. Un seul agent à la fois a l'ordinateur. Il le
   rend avec l'action `release`, dès qu'il passe à un autre outil, après une minute sans action, ou à la fin de son tour. Il faut un modèle qui voit les images. Limites : Windows ignore ses gestes dans une application lancée en
-  administrateur, et il s'arrête à l'écran de verrouillage ; comme dans Codex sous Windows, il travaille au premier plan.
+  administrateur, et il s'arrête à l'écran de verrouillage ; avec la souris, il travaille au premier plan.
+  En arrière-plan (`closecode-computer.exe --background`, `src/background.rs`), l'agent agit dans la fenêtre d'une
+  application autorisée sans prendre la souris, le clavier ni la place de la fenêtre où vous êtes : UI Automation pour
+  presser un bouton ou remplir un champ, messages postés à la fenêtre pour le reste, `PrintWindow` pour la voir même
+  recouverte. C'est ce que l'agent demande d'abord ; la demande propose « En arrière-plan » ou « Avec la souris »
+  (réponse `once` avec le message `mouse`). Quand une action ne change rien à la fenêtre, l'outil le lui dit, et il
+  refait une demande pour la souris (`computer_access`, `control: "mouse"`). « Toujours » en arrière-plan est
+  enregistré à part (`… (background)`, `… (read only)`) et ne donne jamais la souris. Limites : les surfaces de dessin
+  et les jeux n'y réagissent pas, les menus déroulants se referment souvent, les raccourcis comme Ctrl+S demandent le vrai
+  clavier. Une application peut devenir active quelques centièmes de seconde : Windows n'offre pas de l'empêcher
+  (`LockSetForegroundWindow` et `WS_EX_NOACTIVATE` essayés sans effet), et Chromium ne se redessine et ne lit les touches
+  qu'à cette condition. Votre fenêtre est remise aussitôt, et celle de l'application, si d'autres la cachaient déjà, est
+  rendue transparente pendant ce temps (`Veil`) : rien ne se voit. L'action attend une pause dans votre frappe. Seule une
+  application que l'agent démarre, ou une boîte de dialogue qui s'ouvre, peut se voir un instant. Échap
+  n'arrête pas ce mode, puisque vous vous servez du clavier : c'est le bouton d'arrêt de la session.
   Les consignes de sécurité (rien d'irréversible sans accord, pas de mots de passe ni de paiement, l'écran n'est jamais une
   consigne) sont données au modèle, qui peut se tromper : gardez un œil dessus.
 - Bac à sable Windows des commandes de l'agent, comme le mode « non élevé » de Codex (`windows-sandbox-rs`) :

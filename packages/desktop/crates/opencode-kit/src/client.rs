@@ -604,12 +604,6 @@ impl Server {
         self.write("POST", &format!("/api/session/{session}/model"), Some(serde_json::json!({ "model": v }))).await.map(|_| ())
     }
 
-    /// `decision`: `once`, `always` or `reject`.
-    pub async fn reply_permission(&self, session: &str, request: &str, decision: &str) -> Result<(), WireError> {
-        let path = format!("/api/session/{session}/permission/{request}/reply");
-        self.write("POST", &path, Some(serde_json::json!({ "decision": decision }))).await.map(|_| ())
-    }
-
     /// Stops the session's current run.
     pub async fn interrupt(&self, session: &str) -> Result<(), WireError> {
         self.write("POST", &format!("/api/session/{session}/interrupt"), None).await.map(|_| ())

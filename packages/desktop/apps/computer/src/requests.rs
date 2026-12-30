@@ -2,6 +2,7 @@
 
 use std::io::{BufRead, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -14,7 +15,7 @@ use windows::Win32::UI::HiDpi::{
 use windows::core::w;
 
 use crate::apps::{self, Access, Grants};
-use crate::{input, notice, screen};
+use crate::{background, input, notice, screen};
 
 /// Set once the user pressed Escape: nothing more is sent to the computer.
 pub static STOPPED: AtomicBool = AtomicBool::new(false);
@@ -29,13 +30,35 @@ pub fn serve() {
         write(&json!({ "open": apps::open(), "installed": apps::installed() }));
         return;
     }
+    if std::env::args().nth(1).as_deref() == Some("--background") {
+        let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+        let lines = lines();
+        write(&json!({ "event": "ready" }));
+        let mut session = background::Session::default();
+        answer(lines, |request| background::handle(request, &mut session));
+        drop(session);
+        return;
+    }
     // Two agents moving one mouse would click in each other's windows. Windows releases the mutex with the process.
     let lock = unsafe { CreateMutexW(None, false, w!("Local\\CloseCodeComputer")) };
     if lock.is_err() || unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
         write(&json!({ "event": "busy" }));
         std::process::exit(3);
     }
-    // Read apart from the actions, so that the server closing this ends a long one halfway, its button and keys released.
+    let lines = lines();
+    std::thread::spawn(move || {
+        let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+        write(&json!({ "event": "ready" }));
+        let mut view = None;
+        answer(lines, |request| handle(request, &mut view));
+        std::process::exit(0);
+    });
+    // The keyboard hook and the notice live on this thread, which must keep taking messages.
+    notice::run();
+}
+
+/// Read apart from the actions, so that the server closing this ends a long one halfway, its button and keys released.
+fn lines() -> Receiver<String> {
     let (sender, lines) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         for line in std::io::stdin().lock().lines().map_while(Result::ok) {
@@ -45,24 +68,19 @@ pub fn serve() {
         }
         STOPPED.store(true, Ordering::SeqCst);
     });
-    std::thread::spawn(move || {
-        let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
-        write(&json!({ "event": "ready" }));
-        let mut view = None;
-        for line in lines {
-            let Ok(request) = serde_json::from_str::<Value>(&line) else {
-                continue;
-            };
-            let answer = match handle(&request, &mut view) {
-                Ok(ok) => json!({ "id": request["id"], "ok": ok }),
-                Err(error) => json!({ "id": request["id"], "error": error }),
-            };
-            write(&answer);
-        }
-        std::process::exit(0);
-    });
-    // The keyboard hook and the notice live on this thread, which must keep taking messages.
-    notice::run();
+    lines
+}
+
+fn answer(lines: Receiver<String>, mut handle: impl FnMut(&Value) -> Outcome<Value>) {
+    for line in lines {
+        let Ok(request) = serde_json::from_str::<Value>(&line) else {
+            continue;
+        };
+        write(&match handle(&request) {
+            Ok(ok) => json!({ "id": request["id"], "ok": ok }),
+            Err(error) => json!({ "id": request["id"], "error": error }),
+        });
+    }
 }
 
 pub fn write(value: &Value) {

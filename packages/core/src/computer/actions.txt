@@ -1,4 +1,4 @@
-Look at the computer's screen and use the mouse and keyboard in the applications the user approved with computer_access.
+Look at the computer's screen and use the user's mouse and keyboard, in the applications they lent them for with computer_access. Prefer computer_background, which leaves them to the user.
 
 Give a list of `actions`, run in order. It stops at the first one that fails, and you get a screenshot at the end. Start with a screenshot or open_app, and put several actions in one call only when you can predict each result.
 

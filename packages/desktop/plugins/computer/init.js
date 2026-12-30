@@ -58,7 +58,10 @@ module.exports = plugin.defineWindow((ctx) => {
         list.filter((item) => item && item.action === "computer" && typeof item.resource === "string").forEach((item) => {
             const known = apps.get(item.resource) || { ids: [] };
             const [name, place] = item.resource.split(" — ");
-            apps.set(item.resource, { name, place: place || "", ids: known.ids.concat([item.id]) });
+            // Those approved without the mouse end with it (core/src/computer/apps.ts).
+            const how = / \((background|read only)\)$/.exec(place || "");
+            const only = how ? `${I18n.T(how[1] === "background" ? "onlyBackground" : "onlyView")} - ` : "";
+            apps.set(item.resource, { name, place: only + (place || "").replace(/ \((background|read only)\)$/, ""), ids: known.ids.concat([item.id]) });
         });
         return Array.from(apps.values());
     }
@@ -158,7 +161,7 @@ module.exports = plugin.defineWindow((ctx) => {
     }
 
     function levelSelect(key, label, value, onPick) {
-        return ui.select({
+        const select = ui.select({
             key,
             label,
             value,
@@ -170,18 +173,20 @@ module.exports = plugin.defineWindow((ctx) => {
                 }
             },
         });
+        // As wide as the longest level, so that the button before it stays in place when the level changes.
+        return ui.row({ key: `${key}-box`, minW: 136, justify: "end" }, [select]);
     }
 
     function ownLevels() {
         return Object.entries(store.levels.apps || {}).sort((a, b) => a[1].name.localeCompare(b[1].name));
     }
 
-    // A section as Personalization draws its own: title, what it is, and its action at the end of the title's line.
+    // A section: title, what it is, and its action just above the card, on its right edge.
     function section(key, title, description, action, rows) {
         return ui.col({ key, w: "full", gap: 16, mt: 8 }, [
-            ui.row({ key: `${key}-head`, w: "full", gap: 16, align: "start" }, [
+            ui.row({ key: `${key}-head`, w: "full", gap: 16, align: "end" }, [
                 ui.col({ grow: 1, shrink: true, minW: 0, gap: 8 }, [ui.text(title, TITLE), ui.text(description, MUTED)]),
-                action ? ui.row({ key: `${key}-action`, h: 16, align: "center" }, [action]) : null,
+                action,
             ]),
             ui.settingsList({ key: `${key}-list`, catalog: true }, rows),
         ]);
@@ -194,7 +199,7 @@ module.exports = plugin.defineWindow((ctx) => {
     }
 
     function removeButton(key, onPress) {
-        return ui.button({ key, text: I18n.T("remove"), variant: "ghost-muted", mr: -8, disabled: store.saving, onPress });
+        return ui.button({ key, text: I18n.T("remove"), variant: "danger", disabled: store.saving, onPress });
     }
 
     // One row a kind of application, then the applications with a level of their own.
@@ -207,7 +212,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 key: "computer-levels-add",
                 text: I18n.T("add"),
                 icon: "plus",
-                variant: "ghost-muted",
+                variant: "neutral",
                 disabled: store.saving || store.installed.length === 0,
                 onPress: () => {
                     search.SetText("");
@@ -221,8 +226,9 @@ module.exports = plugin.defineWindow((ctx) => {
             ).concat(
                 ownLevels().map(([id, app]) =>
                     entry(`computer-level-app-${id}`, app.name, ui.text(id, Object.assign({ mono: true }, DETAIL)), [
-                        levelSelect(`computer-level-app-${id}-select`, app.name, app.level, (level) => setApp(id, app.name, level)),
+                        // Before the level, so that the levels line up whether or not there is a button.
                         removeButton(`computer-level-app-${id}-remove`, () => task.spawn(() => setApp(id, app.name, null))),
+                        levelSelect(`computer-level-app-${id}-select`, app.name, app.level, (level) => setApp(id, app.name, level)),
                     ]),
                 ),
             ),

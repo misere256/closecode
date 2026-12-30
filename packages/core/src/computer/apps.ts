@@ -190,3 +190,7 @@ const plain = (text: string) =>
 
 /** How a permission names an application: what it calls itself, then what it is, as a program can take any name. */
 export const resource = (app: App) => `${app.name} — ${app.id}`
+
+/** The same for one the agent uses without the mouse. Saved apart, so "Always" there never lends the mouse or more. */
+export const background = (app: App, access: Access | undefined) =>
+  `${resource(app)} (${access === "full" ? "background" : "read only"})`

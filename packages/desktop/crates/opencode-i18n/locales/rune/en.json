@@ -668,6 +668,7 @@
   "rune.toast.renameFailed": "Failed to rename session",
   "rune.toast.renameNoAnswer": "The server didn't confirm the new title in time, so the title it last accepted is back. Try again in a moment.",
   "rune.tool.computer": "Used the computer",
+  "rune.tool.computerBackground": "Used an application in the background",
   "rune.tool.computerAccess": "Asked to use applications",
   "rune.tool.team": "Team",
   "rune.tool.failed": "{{tool}} failed",
@@ -884,6 +885,9 @@
   "rune.rewind.toast.files": "Files changed: {{count}}",
   "rune.rewind.noFiles": "No files to restore",
   "rune.rewind.noFiles.description": "The agent has changed nothing since this message, or the project doesn't use Git.",
+  "rune.permission.background": "In the background",
+  "rune.permission.mouse": "With the mouse",
+  "rune.permission.watch": "Let it look",
   "rune.permission.computer": "Let the agent use this application?",
   "rune.permission.computers": "Let the agent use these applications?"
 }

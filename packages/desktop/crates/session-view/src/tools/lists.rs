@@ -392,6 +392,7 @@ pub(super) fn loaded_item<S: TimelineHost>(s: &S, p: &Pal, label: &str, values: 
 pub fn computer_title(name: &str) -> Option<&'static str> {
     match name {
         "computer" => Some(opencode_i18n::t!("rune.tool.computer")),
+        "computer_background" => Some(opencode_i18n::t!("rune.tool.computerBackground")),
         "computer_access" => Some(opencode_i18n::t!("rune.tool.computerAccess")),
         "team" => Some(opencode_i18n::t!("rune.tool.team")),
         _ => None,

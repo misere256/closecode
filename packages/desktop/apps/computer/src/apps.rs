@@ -360,24 +360,7 @@ pub fn bring_forward(id: &str, launch: Option<&str>) -> Outcome<Value> {
     if let Some(window) = window_of(id) {
         return focus(window);
     }
-    let Some(launch) = launch else {
-        return Err("This application has no open window and is not in the Start menu.".into());
-    };
-    let file = HSTRING::from(format!("shell:AppsFolder\\{launch}"));
-    let started = unsafe {
-        ShellExecuteW(
-            None,
-            w!("open"),
-            &file,
-            PCWSTR::null(),
-            PCWSTR::null(),
-            SW_SHOWNORMAL,
-        )
-    };
-    // Above 32 means it started (documented on ShellExecuteW).
-    if started.0 as usize <= 32 {
-        return Err("Windows could not start this application.".into());
-    }
+    start(launch, SW_SHOWNORMAL)?;
     for _ in 0..40 {
         pause(250)?;
         if let Some(window) = window_of(id) {
@@ -391,7 +374,39 @@ pub fn bring_forward(id: &str, launch: Option<&str>) -> Outcome<Value> {
     )
 }
 
+/// Starts an application behind the user's windows. Many come forward all the same.
+pub fn launch(launch: Option<&str>) -> Outcome<()> {
+    start(launch, SW_SHOWNOACTIVATE)
+}
+
+fn start(launch: Option<&str>, show: SHOW_WINDOW_CMD) -> Outcome<()> {
+    let Some(launch) = launch else {
+        return Err("This application has no open window and is not in the Start menu.".into());
+    };
+    let file = HSTRING::from(format!("shell:AppsFolder\\{launch}"));
+    let started = unsafe {
+        ShellExecuteW(
+            None,
+            w!("open"),
+            &file,
+            PCWSTR::null(),
+            PCWSTR::null(),
+            show,
+        )
+    };
+    // Above 32 means it started (documented on ShellExecuteW).
+    if started.0 as usize <= 32 {
+        return Err("Windows could not start this application.".into());
+    }
+    Ok(())
+}
+
 fn window_of(id: &str) -> Option<HWND> {
+    windows_of(id).into_iter().next()
+}
+
+/// The application's titled windows, front to back, the minimized ones too.
+pub fn windows_of(id: &str) -> Vec<HWND> {
     let mut found = Vec::new();
     let _ = unsafe { EnumWindows(Some(collect), LPARAM(&raw mut found as isize)) };
     let candidates = found.into_iter().filter(|window| {
@@ -403,7 +418,8 @@ fn window_of(id: &str) -> Option<HWND> {
     let desktop = unsafe { GetShellWindow() };
     candidates
         .filter(|window| *window != desktop)
-        .find(|window| of(*window).is_some_and(|app| app.id == id))
+        .filter(|window| of(*window).is_some_and(|app| app.id == id))
+        .collect()
 }
 
 fn focus(window: HWND) -> Outcome<Value> {

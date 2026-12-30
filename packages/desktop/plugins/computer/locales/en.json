@@ -1,7 +1,7 @@
 {
   "title": "Computer use",
   "description": "Let the agent use applications on this computer",
-  "intro": "As in Claude Code and Codex, the agent can see your screen and use your mouse and keyboard, for what neither the terminal nor the browser can do. It asks first, application by application, and Escape stops it at any time.",
+  "intro": "As in Claude Code and Codex, the agent can use your applications, for what neither the terminal nor the browser can do. It asks you for each one: it works in the background while you do something else, or with your mouse and keyboard if you lend them, and Escape then stops it at any time.",
   "offline": "No server connected",
   "loading": "Loading…",
   "loadFailed": "Couldn't read the settings: {{error}}",
@@ -26,5 +26,7 @@
   "search": "Search applications",
   "noResults": "No application found",
   "level_none": "None",
+  "onlyBackground": "Background only",
+  "onlyView": "Read only",
   "cmdOpen": "Open computer use settings"
 }
