@@ -5263,9 +5263,17 @@ export type ProjectUpdateInput = {
 
 export type ProjectUpdateOutput = Project
 
+export type ExperimentalProjectRemoveInput = { readonly projectID: string }
+
+export type ExperimentalProjectRemoveOutput = Project
+
 export type ExperimentalTransferListOutput = { data: Array<SessionExternalEntry> }["data"]
 
-export type ExperimentalTransferImportInput = { readonly source: "claude-code" | "codex"; readonly id: string }
+export type ExperimentalTransferImportInput = {
+  readonly source: "claude-code" | "codex"
+  readonly id: string
+  readonly directory?: string | undefined
+}
 
 export type ExperimentalTransferImportOutput = { data: SessionInfo }["data"]
 

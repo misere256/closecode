@@ -126,6 +126,7 @@ impl Client {
     endpoint!(" `DELETE /api/credential/:credentialID` (`remove`)", credential_remove, credential_remove_call, empty, (), input: CredentialRemoveInput);
     endpoint!(" `GET /api/project` (`list`)", project_list, project_list_call, json, ProjectListOutput, input: ProjectListInput);
     endpoint!(" `PATCH /api/project/:projectID` (`update`)", project_update, project_update_call, json, ProjectUpdateOutput, input: ProjectUpdateInput);
+    endpoint!(" `DELETE /api/experimental/project/:projectID` (`remove`)", experimental_project_remove, experimental_project_remove_call, json, ExperimentalProjectRemoveOutput, input: ExperimentalProjectRemoveInput);
     endpoint!(
         " `GET /api/experimental/transfer` (`list`)",
         experimental_transfer_list,

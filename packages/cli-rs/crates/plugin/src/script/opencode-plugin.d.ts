@@ -5728,6 +5728,11 @@ declare module "opencode:plugin" {
           title?: string | null
         }) => Promise<PersistentPtyInfo>
       }
+      project: {
+        remove: (input: {
+          projectID: string
+        }) => Promise<Project>
+      }
       push: {
         device: {
           register: (input: {
@@ -5929,6 +5934,7 @@ declare module "opencode:plugin" {
         import: (input: {
           source: SessionExternalSource
           id: string
+          directory?: string
         }) => Promise<SessionInfo>
         list: (input?: {}) => Promise<SessionExternalEntry[]>
       }

@@ -393,6 +393,25 @@ impl App {
         }
     }
 
+    /// CloseCode (see FORK.md): drops project `id`, which `server` just removed, from this window: its tabs close,
+    /// then it leaves the projects list and the used and closed lists, with every other entry for its folder.
+    pub fn forget_project(&mut self, server: &ServerKey, id: &str, tx: &mut Tx) {
+        let Some(key) = self.project(id).map(|p| opencode_servers::home::same_directory_key(&p.directory)) else { return };
+        self.close_project(server, id, tx);
+        let gone: Vec<String> = self
+            .projects
+            .iter()
+            .filter(|p| p.id == id || opencode_servers::home::same_directory_key(&p.directory) == key)
+            .map(|p| p.id.clone())
+            .collect();
+        ProjectsHost::projects_mut(self).retain(|p| !gone.contains(&p.id));
+        let st = self.project_state_mut();
+        st.used.retain(|x| !gone.contains(x));
+        st.closed.retain(|x| !gone.contains(x));
+        save_used_projects(self);
+        rune::Tracked::touch(&self.projects);
+    }
+
     /// Closes every open tab belonging to project `id` on `server` and hides the project from this
     /// client until it is used again (`closeProject`, `project-sessions.ts`, `opencode#69108`).
     pub fn close_project(&mut self, server: &ServerKey, id: &str, tx: &mut Tx) {

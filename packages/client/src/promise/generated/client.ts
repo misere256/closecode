@@ -193,6 +193,8 @@ import type {
   ProjectListOutput,
   ProjectUpdateInput,
   ProjectUpdateOutput,
+  ExperimentalProjectRemoveInput,
+  ExperimentalProjectRemoveOutput,
   ExperimentalTransferListOutput,
   ExperimentalTransferImportInput,
   ExperimentalTransferImportOutput,
@@ -1630,6 +1632,19 @@ export function make(options: ClientOptions) {
             ),
         },
       },
+      project: {
+        remove: (input: ExperimentalProjectRemoveInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalProjectRemoveOutput>(
+            {
+              method: "DELETE",
+              path: `/api/experimental/project/${encodeURIComponent(input.projectID)}`,
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404, 409],
+              empty: false,
+            },
+            requestOptions,
+          ),
+      },
       transfer: {
         list: (requestOptions?: RequestOptions) =>
           request<{ readonly data: ExperimentalTransferListOutput }>(
@@ -1647,7 +1662,7 @@ export function make(options: ClientOptions) {
             {
               method: "POST",
               path: `/api/experimental/transfer/import`,
-              body: { source: input["source"], id: input["id"] },
+              body: { source: input["source"], id: input["id"], directory: input["directory"] },
               successStatus: 200,
               declaredStatuses: [400, 401, 404, 409],
               empty: false,

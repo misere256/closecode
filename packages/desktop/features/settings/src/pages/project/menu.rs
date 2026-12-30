@@ -11,33 +11,32 @@ use crate::pages::{Page, open_page, projects};
 
 use super::{Tab, project_by_id};
 
-/// `ProjectOptions`: Add project when it isn't in use, Edit and Rename where `row` offers them,
-/// Reveal in the file manager, and Clear notifications for one in use.
+/// `ProjectOptions`: Edit and Rename where `row` offers them, Reveal in the file manager, Clear
+/// notifications for one in use, and Remove.
+///
+/// CloseCode (see FORK.md): no "Add project" (it only put the project back in the sidebar, without a word) and no
+/// "Close" (it only moved it to Other projects). Remove forgets the project, leaving its folder on disk, and is offered
+/// only once no session works in it, since the server deletes a project's sessions with it.
 pub fn options<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, x: &Project, key: &str, size: f32) -> El {
     options_with(s, p, x, key, size, false)
 }
 
-fn build_options_menu(s: &dyn SettingsHost, used: bool, unread: bool, row_menu: bool) -> Menu {
-    let mut menu = Menu::new(t!("rune.settings.project.menu"))
+fn build_options_menu(s: &dyn SettingsHost, used: bool, unread: bool, busy: bool, row_menu: bool) -> Menu {
+    let remove = if busy { t!("closecode.project.removeBusy") } else { t!("closecode.project.remove") };
+    Menu::new(t!("rune.settings.project.menu"))
         .align(rune::Align::End)
         .gap(4.0)
-        .items((!used).then(|| Item::new("add", t!("home.project.add"))))
         .items(row_menu.then(|| Item::new("edit", t!("common.edit"))))
         .items(row_menu.then(|| Item::new("rename", t!("common.rename"))))
         .item(Item::new("reveal", s.reveal_label()))
-        .items(used.then(|| Item::new("clear", t!("sidebar.project.clearNotifications")).enabled(unread)));
-    if used {
-        menu = menu.separator().item(Item::new("close", t!("common.close")));
-    }
-    menu.hug()
+        .items(used.then(|| Item::new("clear", t!("sidebar.project.clearNotifications")).enabled(unread)))
+        .separator()
+        .item(Item::new("remove", remove).enabled(!busy))
+        .hug()
 }
 
 fn handle_option_pick(s: &mut dyn SettingsHost, picked: Option<&str>, dir: &str, id: &str, tx: &mut Tx) {
     match picked {
-        Some("add") => {
-            tx.instant();
-            s.touch_project(id);
-        }
         Some("edit") => open_page(s, Page::Project(dir.to_owned(), Tab::General), tx),
         Some("rename") => {
             tx.instant();
@@ -65,7 +64,9 @@ fn handle_option_pick(s: &mut dyn SettingsHost, picked: Option<&str>, dir: &str,
         Some("clear") => {
             if let Some(x) = s.projects().iter().find(|p| p.directory == dir).cloned() { s.clear_project_notifications(&x, tx); }
         }
-        Some("close") => s.hide_project(id, tx),
+        Some("remove") => {
+            if let Some(x) = project_by_id(s, id).cloned() { super::remove::start(s, &x, tx); }
+        }
         _ => {}
     }
 }
@@ -78,7 +79,9 @@ pub fn options_with<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, x: &P
     let anchor_open = anchor.clone();
     let open = s.popup().open_at(&anchor);
     crate::dots_menu_button::<H>(p, anchor, size, open, move |s: &mut H, tx: &mut Tx| {
-        let menu = build_options_menu(s, used, unread, row_menu);
+        // Read when the menu opens, so a session started since the page drew counts.
+        let busy = project_by_id(s, &id).is_some_and(|x| s.project_has_sessions(x));
+        let menu = build_options_menu(s, used, unread, busy, row_menu);
         let (dir, id) = (dir.clone(), id.clone());
         popup::open(s, menu, anchor_open.clone(), tx, move |s: &mut H, picked, tx| handle_option_pick(s, picked, &dir, &id, tx));
     })

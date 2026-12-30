@@ -199,6 +199,8 @@ import type {
   ProjectListOutput,
   ProjectUpdateInput,
   ProjectUpdateOutput,
+  ExperimentalProjectRemoveInput,
+  ExperimentalProjectRemoveOutput,
   ExperimentalTransferListOutput,
   ExperimentalTransferImportInput,
   ExperimentalTransferImportOutput,
@@ -1552,6 +1554,16 @@ const adaptGroupProject = (raw: RawClient["server.project"]) => ({
   update: EndpointProjectUpdate(raw),
 })
 
+const EndpointExperimentalProjectRemove =
+  (raw: RawClient["server.project"]) => (input: ExperimentalProjectRemoveInput) =>
+    preserveEffect<ExperimentalProjectRemoveOutput>()(
+      raw["project.remove"]({ params: { projectID: input["projectID"] } }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const adaptGroupExperimentalProject = (raw: RawClient["server.project"]) => ({
+  remove: EndpointExperimentalProjectRemove(raw),
+})
+
 const EndpointExperimentalTransferList = (raw: RawClient["server.transfer"]) => () =>
   preserveEffect<ExperimentalTransferListOutput>()(
     raw["transfer.list"]({}).pipe(
@@ -1563,7 +1575,9 @@ const EndpointExperimentalTransferList = (raw: RawClient["server.transfer"]) => 
 const EndpointExperimentalTransferImport =
   (raw: RawClient["server.transfer"]) => (input: ExperimentalTransferImportInput) =>
     preserveEffect<ExperimentalTransferImportOutput>()(
-      raw["transfer.import"]({ payload: { source: input["source"], id: input["id"] } }).pipe(
+      raw["transfer.import"]({
+        payload: { source: input["source"], id: input["id"], directory: input["directory"] },
+      }).pipe(
         Effect.mapError(mapClientError),
         Effect.map((value) => value.data),
       ),
@@ -2949,6 +2963,7 @@ const adaptClient = (raw: RawClient) => {
       voice: adaptGroupExperimentalVoice(raw["server.voice"]),
       integration: adaptGroupExperimentalIntegration(raw["server.integration"]),
       mcp: adaptGroupExperimentalMcp(raw["server.mcp"]),
+      project: adaptGroupExperimentalProject(raw["server.project"]),
       transfer: adaptGroupExperimentalTransfer(raw["server.transfer"]),
       devices: adaptGroupExperimentalDevices(raw["server.devices"]),
       webpush: adaptGroupExperimentalWebpush(raw["server.webpush"]),

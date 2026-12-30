@@ -1,7 +1,7 @@
 import { Project } from "@opencode/schema/project"
 import { Schema, SchemaGetter, Struct } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
-import { ProjectNotFoundError } from "../errors.js"
+import { ConflictError, ProjectNotFoundError } from "../errors.js"
 
 const root = "/api/project"
 const UpdatePayload = Schema.Struct(Struct.omit(Project.UpdateInput.fields, ["projectID"]))
@@ -40,6 +40,21 @@ export const ProjectGroup = HttpApiGroup.make("server.project")
         identifier: "project.update",
         summary: "Update project",
         description: "Update the project canonical directory, display metadata, and workspace commands.",
+      }),
+    ),
+  )
+  .add(
+    // Fork (see FORK.md): the app's "Remove project".
+    HttpApiEndpoint.delete("project.remove", "/api/experimental/project/:projectID", {
+      params: { projectID: Project.ID },
+      success: Project.Info,
+      error: [ProjectNotFoundError, ConflictError],
+    }).annotateMerge(
+      OpenApi.annotations({
+        identifier: "experimental.project.remove",
+        summary: "Remove project",
+        description:
+          "Experimental: may change without compatibility guarantees. Forget a project and what is stored with it (name, icon, color, permissions, secrets), leaving its folder untouched. Refused with 409 while any of its sessions remains, archived ones included.",
       }),
     ),
   )

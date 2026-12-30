@@ -79,6 +79,7 @@ pub enum SettingsRequest {
         id: String,
         name: String,
     },
+    RemoveProject { server: ServerKey, id: String, name: String },
     DisconnectProvider {
         server: ServerKey,
         id: String,
@@ -236,6 +237,7 @@ pub enum SettingsReply {
         field: ProjectField,
         updated: Option<Project>,
     },
+    ProjectRemoved { server: ServerKey, id: String, name: String, result: Result<(), String> },
     ProjectRenamed {
         result: Result<Option<Project>, WireError>,
     },
@@ -423,6 +425,7 @@ pub async fn execute_request(srv: &Server, request: SettingsRequest) -> Settings
             let updated = patch_project(srv, &id, body).await.ok().flatten();
             SettingsReply::ProjectPatched { server, id, field, updated }
         }
+        SettingsRequest::RemoveProject { server, id, name } => crate::pages::project::remove::execute(srv, server, id, name).await,
         SettingsRequest::RenameProject { server: _, id, name } => {
             SettingsReply::ProjectRenamed { result: patch_project(srv, &id, json!({ "name": name })).await }
         }
@@ -663,6 +666,7 @@ pub fn apply_reply(host: &mut dyn SettingsHost, reply: SettingsReply, tx: &mut T
                 }
             }
         }
+        SettingsReply::ProjectRemoved { server, id, name, result } => crate::pages::project::remove::apply(host, server, &id, &name, result, tx),
         SettingsReply::ProjectRenamed { result } => {
             tx.instant();
             match result {

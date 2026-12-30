@@ -7,6 +7,7 @@
 
 mod avatar;
 mod menu;
+pub mod remove;
 
 use opencode_i18n::t;
 use opencode_kit::model::{Project, project_meta};

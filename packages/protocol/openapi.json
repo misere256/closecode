@@ -9684,6 +9684,77 @@
         }
       }
     },
+    "/api/experimental/project/{projectID}": {
+      "delete": {
+        "tags": ["project"],
+        "operationId": "experimental.project.remove",
+        "parameters": [
+          {
+            "name": "projectID",
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/Project.ID"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ProjectNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Experimental: may change without compatibility guarantees. Forget a project and what is stored with it (name, icon, color, permissions, secrets), leaving its folder untouched. Refused with 409 while any of its sessions remains, archived ones included.",
+        "summary": "Remove project"
+      }
+    },
     "/api/experimental/transfer": {
       "get": {
         "tags": ["transfer"],
@@ -9801,7 +9872,7 @@
             }
           }
         },
-        "description": "Experimental: may change without compatibility guarantees. Import one Claude Code or Codex conversation as a session in the folder it worked in, with its messages and tool calls. Importing it again returns the same session.",
+        "description": "Experimental: may change without compatibility guarantees. Import one Claude Code or Codex conversation as a session, with its messages and tool calls, in the folder given or else the one it worked in. Importing it again returns the same session.",
         "summary": "Import a conversation",
         "requestBody": {
           "content": {
@@ -34851,6 +34922,9 @@
             "$ref": "#/components/schemas/SessionExternal.Source"
           },
           "id": {
+            "type": "string"
+          },
+          "directory": {
             "type": "string"
           }
         },

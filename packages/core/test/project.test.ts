@@ -10,6 +10,8 @@ import { Database } from "@opencode/core/database/database"
 import { Project } from "@opencode/core/project"
 import { ProjectSchema } from "@opencode/core/project/schema"
 import { ProjectTable } from "@opencode/core/project/sql"
+import { SessionTable } from "@opencode/core/session/sql"
+import { SessionID } from "@opencode/schema/session-id"
 import { AbsolutePath } from "@opencode/core/schema"
 import { Hash } from "@opencode/util/hash"
 import { initGit } from "./fixture/git"
@@ -299,6 +301,35 @@ describe("Project archiving", () => {
       yield* project.sweep()
 
       expect((yield* project.list()).map((item) => item.id)).toEqual([Project.ID.global])
+    }),
+  )
+})
+
+describe("Project.remove", () => {
+  it.effect("refuses a project that still holds a session and removes one that holds none", () =>
+    Effect.gen(function* () {
+      const db = (yield* Database.Service).db
+      const project = yield* Project.Service
+      const busy = Project.ID.make("prj_busy")
+      const idle = Project.ID.make("prj_idle")
+      yield* db
+        .insert(ProjectTable)
+        .values([
+          { id: busy, worktree: abs("/opencode-remove-busy"), sandboxes: [] },
+          { id: idle, worktree: abs("/opencode-remove-idle"), sandboxes: [] },
+        ])
+        .run()
+      yield* db
+        .insert(SessionTable)
+        .values({ id: SessionID.make("ses_remove"), project_id: busy, directory: abs("/opencode-remove-busy"), slug: "remove", version: "test" })
+        .run()
+
+      const refused = yield* project.remove(busy).pipe(Effect.flip)
+      expect(refused).toBeInstanceOf(Project.InUseError)
+      expect((yield* project.remove(idle)).id).toBe(idle)
+      expect(yield* project.remove(idle).pipe(Effect.flip)).toBeInstanceOf(Project.NotFoundError)
+      expect(yield* project.remove(Project.ID.global).pipe(Effect.flip)).toBeInstanceOf(Project.NotFoundError)
+      expect((yield* project.list()).map((item) => item.id)).toEqual([busy])
     }),
   )
 })

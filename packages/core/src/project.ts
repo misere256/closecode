@@ -20,6 +20,7 @@ import { ProjectTable, upsertProject, visibleProject } from "./project/sql.js"
 import { KV } from "./kv.js"
 import { ProjectIcon } from "./project/icon.js"
 import { WorktreeTable } from "./worktree/sql.js"
+import { SessionTable } from "./session/sql.js"
 
 export const ID = ProjectSchema.ID
 export type ID = ProjectSchema.ID
@@ -38,6 +39,12 @@ export type UpdateInput = ProjectSchema.UpdateInput
 
 export class NotFoundError extends Schema.TaggedError<NotFoundError>()("Project.NotFoundError", {
   projectID: ID,
+}) {}
+
+// Fork (see FORK.md): a Project that still holds sessions, archived ones included, which removing it would delete.
+export class InUseError extends Schema.TaggedError<InUseError>()("Project.InUseError", {
+  projectID: ID,
+  sessions: Schema.Number,
 }) {}
 
 export interface Resolved {
@@ -110,6 +117,11 @@ export interface Interface {
   readonly resolve: (input: AbsolutePath, options?: ResolveOptions) => Effect.Effect<Resolved>
   /** Archives Projects whose known directories are all gone; resolving a Project unarchives it. */
   readonly sweep: () => Effect.Effect<void>
+  /**
+   * Fork (see FORK.md): forgets a Project and what is stored with it (name, icon, color, permissions, secrets),
+   * leaving its folder untouched. Refused while any of its sessions remains, since they are deleted with it.
+   */
+  readonly remove: (projectID: ID) => Effect.Effect<Info, NotFoundError | InUseError>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/Project") {}
@@ -550,7 +562,32 @@ const layer = Layer.effect(
       )
     })
 
-    return Service.of({ list, update, activate, resolve, sweep })
+    const remove = Effect.fn("Project.remove")(function* (projectID: ID) {
+      if (projectID === ID.global) return yield* new NotFoundError({ projectID })
+      return yield* db.transaction((tx) =>
+        Effect.gen(function* () {
+          const row = yield* tx
+            .select()
+            .from(ProjectTable)
+            .where(and(visibleProject, eq(ProjectTable.id, projectID)))
+            .get()
+            .pipe(Effect.orDie)
+          if (!row) return yield* new NotFoundError({ projectID })
+          const used = yield* tx
+            .select({ count: sql<number>`count(*)` })
+            .from(SessionTable)
+            .where(eq(SessionTable.project_id, projectID))
+            .get()
+            .pipe(Effect.orDie)
+          if (used && used.count > 0) return yield* new InUseError({ projectID, sessions: used.count })
+          // Its worktrees, directories, permissions and secrets go with it (ON DELETE CASCADE).
+          yield* tx.delete(ProjectTable).where(eq(ProjectTable.id, projectID)).run().pipe(Effect.orDie)
+          return fromRow(row)
+        }),
+      ).pipe(Effect.catchTag("SqlError", Effect.die))
+    })
+
+    return Service.of({ list, update, activate, resolve, sweep, remove })
   }),
 )
 

@@ -1302,6 +1302,13 @@ pub fn project_update(input: &ProjectUpdateInput) -> Call<ProjectUpdateOutput> {
     call
 }
 
+/// `DELETE /api/experimental/project/:projectID` (`remove`)
+pub fn experimental_project_remove(input: &ExperimentalProjectRemoveInput) -> Call<ExperimentalProjectRemoveOutput> {
+    let mut call = Call::new("DELETE", String::new(), Reply::Json, 200, &[400, 401, 404, 409]);
+    call.path = format!("/api/experimental/project/{}", call.param(&input.project_id));
+    call
+}
+
 /// `GET /api/experimental/transfer` (`list`)
 pub fn experimental_transfer_list() -> Call<ExperimentalTransferListOutput> {
     Call::new("GET", "/api/experimental/transfer".to_owned(), Reply::Data, 200, &[400, 401])
@@ -1314,6 +1321,9 @@ pub fn experimental_transfer_import(input: &ExperimentalTransferImportInput) -> 
     call.object();
     call.field("source", &input.source);
     call.field("id", &input.id);
+    if let Some(value) = &input.directory {
+        call.field("directory", value);
+    }
     call
 }
 
@@ -3719,11 +3729,16 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
             })
             .cast())
         })()),
+        "experimental.project.remove" => Some((|| {
+            Ok(experimental_project_remove(&ExperimentalProjectRemoveInput { project_id: field(input, "projectID")? })
+                .cast())
+        })()),
         "experimental.transfer.list" => Some((|| Ok(experimental_transfer_list().cast()))()),
         "experimental.transfer.import" => Some((|| {
             Ok(experimental_transfer_import(&ExperimentalTransferImportInput {
                 source: field(input, "source")?,
                 id: field(input, "id")?,
+                directory: field(input, "directory")?,
             })
             .cast())
         })()),

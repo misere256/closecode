@@ -8416,6 +8416,15 @@ pub struct ProjectUpdateInput {
 /// Output of `Client::project_update`.
 pub type ProjectUpdateOutput = Project;
 
+/// Input of `Client::experimental_project_remove`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalProjectRemoveInput {
+    pub project_id: ProjectID,
+}
+
+/// Output of `Client::experimental_project_remove`.
+pub type ExperimentalProjectRemoveOutput = Project;
+
 literal_enum! {
 /// `SessionExternal.Source`
 SessionExternalSource {
@@ -8446,6 +8455,7 @@ pub type ExperimentalTransferListOutput = Vec<SessionExternalEntry>;
 pub struct ExperimentalTransferImportInput {
     pub source: SessionExternalSource,
     pub id: String,
+    pub directory: Option<String>,
 }
 
 /// Output of `Client::experimental_transfer_import`.

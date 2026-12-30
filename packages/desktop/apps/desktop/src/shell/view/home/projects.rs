@@ -257,7 +257,7 @@ pub(crate) fn icon_button(p: &Pal, key: &str, label: &str, glyph: &'static Icon,
 }
 
 /// `ProjectMenuItems`: New session, Import session, Edit project, Reveal in File Explorer (a
-/// local server's), Clear notifications (while any of its sessions is unread), then Close.
+/// local server's), Clear notifications (while any of its sessions is unread), then Remove (CloseCode).
 /// Server `server`'s project `id`: the menu reads it there, and its picks act there.
 fn open_menu(s: &mut App, server: &ServerKey, id: &str, dir: &str, tx: &mut Tx) {
     crate::servers::runtime::with_server(s, server, |s| open_project_menu_in(s, id, Some(dir), menu_key(server, id, dir), tx));
@@ -289,7 +289,11 @@ fn open_project_menu_in(s: &mut App, id: &str, dir: Option<&str>, anchor: String
     if local {
         menu = menu.item(Item::new("reveal", super::super::location_card::reveal_label()));
     }
-    menu = menu.item(Item::new("clear", t!("sidebar.project.clearNotifications")).enabled(unread)).separator().item(Item::new("close", t!("common.close")));
+    // CloseCode (see FORK.md): Remove in place of Close, which only hid it under Other projects; it is offered once
+    // no session works in the project, since the server deletes its sessions with it.
+    let busy = opencode_feature_settings::SettingsHost::project_has_sessions(s, &proj);
+    let remove = if busy { t!("closecode.project.removeBusy") } else { t!("closecode.project.remove") };
+    menu = menu.item(Item::new("clear", t!("sidebar.project.clearNotifications")).enabled(unread)).separator().item(Item::new("remove", remove).enabled(!busy));
     popup::open_drawn(s, menu, anchor, tx, move |s: &mut App, picked, tx| {
         // A New session leaves Home for the project's server; the rest act on it from here.
         if picked == Some("new-session") {
@@ -316,10 +320,7 @@ fn open_project_menu_in(s: &mut App, id: &str, dir: Option<&str>, anchor: String
                 }
             }
             Some("clear") => s.clear_project_notifications(&proj, tx),
-            Some("close") => {
-                let server = crate::servers::runtime::active(s).clone();
-                s.close_project(&server, &proj.id, tx);
-            }
+            Some("remove") => opencode_feature_settings::pages::project::remove::start(s, &proj, tx),
             _ => {}
         });
     });

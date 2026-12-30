@@ -234,12 +234,15 @@ pub(super) fn render_section_header(s: &App, p: &Pal, sec: &Section, options: bo
                 let mut menu = if projectless {
                     has_base = true;
                     Menu::new(t!("navigation.section.noProject")).item(Item::new("new", t!("command.session.new")))
-                } else if project_id.is_some() {
+                } else if let Some(id) = &project_id {
                     has_base = true;
+                    // CloseCode (see FORK.md): Remove in place of Close, offered once no session works in the project.
+                    let busy = s.project(id).cloned().is_some_and(|x| opencode_feature_settings::SettingsHost::project_has_sessions(s, &x));
+                    let remove = if busy { t!("closecode.project.removeBusy") } else { t!("closecode.project.remove") };
                     Menu::new(t!("common.moreOptions"))
                         .item(Item::new("edit", t!("dialog.project.edit.title")))
                         .separator()
-                        .item(Item::new("close", t!("common.close")))
+                        .item(Item::new("remove", remove).enabled(!busy))
                 } else {
                     Menu::new(t!("common.moreOptions"))
                 };
@@ -273,9 +276,9 @@ pub(super) fn render_section_header(s: &App, p: &Pal, sec: &Section, options: bo
                                 s.open_project_settings(&srv, id, tx);
                             }
                         }
-                        "close" => {
-                            if let Some(id) = &pid {
-                                s.close_project(&srv, id, tx);
+                        "remove" => {
+                            if let Some(x) = pid.as_deref().and_then(|id| s.project(id)).cloned() {
+                                opencode_feature_settings::pages::project::remove::start(s, &x, tx);
                             }
                         }
                         "sec:mark-read" => mark_section_read(s, &unread, true),

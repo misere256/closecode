@@ -29,7 +29,7 @@ export const TransferGroup = HttpApiGroup.make("server.transfer")
         identifier: "experimental.transfer.import",
         summary: "Import a conversation",
         description:
-          "Experimental: may change without compatibility guarantees. Import one Claude Code or Codex conversation as a session in the folder it worked in, with its messages and tool calls. Importing it again returns the same session.",
+          "Experimental: may change without compatibility guarantees. Import one Claude Code or Codex conversation as a session, with its messages and tool calls, in the folder given or else the one it worked in. Importing it again returns the same session.",
       }),
     ),
   )

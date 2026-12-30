@@ -2072,6 +2072,16 @@ export interface ProjectApi<E = never> {
   readonly update: ProjectUpdateOperation<E>
 }
 
+export type ExperimentalProjectRemoveInput = { readonly projectID: Project.ID }
+export type ExperimentalProjectRemoveOutput = Project.Info
+export type ExperimentalProjectRemoveOperation<E = never> = (
+  input: ExperimentalProjectRemoveInput,
+) => Effect.Effect<ExperimentalProjectRemoveOutput, E>
+
+export interface ExperimentalProjectApi<E = never> {
+  readonly remove: ExperimentalProjectRemoveOperation<E>
+}
+
 export type ExperimentalTransferListOutput = ReadonlyArray<{
   readonly source: "claude-code" | "codex"
   readonly id: string
@@ -2083,7 +2093,11 @@ export type ExperimentalTransferListOutput = ReadonlyArray<{
 }>
 export type ExperimentalTransferListOperation<E = never> = () => Effect.Effect<ExperimentalTransferListOutput, E>
 
-export type ExperimentalTransferImportInput = { readonly source: "claude-code" | "codex"; readonly id: string }
+export type ExperimentalTransferImportInput = {
+  readonly source: "claude-code" | "codex"
+  readonly id: string
+  readonly directory?: string | undefined
+}
 export type ExperimentalTransferImportOutput = Session.Info
 export type ExperimentalTransferImportOperation<E = never> = (
   input: ExperimentalTransferImportInput,
@@ -4151,6 +4165,7 @@ export interface AppApi<E = never> {
     readonly voice: ExperimentalVoiceApi<E>
     readonly integration: ExperimentalIntegrationApi<E>
     readonly mcp: ExperimentalMcpApi<E>
+    readonly project: ExperimentalProjectApi<E>
     readonly transfer: ExperimentalTransferApi<E>
     readonly devices: ExperimentalDevicesApi<E>
     readonly webpush: ExperimentalWebpushApi<E>
