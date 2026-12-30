@@ -1387,6 +1387,12 @@ declare module "opencode:plugin" {
 
   export type CommandUpdated = _Event1<"command.updated", unknown>
 
+  export type ComputerApp = {
+    id: string
+    name: string
+    level: ConfigExperimentalComputerLevel
+  }
+
   export type ConfigAgentEncoded = {
     model?: ConfigModelShort | {
       providerID: string
@@ -1437,6 +1443,20 @@ declare module "opencode:plugin" {
   }
 
   export type ConfigEntry = ConfigDocumentEncoded | ConfigDirectoryEncoded
+
+  /** What the agent may do in an approved application: "view" (look only), "click" (plain left clicks and scrolling) or "full" (mouse and keyboard). */
+  export type ConfigExperimentalComputerLevel = "view" | "click" | "full"
+
+  /** How far computer use goes in the applications you approve. Only read from the global config. Password managers, Windows' security screens and agents' own applications stay refused whatever it says. */
+  export type ConfigExperimentalComputerLevels = {
+    browsers?: ConfigExperimentalComputerLevel
+    trading?: ConfigExperimentalComputerLevel
+    code?: ConfigExperimentalComputerLevel
+    apps?: Record<string, {
+      name: string
+      level: ConfigExperimentalComputerLevel
+    }>
+  }
 
   /** The Windows sandbox for the agent's shell commands. A project's config can turn it on, but never turn off or loosen the one the user's own config sets. */
   export type ConfigExperimentalSandbox = {
@@ -1598,6 +1618,7 @@ declare module "opencode:plugin" {
       machine_relays?: string[] | false
       sandbox?: ConfigExperimentalSandbox
       computer?: boolean
+      computer_levels?: ConfigExperimentalComputerLevels
       approvals?: "rules" | "auto"
       model_catalog?: boolean
       policies?: Array<{
@@ -5337,6 +5358,9 @@ declare module "opencode:plugin" {
       }
       config: {
         experimental: {
+          computer: {
+            apps: (input?: {}) => Promise<ComputerApp[]>
+          }
           customize: {
             agent: {
               remove: (input: {
@@ -5467,6 +5491,7 @@ declare module "opencode:plugin" {
             env_secrets?: boolean | null
             sandbox?: ConfigExperimentalSandbox | null
             computer?: boolean | null
+            computer_levels?: ConfigExperimentalComputerLevels | null
             approvals?: "rules" | "auto" | null
             model_catalog?: boolean | null
           }

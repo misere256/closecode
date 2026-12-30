@@ -2540,6 +2540,12 @@ describe("Config", () => {
                 yield* Effect.promise(() => fs.readFile(path.join(global, "opencode.jsonc"), "utf8")),
               )
               expect(afterThird).toEqual({ experimental: { model_catalog: false } })
+              const levels = { browsers: "full" as const, apps: { "c:\\a.exe": { name: "A", level: "view" as const } } }
+              yield* config.update!({ experimental: { model_catalog: null, computer_levels: levels } })
+              const afterFourth = JSON.parse(
+                yield* Effect.promise(() => fs.readFile(path.join(global, "opencode.jsonc"), "utf8")),
+              )
+              expect(afterFourth).toEqual({ experimental: { computer_levels: levels } })
             }).pipe(Effect.provide(testLayer(project, global))),
           ),
         )

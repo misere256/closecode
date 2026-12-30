@@ -3610,6 +3610,17 @@ export type ExperimentalConfigUpdateInput = {
           | null
           | undefined
         readonly computer?: boolean | null | undefined
+        readonly computer_levels?:
+          | {
+              readonly browsers?: ("view" | "click" | "full") | undefined
+              readonly trading?: ("view" | "click" | "full") | undefined
+              readonly code?: ("view" | "click" | "full") | undefined
+              readonly apps?:
+                | { readonly [x: string]: { readonly name: string; readonly level: "view" | "click" | "full" } }
+                | undefined
+            }
+          | null
+          | undefined
         readonly approvals?: "rules" | "auto" | undefined | null | undefined
         readonly model_catalog?: boolean | null | undefined
       }
@@ -3619,6 +3630,16 @@ export type ExperimentalConfigUpdateOutput = void
 export type ExperimentalConfigUpdateOperation<E = never> = (
   input?: ExperimentalConfigUpdateInput,
 ) => Effect.Effect<ExperimentalConfigUpdateOutput, E>
+
+export type ExperimentalConfigExperimentalComputerAppsOutput = ReadonlyArray<{
+  readonly id: string
+  readonly name: string
+  readonly level: "view" | "click" | "full"
+}>
+export type ExperimentalConfigExperimentalComputerAppsOperation<E = never> = () => Effect.Effect<
+  ExperimentalConfigExperimentalComputerAppsOutput,
+  E
+>
 
 export type ExperimentalConfigExperimentalCustomizeGetInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
@@ -3876,6 +3897,7 @@ export type ExperimentalConfigExperimentalCustomizeTrustSetOperation<E = never> 
 export interface ExperimentalConfigApi<E = never> {
   readonly update: ExperimentalConfigUpdateOperation<E>
   readonly experimental: {
+    readonly computer: { readonly apps: ExperimentalConfigExperimentalComputerAppsOperation<E> }
     readonly customize: {
       readonly get: ExperimentalConfigExperimentalCustomizeGetOperation<E>
       readonly instructions: ExperimentalConfigExperimentalCustomizeInstructionsOperation<E>

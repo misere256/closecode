@@ -322,6 +322,13 @@ impl Client {
     endpoint!(" `GET /api/config` (`get`)", config_get, config_get_call, json, ConfigGetOutput, input: ConfigGetInput);
     endpoint!(" `GET /api/config/shell` (`shells`)", config_shells, config_shells_call, json, ConfigShellsOutput);
     endpoint!(" `PATCH /api/experimental/config` (`update`)", experimental_config_update, experimental_config_update_call, empty, (), input: ExperimentalConfigUpdateInput);
+    endpoint!(
+        " `GET /api/experimental/computer/app` (`experimental.computer.apps`)",
+        experimental_config_experimental_computer_apps,
+        experimental_config_experimental_computer_apps_call,
+        json,
+        ExperimentalConfigExperimentalComputerAppsOutput
+    );
     endpoint!(" `GET /api/experimental/customize` (`experimental.customize.get`)", experimental_config_experimental_customize_get, experimental_config_experimental_customize_get_call, json, ExperimentalConfigExperimentalCustomizeGetOutput, input: ExperimentalConfigExperimentalCustomizeGetInput);
     endpoint!(" `PUT /api/experimental/customize/instructions` (`experimental.customize.instructions`)", experimental_config_experimental_customize_instructions, experimental_config_experimental_customize_instructions_call, empty, (), input: ExperimentalConfigExperimentalCustomizeInstructionsInput);
     endpoint!(" `PUT /api/experimental/customize/skill` (`experimental.customize.skill.save`)", experimental_config_experimental_customize_skill_save, experimental_config_experimental_customize_skill_save_call, empty, (), input: ExperimentalConfigExperimentalCustomizeSkillSaveInput);

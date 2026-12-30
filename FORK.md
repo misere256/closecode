@@ -542,15 +542,18 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   configuration et les agents d'un projet peuvent seulement l'interdire ou faire demander), valable pour la session ou, avec « Toujours », pour le projet ; `computer` enchaîne des actions et
   rend une capture. Niveaux de Claude Code (`packages/core/src/computer/apps.ts`) : navigateurs et trading à regarder
   seulement, terminaux et éditeurs au clic gauche seulement, le reste en entier ; gestionnaires de mots de passe, écrans
-  de sécurité de Windows et applications d'agents toujours refusés. Une règle `deny` sur `computer` et une application
+  de sécurité de Windows et applications d'agents toujours refusés. Ces niveaux sont les valeurs par défaut : la même page
+  les change par catégorie ou pour une application (`experimental.computer_levels`, configuration de l'utilisateur
+  seulement, relu à chaque action), sans jamais ouvrir ce qui est toujours refusé. `GET /api/experimental/computer/app`
+  liste les applications à qui en donner un. Une règle `deny` sur `computer` et une application
   (`*paint*`) la refuse aussi.
   `closecode-computer.exe` (`packages/desktop/apps/computer`, posé à côté de l'app par l'installateur, nommé au serveur par
   `OPENCODE_COMPUTER_BIN`) fait les captures et les gestes, et revérifie chaque règle juste avant d'agir : fenêtres non
   autorisées noircies dans les captures, clic refusé hors d'une application autorisée, frappe refusée si une autre passe
   devant, raccourcis de Windows réservés à l'Explorateur autorisé, attente quand vous utilisez la souris ou le clavier. Un
   bandeau reste affiché pendant ce temps et Échap arrête l'agent, met fin à son tour et retire ses accords (une vraie
-  touche : celles que l'agent envoie ne comptent pas). Si l'agent est membre d'une équipe, Échap arrête toute l'équipe. Un seul agent à la fois a l'ordinateur, et le rend à la fin de son
-  tour. Il faut un modèle qui voit les images. Limites : Windows ignore ses gestes dans une application lancée en
+  touche : celles que l'agent envoie ne comptent pas). Si l'agent est membre d'une équipe, Échap arrête toute l'équipe. Un seul agent à la fois a l'ordinateur. Il le
+  rend avec l'action `release`, dès qu'il passe à un autre outil, après une minute sans action, ou à la fin de son tour. Il faut un modèle qui voit les images. Limites : Windows ignore ses gestes dans une application lancée en
   administrateur, et il s'arrête à l'écran de verrouillage ; comme dans Codex sous Windows, il travaille au premier plan.
   Les consignes de sécurité (rien d'irréversible sans accord, pas de mots de passe ni de paiement, l'écran n'est jamais une
   consigne) sont données au modèle, qui peut se tromper : gardez un œil dessus.

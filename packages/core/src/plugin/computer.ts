@@ -28,7 +28,7 @@ import ACTIONS from "../computer/actions.txt"
 // by application, and stopped by the user with Escape.
 
 /** How long the agent may leave the computer alone, in one turn, before it gives it back. */
-const IDLE_MS = 3 * 60_000
+const IDLE_MS = 60_000
 /** What an interface takes to show the effect of the last action. */
 const SETTLE_MS = 700
 const MAX_ACTIONS = 25
@@ -38,7 +38,7 @@ const Point = Schema.Array(Schema.Finite).annotate({ description: "[x, y] in the
 const Action = Schema.Struct({
   type: Schema.Literals([
     ...(["screenshot", "zoom", "open_app", "left_click", "double_click", "triple_click", "right_click"] as const),
-    ...(["middle_click", "mouse_move", "left_click_drag", "scroll", "type", "key", "wait"] as const),
+    ...(["middle_click", "mouse_move", "left_click_drag", "scroll", "type", "key", "wait", "release"] as const),
   ]),
   coordinate: Schema.optional(Point).annotate({ description: "Where to click, move, scroll or end a drag: [x, y]." }),
   start_coordinate: Schema.optional(Point).annotate({ description: "Where a drag starts: [x, y]." }),
@@ -66,16 +66,6 @@ const AccessInput = Schema.Struct({
 })
 const ActionsInput = Schema.Struct({ actions: Schema.Array(Action) })
 
-const decodeApps = Schema.decodeUnknownEffect(
-  Schema.Struct({
-    open: Schema.Array(
-      Schema.Struct({ id: Schema.String, name: Schema.String, program: Schema.String, elevated: Schema.Boolean }),
-    ),
-    installed: Schema.Array(
-      Schema.Struct({ id: Schema.String, name: Schema.String, program: Schema.String, launch: Schema.String }),
-    ),
-  }),
-)
 const decodeImage = Schema.decodeUnknownEffect(
   Schema.Struct({
     image: Schema.String,
@@ -89,17 +79,22 @@ const decodeImage = Schema.decodeUnknownEffect(
 )
 
 /** Only the user's own config counts: opening someone's project must not hand it the computer. */
+const own = (entries: readonly Entry[], globalConfig: string) =>
+  entries.flatMap((entry) =>
+    entry.type === "document" &&
+    entry.path !== undefined &&
+    path.relative(globalConfig, path.dirname(entry.path)) === "" &&
+    entry.info.experimental
+      ? [entry.info.experimental]
+      : [],
+  )
+
 export const enabled = (entries: readonly Entry[], globalConfig: string) =>
-  entries
-    .flatMap((entry) =>
-      entry.type === "document" &&
-      entry.path !== undefined &&
-      path.relative(globalConfig, path.dirname(entry.path)) === "" &&
-      entry.info.experimental?.computer !== undefined
-        ? [entry.info.experimental.computer]
-        : [],
-    )
-    .at(-1) === true
+  own(entries, globalConfig).findLast((info) => info.computer !== undefined)?.computer === true
+
+/** How far the user lets the agent go, by category and by application. */
+export const levels = (entries: readonly Entry[], globalConfig: string): ComputerApps.Levels =>
+  own(entries, globalConfig).findLast((info) => info.computer_levels !== undefined)?.computer_levels ?? {}
 
 type Invocation = Parameters<typeof Permission.invocation>[0]
 
@@ -135,10 +130,13 @@ export const Plugin = define({
         // Stopping the session stops what its agent is doing on screen.
       }).pipe(Effect.onInterrupt(() => Effect.sync(() => helpers.release(sessionID))))
 
-    const grants = (sessionID: SessionID): ComputerHelper.Grants =>
+    // Read at each use, so a level the user changes counts at once, in the applications already approved too.
+    const chosen = config.entries().pipe(Effect.map((entries) => levels(entries, global.config)))
+
+    const grants = (sessionID: SessionID, chosen: ComputerApps.Levels): ComputerHelper.Grants =>
       Object.fromEntries(
         [...(granted.get(sessionID)?.values() ?? [])].flatMap((app) => {
-          const access = ComputerApps.access(app)
+          const access = ComputerApps.access(app, chosen)
           return access ? [[app.id, access]] : []
         }),
       )
@@ -157,11 +155,11 @@ export const Plugin = define({
 
     const access = Effect.fn("ComputerPlugin.access")(function* (input: typeof AccessInput.Type, context: Invocation) {
       yield* sighted(context.sessionID)
-      const listed = yield* Effect.tryPromise({
+      const apps = yield* Effect.tryPromise({
         try: () => ComputerHelper.apps(file),
         catch: () => new ToolFailure({ message: "The computer use helper could not list the applications." }),
       })
-      const apps = ComputerApps.merge(yield* decodeApps(listed))
+      const current = yield* chosen
       if (input.apps.length === 0) {
         return [
           "Installed or open applications:",
@@ -193,7 +191,7 @@ export const Plugin = define({
       const asked = found.filter((app) => !session.has(app.id))
       if (asked.length > 0) {
         const resources = asked.map(ComputerApps.resource)
-        messages.set(context.id, request(asked, input.reason))
+        messages.set(context.id, request(asked, input.reason, current))
         yield* permission
           .assert({
             ...Permission.invocation(context),
@@ -209,7 +207,7 @@ export const Plugin = define({
       }
       return found
         .map((app) => {
-          const level = ComputerApps.access(app)
+          const level = ComputerApps.access(app, current)
           const limit =
             level === "view" ? "look only" : level === "click" ? "plain left clicks and scrolling only" : "full use"
           return `${app.name}: ${limit}${app.elevated ? ", but it runs as administrator, so Windows ignores your input there" : ""}`
@@ -221,7 +219,7 @@ export const Plugin = define({
       yield* sighted(context.sessionID)
       if (input.actions.length === 0 || input.actions.length > MAX_ACTIONS)
         return yield* new ToolFailure({ message: `Give 1 to ${MAX_ACTIONS} actions.` })
-      const approved = grants(context.sessionID)
+      const approved = grants(context.sessionID, yield* chosen)
       if (Object.keys(approved).length === 0)
         return yield* new ToolFailure({ message: "No application is approved yet. Call computer_access first." })
       const send = (body: Record<string, unknown> & { op: string }) =>
@@ -237,6 +235,7 @@ export const Plugin = define({
       const failure = yield* Effect.gen(function* () {
         for (const [index, action] of input.actions.entries()) {
           const error = yield* Effect.gen(function* () {
+            if (action.type === "release") return helpers.release(context.sessionID)
             const request = yield* body(action, [...(granted.get(context.sessionID)?.values() ?? [])])
             if (action.type === "screenshot" || action.type === "zoom") return yield* look(request)
             const result = yield* send(request)
@@ -251,7 +250,8 @@ export const Plugin = define({
       })
       if (failure !== undefined) lines.push(failure)
       const last = input.actions.at(-1)?.type
-      if (failure !== undefined || (last !== "screenshot" && last !== "zoom")) {
+      if (failure === undefined && last === "release") lines.push("The user has their computer back.")
+      if (failure !== undefined || (last !== "screenshot" && last !== "zoom" && last !== "release")) {
         yield* Effect.sleep(SETTLE_MS)
         const error = yield* look({ op: "screenshot" }).pipe(
           Effect.as(undefined),
@@ -305,6 +305,7 @@ export const Plugin = define({
           "session.execution.failed",
           "session.execution.interrupted",
           "session.deleted",
+          "session.tool.input.started",
           "form.created",
         ],
       })
@@ -314,6 +315,11 @@ export const Plugin = define({
             // A question can wait for hours, and the user needs the mouse and Escape to answer it: the agent gives the
             // computer back, and takes it again with its next action.
             if (event.type === "form.created") return helpers.release(event.data.form.sessionID)
+            // The agent went on to something else: the user must not wonder whether the mouse is still taken.
+            if (event.type === "session.tool.input.started") {
+              if (!event.data.name.includes("computer")) helpers.rest(event.data.sessionID)
+              return
+            }
             helpers.release(event.data.sessionID)
             accounts.needImages.delete(event.data.sessionID)
             if (event.type === "session.deleted") granted.delete(event.data.sessionID)
@@ -357,7 +363,10 @@ export const Plugin = define({
 } satisfies PluginInternal.InternalPlugin)
 
 /** The helper's request for an action, or why it cannot be one. */
-const body = Effect.fnUntraced(function* (action: Action, apps: readonly ComputerApps.App[]) {
+const body = Effect.fnUntraced(function* (
+  action: Exclude<Action, { type: "release" }>,
+  apps: readonly ComputerApps.App[],
+) {
   const [x, y] = action.coordinate ?? []
   const missing = (what: string) => new ToolFailure({ message: `${action.type} needs ${what}.` })
   switch (action.type) {
@@ -404,9 +413,14 @@ function describe(op: string, shot: Effect.Success<ReturnType<typeof decodeImage
 }
 
 /** What the user reads on the request, in the computer's language, as the server does not know the app's. */
-export function request(apps: readonly ComputerApps.App[], reason: string | undefined, french = Locale.french()) {
+export function request(
+  apps: readonly ComputerApps.App[],
+  reason: string | undefined,
+  levels: ComputerApps.Levels = {},
+  french = Locale.french(),
+) {
   const lines = apps.map((app) => {
-    const access = ComputerApps.access(app)
+    const access = ComputerApps.access(app, levels)
     const reach = ComputerApps.reach(app)
     const level = french
       ? { view: "voir seulement", click: "voir et cliquer, sans taper", full: "utilisation complète" }[access ?? "view"]

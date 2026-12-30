@@ -424,6 +424,7 @@ import type {
   ConfigShellsOutput,
   ExperimentalConfigUpdateInput,
   ExperimentalConfigUpdateOutput,
+  ExperimentalConfigExperimentalComputerAppsOutput,
   ExperimentalConfigExperimentalCustomizeGetInput,
   ExperimentalConfigExperimentalCustomizeGetOutput,
   ExperimentalConfigExperimentalCustomizeInstructionsInput,
@@ -2735,6 +2736,11 @@ const EndpointExperimentalConfigUpdate = (raw: RawClient["server.config"]) => (i
     }).pipe(Effect.mapError(mapClientError)),
   )
 
+const EndpointExperimentalConfigExperimentalComputerApps = (raw: RawClient["server.config"]) => () =>
+  preserveEffect<ExperimentalConfigExperimentalComputerAppsOutput>()(
+    raw["computer.apps"]({}).pipe(Effect.mapError(mapClientError)),
+  )
+
 const EndpointExperimentalConfigExperimentalCustomizeGet =
   (raw: RawClient["server.config"]) => (input?: ExperimentalConfigExperimentalCustomizeGetInput) =>
     preserveEffect<ExperimentalConfigExperimentalCustomizeGetOutput>()(
@@ -2912,6 +2918,7 @@ const EndpointExperimentalConfigExperimentalCustomizeTrustSet =
 const adaptGroupExperimentalConfig = (raw: RawClient["server.config"]) => ({
   update: EndpointExperimentalConfigUpdate(raw),
   experimental: {
+    computer: { apps: EndpointExperimentalConfigExperimentalComputerApps(raw) },
     customize: {
       get: EndpointExperimentalConfigExperimentalCustomizeGet(raw),
       instructions: EndpointExperimentalConfigExperimentalCustomizeInstructions(raw),

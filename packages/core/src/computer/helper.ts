@@ -5,7 +5,7 @@ import { existsSync } from "fs"
 import path from "path"
 import { createInterface } from "readline"
 import { Schema } from "effect"
-import type { ComputerApps } from "./apps.js"
+import { ComputerApps } from "./apps.js"
 
 // Fork (see FORK.md): drives closecode-computer.exe (packages/desktop/apps/computer), which takes the screenshots and
 // sends the input. It enforces what the user approved; this side only carries requests.
@@ -43,6 +43,17 @@ export interface Helper {
   readonly close: () => void
 }
 
+const decodeApps = Schema.decodeUnknownPromise(
+  Schema.Struct({
+    open: Schema.Array(
+      Schema.Struct({ id: Schema.String, name: Schema.String, program: Schema.String, elevated: Schema.Boolean }),
+    ),
+    installed: Schema.Array(
+      Schema.Struct({ id: Schema.String, name: Schema.String, program: Schema.String, launch: Schema.String }),
+    ),
+  }),
+)
+
 /** The open and installed applications. Shows nothing and takes no lock: the user has not approved anything yet. */
 export function apps(file: string) {
   const listed = Promise.withResolvers<unknown>()
@@ -50,7 +61,7 @@ export function apps(file: string) {
     if (error) return listed.reject(error)
     listed.resolve(JSON.parse(stdout))
   })
-  return listed.promise
+  return listed.promise.then(decodeApps).then(ComputerApps.merge)
 }
 
 /**
@@ -58,7 +69,7 @@ export function apps(file: string) {
  * has, and it does nothing more.
  */
 export function pool(open: (session: string) => Promise<Helper>, idle: number) {
-  const holders = new Map<string, { readonly helper: Promise<Helper>; timer?: ReturnType<typeof setTimeout> }>()
+  const holders = new Map<string, { readonly helper: Promise<Helper>; calls: number; timer?: ReturnType<typeof setTimeout> }>()
   const release = (session: string) => {
     const holder = holders.get(session)
     if (!holder) return
@@ -70,19 +81,31 @@ export function pool(open: (session: string) => Promise<Helper>, idle: number) {
     )
   }
   const call = async (session: string, request: Request) => {
-    const holder = holders.get(session) ?? { helper: open(session) }
+    const holder = holders.get(session) ?? { helper: open(session), calls: 0 }
     holders.set(session, holder)
     clearTimeout(holder.timer)
-    holder.timer = setTimeout(() => release(session), idle)
-    holder.timer.unref()
-    const helper = await holder.helper.catch((error) => {
-      if (holders.get(session) === holder) release(session)
-      throw error
-    })
-    if (holders.get(session) !== holder) throw new Error("Computer use ended.")
-    return helper.call(request)
+    holder.calls++
+    try {
+      const helper = await holder.helper.catch((error) => {
+        if (holders.get(session) === holder) release(session)
+        throw error
+      })
+      if (holders.get(session) !== holder) throw new Error("Computer use ended.")
+      return await helper.call(request)
+    } finally {
+      holder.calls--
+      // Counted from the end of the last action: a long wait is not idleness.
+      if (holder.calls === 0 && holders.get(session) === holder) {
+        holder.timer = setTimeout(() => release(session), idle)
+        holder.timer.unref()
+      }
+    }
   }
-  return { call, release, close: () => [...holders.keys()].forEach(release) }
+  /** Gives the computer back unless an action is running. */
+  const rest = (session: string) => {
+    if (holders.get(session)?.calls === 0) release(session)
+  }
+  return { call, release, rest, close: () => [...holders.keys()].forEach(release) }
 }
 
 /**

@@ -223,6 +223,7 @@
 "config.get":{"method":"GET","path":"/api/config","fields":[["location","query",true,"{ directory: string? }?"]],"body":null,"reply":"json"},
 "config.shells":{"method":"GET","path":"/api/config/shell","fields":[],"body":null,"reply":"json"},
 "experimental.config.update":{"method":"PATCH","path":"/api/experimental/config","fields":[["shell","payload",true,null],["agents","payload",true,null],["experimental","payload",true,null]],"body":"object","reply":"empty"},
+"experimental.config.experimental.computer.apps":{"method":"GET","path":"/api/experimental/computer/app","fields":[],"body":null,"reply":"json"},
 "experimental.config.experimental.customize.get":{"method":"GET","path":"/api/experimental/customize","fields":[["location","query",true,"{ directory: string? }?"]],"body":null,"reply":"json"},
 "experimental.config.experimental.customize.instructions":{"method":"PUT","path":"/api/experimental/customize/instructions","fields":[["location","query",true,"{ directory: string? }?"],["scope","payload",false,null],["text","payload",false,null]],"body":"object","reply":"empty"},
 "experimental.config.experimental.customize.skill.save":{"method":"PUT","path":"/api/experimental/customize/skill","fields":[["location","query",true,"{ directory: string? }?"],["scope","payload",false,null],["name","payload",false,null],["description","payload",false,null],["body","payload",false,null]],"body":"object","reply":"empty"},

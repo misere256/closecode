@@ -2712,6 +2712,11 @@ pub fn experimental_config_update(input: &ExperimentalConfigUpdateInput) -> Call
     call
 }
 
+/// `GET /api/experimental/computer/app` (`experimental.computer.apps`)
+pub fn experimental_config_experimental_computer_apps() -> Call<ExperimentalConfigExperimentalComputerAppsOutput> {
+    Call::new("GET", "/api/experimental/computer/app".to_owned(), Reply::Json, 200, &[400, 401, 404, 503])
+}
+
 /// `GET /api/experimental/customize` (`experimental.customize.get`)
 pub fn experimental_config_experimental_customize_get(
     input: &ExperimentalConfigExperimentalCustomizeGetInput,
@@ -4410,6 +4415,9 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
             })
             .cast())
         })()),
+        "experimental.config.experimental.computer.apps" => {
+            Some((|| Ok(experimental_config_experimental_computer_apps().cast()))())
+        }
         "experimental.config.experimental.customize.get" => Some((|| {
             Ok(experimental_config_experimental_customize_get(&ExperimentalConfigExperimentalCustomizeGetInput {
                 location: field(input, "location")?,

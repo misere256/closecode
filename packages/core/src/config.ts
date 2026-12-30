@@ -727,8 +727,16 @@ function applyPatch(text: string, patch: Patch) {
     patch.experimental?.computer === undefined
       ? withApprovals
       : editConfigJson(withApprovals, ["experimental", "computer"], patch.experimental.computer ?? undefined)
-  if (patch.experimental?.model_catalog === undefined) return withComputer
-  return editConfigJson(withComputer, ["experimental", "model_catalog"], patch.experimental.model_catalog ?? undefined)
+  const withLevels =
+    patch.experimental?.computer_levels === undefined
+      ? withComputer
+      : editConfigJson(
+          withComputer,
+          ["experimental", "computer_levels"],
+          patch.experimental.computer_levels ?? undefined,
+        )
+  if (patch.experimental?.model_catalog === undefined) return withLevels
+  return editConfigJson(withLevels, ["experimental", "model_catalog"], patch.experimental.model_catalog ?? undefined)
 }
 
 function applyAgentModelPatch(text: string, id: string, model: string | null) {

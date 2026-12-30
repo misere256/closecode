@@ -4,4 +4,4 @@ Use the computer only for what nothing else can do. Prefer, in this order: a con
 
 Pass the applications the task needs and, in `reason`, one short sentence in the user's language saying what you will do. The user approves or refuses. An approval lasts for this session. With an empty `apps`, it lists what is open and installed and asks nothing.
 
-What an approval gives depends on the application: browsers and trading applications can only be looked at, terminals and code editors only take plain left clicks and scrolling, others can be used in full. Every other window is blacked out in screenshots, and actions on it are refused.
+What an approval gives depends on the application. By default, browsers and trading applications can only be looked at, terminals and code editors only take plain left clicks and scrolling, others can be used in full. The user can change this in Settings > Permissions > Computer use, by kind of application or for one application; the answer says what you got. Never change it yourself: tell the user when a task needs more. Every other window is blacked out in screenshots, and actions on it are refused.

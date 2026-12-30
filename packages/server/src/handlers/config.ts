@@ -1,6 +1,8 @@
 import { Agent } from "@opencode/core/agent"
 import { App } from "@opencode/core/app"
 import { Bus } from "@opencode/core/bus"
+import { ComputerApps } from "@opencode/core/computer/apps"
+import { ComputerHelper } from "@opencode/core/computer/helper"
 import { Config } from "@opencode/core/config"
 import { Credential } from "@opencode/core/credential"
 import { Customize } from "@opencode/core/customize"
@@ -87,6 +89,23 @@ export const ConfigHandler = HttpApiBuilder.group(Api, "server.config", (handler
           const shell = yield* ShellSelect.Service
           if (!shell.list) return yield* Effect.die(new Error("Shell discovery is unavailable"))
           return yield* shell.list()
+        }),
+      )
+      .handle(
+        "computer.apps",
+        Effect.fnUntraced(function* () {
+          const file = ComputerHelper.executable()
+          if (!file) return []
+          const apps = yield* Effect.tryPromise({
+            try: () => ComputerHelper.apps(file),
+            catch: (cause) => new ServiceUnavailableError({ service: "computer", message: String(cause) }),
+          })
+          return apps
+            .flatMap((app) => {
+              const level = ComputerApps.access(app)
+              return level ? [{ id: app.id, name: app.name, level }] : []
+            })
+            .toSorted((a, b) => a.name.localeCompare(b.name))
         }),
       )
       .handle(

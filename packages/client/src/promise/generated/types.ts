@@ -572,6 +572,8 @@ export type ConfigExperimentalSandbox = {
   writable_roots?: Array<string>
 }
 
+export type ConfigExperimentalComputerLevel = "view" | "click" | "full"
+
 export type ConfigShellOption = { path: string; name: string; acceptable: boolean }
 
 export type CustomizeInstructions = { scope: "global" | "project"; path: string; text: string }
@@ -1457,6 +1459,15 @@ export type ConfigModelCapabilities = {
   temperature?: boolean
   reasoning?: ConfigModelReasoning
 }
+
+export type ConfigExperimentalComputerLevels = {
+  browsers?: ConfigExperimentalComputerLevel
+  trading?: ConfigExperimentalComputerLevel
+  code?: ConfigExperimentalComputerLevel
+  apps?: { [x: string]: { name: string; level: ConfigExperimentalComputerLevel } }
+}
+
+export type ComputerApp = { id: string; name: string; level: ConfigExperimentalComputerLevel }
 
 export type CustomizeMemory = { scope: "global" | "project"; directory: string; notes: Array<CustomizeNote> }
 
@@ -3329,6 +3340,7 @@ export type ConfigEntry =
           machine_relays?: Array<string> | false
           sandbox?: ConfigExperimentalSandbox
           computer?: boolean
+          computer_levels?: ConfigExperimentalComputerLevels
           approvals?: "rules" | "auto"
           model_catalog?: boolean
           policies?: Array<{
@@ -6190,6 +6202,12 @@ export type ExperimentalConfigUpdateInput = {
           readonly writable_roots?: ReadonlyArray<string>
         } | null
         readonly computer?: boolean | null
+        readonly computer_levels?: {
+          readonly browsers?: "view" | "click" | "full"
+          readonly trading?: "view" | "click" | "full"
+          readonly code?: "view" | "click" | "full"
+          readonly apps?: { readonly [x: string]: { readonly name: string; readonly level: "view" | "click" | "full" } }
+        } | null
         readonly approvals?: "rules" | "auto" | null
         readonly model_catalog?: boolean | null
       }
@@ -6197,6 +6215,8 @@ export type ExperimentalConfigUpdateInput = {
 }
 
 export type ExperimentalConfigUpdateOutput = void
+
+export type ExperimentalConfigExperimentalComputerAppsOutput = Array<ComputerApp>
 
 export type ExperimentalConfigExperimentalCustomizeGetInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined

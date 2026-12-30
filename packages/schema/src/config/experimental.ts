@@ -26,6 +26,31 @@ export const Sandbox = Schema.Struct({
     "The Windows sandbox for the agent's shell commands. A project's config can turn it on, but never turn off or loosen the one the user's own config sets.",
 })
 
+// Fork (see FORK.md): what the agent may do in an application the user approves for computer use.
+export const ComputerLevel = Schema.Literals(["view", "click", "full"]).annotate({
+  identifier: "ConfigExperimental.ComputerLevel",
+  description:
+    'What the agent may do in an approved application: "view" (look only), "click" (plain left clicks and scrolling) or "full" (mouse and keyboard).',
+})
+export type ComputerLevel = typeof ComputerLevel.Type
+
+export const ComputerLevels = Schema.Struct({
+  browsers: ComputerLevel.pipe(optional).annotate({ description: 'Web browsers. Defaults to "view".' }),
+  trading: ComputerLevel.pipe(optional).annotate({ description: 'Trading and wallet applications. Defaults to "view".' }),
+  code: ComputerLevel.pipe(optional).annotate({ description: 'Terminals and code editors. Defaults to "click".' }),
+  apps: Schema.Record(Schema.String, Schema.Struct({ name: Schema.String, level: ComputerLevel }))
+    .pipe(optional)
+    .annotate({
+      description:
+        "Single applications, before their category: the full path of the program, or the package family of a Store application, in lower case.",
+    }),
+}).annotate({
+  identifier: "ConfigExperimental.ComputerLevels",
+  description:
+    "How far computer use goes in the applications you approve. Only read from the global config. Password managers, Windows' security screens and agents' own applications stay refused whatever it says.",
+})
+export type ComputerLevels = typeof ComputerLevels.Type
+
 export class Info extends Schema.Class<Info>("ConfigExperimental.Info")({
   portable_shell_scanner: Schema.Boolean.pipe(optional).annotate({
     description: "Deprecated: the built-in shell permission scanner is now always enabled.",
@@ -106,6 +131,7 @@ export class Info extends Schema.Class<Info>("ConfigExperimental.Info")({
     description:
       "Let the agent see the screen and use the mouse and keyboard on Windows, in the applications you approve one by one. Off by default, and only read from the global config: a project cannot turn it on.",
   }),
+  computer_levels: ComputerLevels.pipe(optional),
   // Fork (see FORK.md): automatic approvals.
   approvals: Schema.Literals(["rules", "auto"]).pipe(optional).annotate({
     description:

@@ -15268,6 +15268,33 @@ pub struct ConfigExperimentalSandbox {
 }
 
 literal_enum! {
+/// `ConfigExperimental.ComputerLevel`
+ConfigExperimentalComputerLevel {
+    View => "view",
+    Click => "click",
+    Full => "full",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ConfigExperimentalComputerLevelsAppsValue {
+    pub name: String,
+    pub level: ConfigExperimentalComputerLevel,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ConfigExperimentalComputerLevels {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub browsers: Option<ConfigExperimentalComputerLevel>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trading: Option<ConfigExperimentalComputerLevel>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<ConfigExperimentalComputerLevel>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub apps: Option<IndexMap<String, ConfigExperimentalComputerLevelsAppsValue>>,
+}
+
+literal_enum! {
 ConfigEntryDocumentInfoExperimentalApprovals {
     Rules => "rules",
     Auto => "auto",
@@ -15358,6 +15385,8 @@ pub struct ConfigEntryDocumentInfoExperimental {
     pub sandbox: Option<ConfigExperimentalSandbox>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub computer: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub computer_levels: Option<ConfigExperimentalComputerLevels>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approvals: Option<ConfigEntryDocumentInfoExperimentalApprovals>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -15515,6 +15544,8 @@ pub struct ExperimentalConfigUpdateInputExperimental {
     #[serde(default, deserialize_with = "crate::de::double_option", skip_serializing_if = "Option::is_none")]
     pub computer: Option<Option<bool>>,
     #[serde(default, deserialize_with = "crate::de::double_option", skip_serializing_if = "Option::is_none")]
+    pub computer_levels: Option<Option<ConfigExperimentalComputerLevels>>,
+    #[serde(default, deserialize_with = "crate::de::double_option", skip_serializing_if = "Option::is_none")]
     pub approvals: Option<Option<ConfigEntryDocumentInfoExperimentalApprovals>>,
     #[serde(default, deserialize_with = "crate::de::double_option", skip_serializing_if = "Option::is_none")]
     pub model_catalog: Option<Option<bool>>,
@@ -15527,6 +15558,16 @@ pub struct ExperimentalConfigUpdateInput {
     pub agents: Option<IndexMap<String, ExperimentalConfigUpdateInputAgentsValue>>,
     pub experimental: Option<ExperimentalConfigUpdateInputExperimental>,
 }
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ComputerApp {
+    pub id: String,
+    pub name: String,
+    pub level: ConfigExperimentalComputerLevel,
+}
+
+/// Output of `Client::experimental_config_experimental_computer_apps`.
+pub type ExperimentalConfigExperimentalComputerAppsOutput = Vec<ComputerApp>;
 
 /// Input of `Client::experimental_config_experimental_customize_get`.
 #[derive(Debug, Clone, PartialEq, Default)]

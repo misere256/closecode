@@ -20852,6 +20852,71 @@
         }
       }
     },
+    "/api/experimental/computer/app": {
+      "get": {
+        "tags": ["config"],
+        "operationId": "experimental.computer.apps",
+        "parameters": [],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ComputerApp"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "LocationNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Experimental: may change without compatibility guarantees. List the open and installed applications the agent may be approved for, with the level each has by default. Empty where computer use doesn't run.",
+        "summary": "List applications for computer use"
+      }
+    },
     "/api/experimental/customize": {
       "get": {
         "tags": ["config"],
@@ -24207,6 +24272,22 @@
         "required": ["_tag", "command", "message"],
         "additionalProperties": false
       },
+      "ComputerApp": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "level": {
+            "$ref": "#/components/schemas/ConfigExperimental.ComputerLevel"
+          }
+        },
+        "required": ["id", "name", "level"],
+        "additionalProperties": false
+      },
       "Config.AgentEncoded": {
         "type": "object",
         "properties": {
@@ -25079,6 +25160,9 @@
               "computer": {
                 "type": "boolean"
               },
+              "computer_levels": {
+                "$ref": "#/components/schemas/ConfigExperimental.ComputerLevels"
+              },
               "approvals": {
                 "type": "string",
                 "enum": ["rules", "auto"]
@@ -25524,6 +25608,16 @@
                   }
                 ]
               },
+              "computer_levels": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ConfigExperimental.ComputerLevels"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "approvals": {
                 "anyOf": [
                   {
@@ -25762,6 +25856,43 @@
         },
         "required": ["directory"],
         "additionalProperties": false
+      },
+      "ConfigExperimental.ComputerLevel": {
+        "type": "string",
+        "enum": ["view", "click", "full"],
+        "description": "What the agent may do in an approved application: \"view\" (look only), \"click\" (plain left clicks and scrolling) or \"full\" (mouse and keyboard)."
+      },
+      "ConfigExperimental.ComputerLevels": {
+        "type": "object",
+        "properties": {
+          "browsers": {
+            "$ref": "#/components/schemas/ConfigExperimental.ComputerLevel"
+          },
+          "trading": {
+            "$ref": "#/components/schemas/ConfigExperimental.ComputerLevel"
+          },
+          "code": {
+            "$ref": "#/components/schemas/ConfigExperimental.ComputerLevel"
+          },
+          "apps": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "level": {
+                  "$ref": "#/components/schemas/ConfigExperimental.ComputerLevel"
+                }
+              },
+              "required": ["name", "level"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false,
+        "description": "How far computer use goes in the applications you approve. Only read from the global config. Password managers, Windows' security screens and agents' own applications stay refused whatever it says."
       },
       "ConfigExperimental.Sandbox": {
         "type": "object",

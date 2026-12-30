@@ -428,6 +428,7 @@ import type {
   ConfigShellsOutput,
   ExperimentalConfigUpdateInput,
   ExperimentalConfigUpdateOutput,
+  ExperimentalConfigExperimentalComputerAppsOutput,
   ExperimentalConfigExperimentalCustomizeGetInput,
   ExperimentalConfigExperimentalCustomizeGetOutput,
   ExperimentalConfigExperimentalCustomizeInstructionsInput,
@@ -2685,6 +2686,19 @@ export function make(options: ClientOptions) {
             requestOptions,
           ),
         experimental: {
+          computer: {
+            apps: (requestOptions?: RequestOptions) =>
+              request<ExperimentalConfigExperimentalComputerAppsOutput>(
+                {
+                  method: "GET",
+                  path: `/api/experimental/computer/app`,
+                  successStatus: 200,
+                  declaredStatuses: [400, 401, 404, 503],
+                  empty: false,
+                },
+                requestOptions,
+              ),
+          },
           customize: {
             get: (input?: ExperimentalConfigExperimentalCustomizeGetInput, requestOptions?: RequestOptions) =>
               request<ExperimentalConfigExperimentalCustomizeGetOutput>(

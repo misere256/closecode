@@ -35,6 +35,34 @@ describe("ComputerApps.access", () => {
   ])("%s: %p", (id, access) => expect(ComputerApps.access(app(id))).toBe(access))
 })
 
+describe("ComputerApps.access with the user's levels", () => {
+  const chrome = app("C:\\Chrome\\chrome.exe")
+  const code = app("C:\\VS Code\\Code.exe")
+
+  test("a category's level replaces its default, and leaves the others", () => {
+    expect(ComputerApps.access(chrome, { browsers: "full" })).toBe("full")
+    expect(ComputerApps.access(app("C:\\MT5\\terminal64.exe"), { browsers: "full" })).toBe("view")
+    expect(ComputerApps.access(code, { browsers: "full" })).toBe("click")
+    expect(ComputerApps.access(code, { code: "view" })).toBe("view")
+  })
+
+  test("an application's own level comes before its category's, across its updates", () => {
+    const apps = {
+      "c:\\chrome\\chrome.exe": { name: "Chrome", level: "click" as const },
+      "c:\\discord\\app-1.0.9\\discord.exe": { name: "Discord", level: "view" as const },
+    }
+    expect(ComputerApps.access(chrome, { browsers: "full", apps })).toBe("click")
+    expect(ComputerApps.access(app("C:\\Helium\\chrome.exe"), { browsers: "full", apps })).toBe("full")
+    expect(ComputerApps.access(app("C:\\Discord\\app-1.0.10\\Discord.exe"), { apps })).toBe("view")
+    expect(ComputerApps.access(app("C:\\Other\\Discord.exe"), { apps })).toBe("full")
+  })
+
+  test("nothing opens an application that is always refused", () => {
+    const id = "c:\\1password\\1password.exe"
+    expect(ComputerApps.access(app(id), { apps: { [id]: { name: "1Password", level: "full" } } })).toBeUndefined()
+  })
+})
+
 describe("ComputerApps.find", () => {
   const apps = [
     app("Microsoft.WindowsCalculator_8wekyb3d8bbwe", "Calculatrice"),
@@ -98,6 +126,22 @@ describe("ComputerHelper.pool", () => {
     expect(log).toEqual(["close"])
   })
 
+  test("moving on to other work gives the computer back, but never in the middle of an action", async () => {
+    const { pool, starts, log, helper } = fake()
+    const action = Promise.withResolvers<{}>()
+    const call = pool.call("ses", { op: "a" })
+    starts[0]!.resolve({ ...helper, call: () => action.promise })
+    await Bun.sleep(0)
+    pool.rest("ses")
+    await Bun.sleep(0)
+    expect(log).toEqual([])
+    action.resolve({})
+    await call
+    pool.rest("ses")
+    await Bun.sleep(0)
+    expect(log).toEqual(["close"])
+  })
+
   test("a start that failed is tried again", async () => {
     const { pool, starts, log, helper } = fake()
     const failed = pool.call("ses", { op: "a" }).catch((error: Error) => error.message)
@@ -146,6 +190,17 @@ describe("ComputerPlugin", () => {
     expect(ComputerPlugin.enabled([document(home, false), document(path.join(home, "sub"), true)], home)).toBe(false)
   })
 
+  test("only the user's own config sets the levels", () => {
+    const set = (directory: string) =>
+      new Document({
+        type: "document",
+        path: AbsolutePath.make(path.join(directory, "opencode.json")),
+        info: Schema.decodeUnknownSync(Info)({ experimental: { computer_levels: { browsers: "full" } } }),
+      })
+    expect(ComputerPlugin.levels([set(home), document(home, true)], home)).toEqual({ browsers: "full" })
+    expect(ComputerPlugin.levels([set(path.resolve("/project"))], home)).toEqual({})
+  })
+
   test("the blanket allow rule never approves an application", () => {
     const rules = Agent.Info.default(Agent.ID.make("build")).permissions
     expect(Permission.evaluate("computer", "Paint — microsoft.paint_8wekyb3d8bbwe", rules).effect).toBe("ask")
@@ -155,6 +210,7 @@ describe("ComputerPlugin", () => {
     const text = ComputerPlugin.request(
       [app("C:\\chrome.exe", "Chrome"), app("C:\\Windows\\explorer.exe", "Explorateur"), app("C:\\cmd.exe", "Invite")],
       "Je range vos captures",
+      {},
       true,
     )
     expect(text).toContain("Je range vos captures")

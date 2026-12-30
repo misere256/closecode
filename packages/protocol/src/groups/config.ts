@@ -1,5 +1,6 @@
 import { Config } from "@opencode/schema/config"
 import { Customize } from "@opencode/schema/customize"
+import { ConfigExperimental } from "@opencode/schema/config/experimental"
 import { ConfigShell } from "@opencode/schema/config/shell"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
@@ -42,6 +43,24 @@ export const ConfigGroup = HttpApiGroup.make("server.config")
         identifier: "experimental.config.update",
         summary: "Update global configuration",
         description: "Patch supported fields in the highest-precedence global configuration document.",
+      }),
+    ),
+  )
+  // CloseCode (see FORK.md): the applications Settings > Permissions can set a computer use level for.
+  .add(
+    HttpApiEndpoint.get("computer.apps", "/api/experimental/computer/app", {
+      success: Schema.Array(
+        Schema.Struct({ id: Schema.String, name: Schema.String, level: ConfigExperimental.ComputerLevel }).annotate({
+          identifier: "ComputerApp",
+        }),
+      ),
+      error: ServiceUnavailableError,
+    }).annotateMerge(
+      OpenApi.annotations({
+        identifier: "experimental.computer.apps",
+        summary: "List applications for computer use",
+        description:
+          "Experimental: may change without compatibility guarantees. List the open and installed applications the agent may be approved for, with the level each has by default. Empty where computer use doesn't run.",
       }),
     ),
   )
