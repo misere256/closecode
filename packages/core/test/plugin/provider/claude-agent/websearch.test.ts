@@ -9,10 +9,11 @@ import { ClaudeSessions } from "@opencode/core/plugin/provider/claude-agent/clau
 import { ID, make } from "@opencode/core/plugin/provider/claude-agent/index"
 import { ClaudeComputer } from "@opencode/core/plugin/provider/claude-agent/computer"
 import { ClaudeProvider } from "@opencode/core/plugin/provider/claude-agent/provider"
+import { ClaudeSubscription } from "@opencode/core/plugin/provider/claude-agent/subscription"
 import { Provider } from "@opencode/core/provider"
 import { WebSearch } from "@opencode/core/websearch"
 import { describe, expect } from "bun:test"
-import { Effect } from "effect"
+import { Effect, Scope } from "effect"
 import path from "node:path"
 import { FakeClaude } from "./lib/fake-claude"
 import { FakeIO } from "./lib/fake-io"
@@ -100,6 +101,68 @@ describe("Claude Agent web search", () => {
       yield* query
       const search = claude.runs.find((run) => run.args.includes("--tools=WebSearch"))
       expect(search?.env.CLAUDE_CONFIG_DIR).toBe(b)
+      claude.check()
+    }),
+  )
+
+  it.live("searches as the connected subscription, in its own folder", () =>
+    Effect.gen(function* () {
+      const folder = path.join(ClaudeSubscription.root(), "work")
+      const claude = FakeClaude.make([FakeClaude.expectTurn({ recording: "websearch" })], { probes: true })
+      yield* addPlugin(FakeIO.make({ claude }))
+      const credentials = yield* Credential.Service
+      yield* credentials.create({
+        integrationID,
+        value: Credential.OAuth.make({
+          type: "oauth",
+          methodID: ClaudeSubscription.METHOD_ID,
+          access: "",
+          refresh: "",
+          expires: 0,
+          metadata: { email: "work@example.com", configDir: folder },
+        }),
+      })
+      yield* eventually(offered, (offered) => offered)
+      yield* query
+      const search = claude.runs.find((run) => run.args.includes("--tools=WebSearch"))
+      expect(search?.env.CLAUDE_CONFIG_DIR).toBe(folder)
+      claude.check()
+    }),
+  )
+
+  it.live("a random search moves on to another provider when Claude refuses it", () =>
+    Effect.gen(function* () {
+      const claude = FakeClaude.make([FakeClaude.expectTurn({ recording: "api-error" })], { probes: true })
+      yield* addPlugin(FakeIO.make({ claude }))
+      yield* connect
+      yield* eventually(offered, (offered) => offered)
+      const websearch = yield* WebSearch.Service
+      const scope = yield* Scope.Scope
+      // Alone at first, so the random choice is Claude.
+      yield* websearch.select("random")
+      const other = WebSearch.ID.make("other")
+      const asked: string[] = []
+      const found = yield* websearch.query(
+        { query: "Node.js release schedule" },
+        {
+          onProvider: (provider) =>
+            Effect.gen(function* () {
+              asked.push(provider.id)
+              if (provider.id !== providerID) return
+              yield* websearch
+                .transform((editor) =>
+                  editor.add({
+                    id: other,
+                    name: "Other",
+                    execute: () => Effect.succeed([{ url: "https://nodejs.org", time: {} }]),
+                  }),
+                )
+                .pipe(Effect.provideService(Scope.Scope, scope))
+            }),
+        },
+      )
+      expect(asked).toEqual([providerID, other])
+      expect(found.providerID).toBe(other)
       claude.check()
     }),
   )

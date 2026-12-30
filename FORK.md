@@ -170,6 +170,8 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
   un compte ordinaire, épinglable et pris en charge par la rotation. Supprimer le compte supprime son dossier.
   Un code collé dans le dialogue de connexion sert quand le navigateur ne peut pas joindre la machine.
   Test : `model-resolver.test.ts` (« Claude subscription »).
+  La recherche web de ce fournisseur passe par le compte actif (`claude-agent/websearch.ts`), dit pourquoi elle échoue et,
+  en choix aléatoire, laisse la place à un autre moteur.
 - Session Claude Code du PC (`claude-login`, « Claude Code (its current sign-in) ») : réutilise le compte déjà connecté
   dans le Claude Code installé sur l'ordinateur, sans nouvelle connexion ni copie de jeton.
   - Proposée seulement quand quelqu'un y est connecté, d'après Claude Code lui-même (`claude auth status`, `computer.ts`),

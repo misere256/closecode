@@ -1,7 +1,8 @@
 export * as ClaudeWebSearchProvider from "./websearch.js"
 
 import type { Context } from "@opencode/plugin/effect/plugin"
-import { Effect, Option, Stream } from "effect"
+import { Effect, Stream } from "effect"
+import { WebSearchMcp } from "../../websearch/mcp.js"
 import { ClaudeAccounts } from "./claude/accounts.js"
 import type { ClaudeIO } from "./claude/io.js"
 import { ClaudeQueryOptions } from "./claude/query-options.js"
@@ -35,16 +36,13 @@ const search = Effect.fn("ClaudeWebSearchProvider.search")(function* (
   query: string,
 ) {
   const executable = io.which()
-  if (!executable) return yield* Effect.fail(new Error("Install Claude Code and run `claude auth login` first"))
-  const provider = Option.getOrUndefined(yield* ctx.provider.get({ providerID: ClaudeProvider.ID }).pipe(Effect.option))
-  const connection = ClaudeQueryOptions.connectionEnv({
-    settings: provider?.data.settings,
-    headers: provider?.data.headers,
-    body: provider?.data.body,
-  })
+  if (!executable) return yield* new WebSearchMcp.ToolError({ message: "Install Claude Code and run `claude auth login` first" })
+  // Fork (see FORK.md): the active account, which can be signed in to a folder of its own.
+  const connection = yield* ClaudeProvider.connection(ctx)
   // Chats move to the next account folder when a plan limit refuses them, and the search follows them there
   const last = yield* ctx.storage.get(ClaudeAccounts.LAST)
-  const dir = ClaudeQueryOptions.configDirs(provider?.data.settings?.configDir).find((dir) => dir === last)
+  const dirs = yield* ClaudeProvider.configDirs(ctx)
+  const dir = dirs.some((dir) => dir === connection.CLAUDE_CONFIG_DIR) ? dirs.find((dir) => dir === last) : undefined
   return yield* ClaudeWebSearch.search({
     executable,
     io,
@@ -53,5 +51,11 @@ const search = Effect.fn("ClaudeWebSearchProvider.search")(function* (
       io,
     ),
     query,
-  })
+  }).pipe(
+    // Fork: says why, and lets a random search move on to another provider (`failoverUntil` in `src/websearch.ts`).
+    Effect.mapError((error) => {
+      const cause = error.cause instanceof Error ? error.cause : error
+      return new WebSearchMcp.ToolError({ message: cause.message })
+    }),
+  )
 })
