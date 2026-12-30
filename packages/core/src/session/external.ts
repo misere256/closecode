@@ -153,14 +153,14 @@ export function fromClaudeCode(text: string, id: string): Transcript {
   const messages: Encoded[] = []
   const calls = new Map<string, { part: Encoded; step: Encoded }>()
   let step: { apiID: string; message: Encoded } | undefined
-  let directory = ""
+  const folders: string[] = []
   let created = 0
   let updated = 0
   let firstPrompt: string | undefined
   for (const line of lines) {
     if (line.isSidechain === true) continue
     const at = time(line.timestamp) ?? updated
-    if (typeof line.cwd === "string" && !directory) directory = line.cwd
+    if (typeof line.cwd === "string" && line.cwd) folders.push(line.cwd)
     if (line.type !== "user" && line.type !== "assistant") continue
     created = created || at
     updated = Math.max(updated, at)
@@ -216,7 +216,7 @@ export function fromClaudeCode(text: string, id: string): Transcript {
   const titled = lines.findLast((line) => typeof line.customTitle === "string" || line.type === "summary")
   return {
     title: claudeTitle(titled) ?? clip(firstPrompt),
-    directory,
+    directory: rootFolder(folders),
     created,
     updated,
     messages: messages.filter(nonEmpty),
@@ -229,7 +229,7 @@ export function fromCodex(text: string, id: string): Transcript {
   const messages: Encoded[] = []
   const calls = new Map<string, { part: Encoded; step: Encoded }>()
   let step: { message: Encoded; answered: boolean } | undefined
-  let directory = ""
+  const folders: string[] = []
   let model = "gpt-5-codex"
   let created = 0
   let updated = 0
@@ -252,12 +252,12 @@ export function fromCodex(text: string, id: string): Transcript {
     const at = time(line.timestamp) ?? updated
     const payload = record(line.payload)
     if (line.type === "session_meta" && payload) {
-      if (typeof payload.cwd === "string") directory = payload.cwd
+      if (typeof payload.cwd === "string" && payload.cwd) folders.push(payload.cwd)
       continue
     }
     if (line.type === "turn_context" && payload) {
       if (typeof payload.model === "string") model = payload.model
-      if (typeof payload.cwd === "string" && !directory) directory = payload.cwd
+      if (typeof payload.cwd === "string" && payload.cwd) folders.push(payload.cwd)
       continue
     }
     // Rollouts written before Codex wrapped its items carry them bare.
@@ -304,7 +304,7 @@ export function fromCodex(text: string, id: string): Transcript {
       if (step && step.message === done.step) step.answered = true
     }
   }
-  return { title: clip(firstPrompt), directory, created, updated, messages: messages.filter(nonEmpty) }
+  return { title: clip(firstPrompt), directory: rootFolder(folders), created, updated, messages: messages.filter(nonEmpty) }
 }
 
 function encodeTranscript(input: Schema.ImportInput, transcript: Transcript, directory: string) {
@@ -408,10 +408,46 @@ async function summarize(source: Source, file: string): Promise<Entry | undefine
     source,
     id,
     title: claudeTitle(titled) ?? transcript.title ?? id,
-    directory: transcript.directory,
+    // The head gives the folder it started in; the folders named near the end say where it went on.
+    directory: rootFolder([transcript.directory, ...tailFolders(source, tailText)]),
     updated: info.mtimeMs,
     size: info.size,
   }
+}
+
+/**
+ * The folder a conversation works in, from every folder its lines name, oldest first. The last one wins (a
+ * conversation moved out of a scratch folder goes on where it moved), raised to the parent the conversation stood
+ * in most often: a shell that went `cd packages/core` doesn't make that subfolder the project, and a passing `cd ~`
+ * doesn't make it the home folder.
+ * Git Bash spells `C:\x` as `/c/x`; it is read back as Windows' own.
+ */
+function rootFolder(folders: ReadonlyArray<string>) {
+  const native = folders.map(nativeFolder)
+  const last = native.at(-1)
+  if (!last) return ""
+  const key = (folder: string) => {
+    const slashed = folder.replaceAll("\\", "/").replace(/\/+$/, "")
+    return process.platform === "win32" ? slashed.toLowerCase() : slashed
+  }
+  const end = key(last)
+  const counts = new Map<string, { folder: string; count: number }>()
+  for (const folder of native) {
+    const k = key(folder)
+    if (end !== k && !end.startsWith(k + "/")) continue
+    const seen = counts.get(k)
+    counts.set(k, { folder: seen?.folder ?? folder, count: (seen?.count ?? 0) + 1 })
+  }
+  // Ties go to the higher folder.
+  return [...counts.values()].reduce((top, item) =>
+    item.count > top.count || (item.count === top.count && key(item.folder).length < key(top.folder).length) ? item : top,
+  ).folder
+}
+
+function nativeFolder(folder: string) {
+  if (process.platform !== "win32") return folder
+  const bash = /^\/([a-zA-Z])(\/.*)?$/.exec(folder)
+  return bash ? `${bash[1]!.toUpperCase()}:${(bash[2] ?? "/").replaceAll("/", "\\")}` : folder
 }
 
 async function isDirectory(directory: string) {
@@ -555,4 +591,11 @@ function codexOutput(output: unknown) {
 
 function chunks<T>(items: T[], size: number) {
   return Array.from({ length: Math.ceil(items.length / size) }, (_, index) => items.slice(index * size, (index + 1) * size))
+}
+
+function tailFolders(source: Source, text: string) {
+  return jsonLines(text).flatMap((line) => {
+    const cwd = source === "claude-code" ? line.cwd : line.type === "turn_context" ? record(line.payload)?.cwd : undefined
+    return typeof cwd === "string" && cwd ? [cwd] : []
+  })
 }

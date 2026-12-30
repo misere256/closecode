@@ -44,6 +44,33 @@ const decode = (source: SessionExternal.Source, id: string, transcript: SessionE
   })
 
 describe("SessionExternal", () => {
+  test("places a conversation that moved folders in the last one it worked in", () => {
+    const moved = lines(
+      { type: "user", uuid: "u1", cwd: "/scratch/one", timestamp: "2026-01-01T10:00:00Z", message: { role: "user", content: "Start" } },
+      { type: "user", uuid: "u2", cwd: "/work/app", timestamp: "2026-01-01T11:00:00Z", message: { role: "user", content: "Go on" } },
+    )
+    expect(SessionExternal.fromClaudeCode(moved, "c2").directory).toBe("/work/app")
+  })
+
+  test("keeps the project folder when the shell went into its subfolders or the home folder", () => {
+    const wandered = lines(
+      { type: "user", uuid: "u1", cwd: "/work/app", timestamp: "2026-01-01T10:00:00Z", message: { role: "user", content: "Start" } },
+      { type: "assistant", uuid: "a1", cwd: "/work/app", timestamp: "2026-01-01T10:00:01Z", message: { id: "m1", content: [{ type: "text", text: "On it" }] } },
+      { type: "assistant", uuid: "a2", cwd: "/work", timestamp: "2026-01-01T10:00:02Z", message: { id: "m2", content: [{ type: "text", text: "Up" }] } },
+      { type: "assistant", uuid: "a3", cwd: "/work/app/packages/core", timestamp: "2026-01-01T10:00:03Z", message: { id: "m3", content: [{ type: "text", text: "Down" }] } },
+    )
+    expect(SessionExternal.fromClaudeCode(wandered, "c3").directory).toBe("/work/app")
+  })
+
+  test.skipIf(process.platform !== "win32")("reads Git Bash folders as Windows ones", () => {
+    const bash = lines(
+      { type: "user", uuid: "u1", cwd: "C:\\work\\app", timestamp: "2026-01-01T10:00:00Z", message: { role: "user", content: "Start" } },
+      { type: "user", uuid: "u2", cwd: "/c/work/app", timestamp: "2026-01-01T10:00:01Z", message: { role: "user", content: "Go on" } },
+      { type: "user", uuid: "u3", cwd: "/c/work/app/src", timestamp: "2026-01-01T10:00:02Z", message: { role: "user", content: "Deeper" } },
+    )
+    expect(SessionExternal.fromClaudeCode(bash, "c4").directory).toBe("C:\\work\\app")
+  })
+
   test("reads a Claude Code transcript as one step per API message, with tool results in their calls", () => {
     const transcript = SessionExternal.fromClaudeCode(claude, "c1")
     expect(transcript.title).toBe("Build fix")
