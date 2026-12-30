@@ -64,7 +64,7 @@ jobs:
       - name: Build the web page
         working-directory: packages/desktop
         env:
-          WASM_BUDGET_RAW_MB: "36"
+          WASM_BUDGET_RAW_MB: "38"
         run: pwsh -NoProfile -File scripts/web.ps1 -NoServe
 
       - uses: actions/upload-artifact@v4

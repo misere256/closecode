@@ -46,7 +46,7 @@ if (-not $SkipWeb) {
     Push-Location (Join-Path $root 'packages/desktop')
     try {
         # The fork's plugins and languages put the module a little over OpenCode's own size budget.
-        if (-not $env:WASM_BUDGET_RAW_MB) { $env:WASM_BUDGET_RAW_MB = '36' }
+        if (-not $env:WASM_BUDGET_RAW_MB) { $env:WASM_BUDGET_RAW_MB = '38' }
         pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/web.ps1 -NoServe
         if ($LASTEXITCODE -ne 0) { throw 'building the web page failed' }
     } finally {

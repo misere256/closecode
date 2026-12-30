@@ -56,8 +56,23 @@ for everything else, see the [OpenCode docs](https://opencode.ai/docs).
 - **Project programs on approval.** The plugins, MCP servers and commands a repository starts by itself wait for your
   permission, asked once per project.
 - **Windows sandbox.** The agent's commands write only where you allow it. It does not block deletions.
-- **Computer use, on Windows.** The agent sees the screen and uses the Windows applications you allow, one by one. Esc stops it.
+- **An access level per application.** For computer use, choose between no access, read only and full access, by kind of
+  application or one by one. Browsers, terminals and code editors start read only; password managers and Windows security
+  screens are always refused.
 - **Partial rewind.** Go back on the conversation alone, the code alone, or both.
+
+### Computer use, on Windows
+
+The agent uses the applications you allow, one by one. It is off until you turn it on in Settings › Permissions.
+
+- **In the background.** The agent works in a window behind yours, without your mouse or keyboard, so you can keep working.
+  It waits for a pause in your typing before acting. An application it starts, or a dialog that opens, may show for a moment.
+- **With your mouse, if needed.** Some applications only respond to the real mouse. The agent then asks for it, and Esc
+  takes it back at once.
+- **On one screen.** With several screens, the agent stays on the one CloseCode is on, or on the one you choose. It moves the
+  applications it uses there.
+
+The agent can misread a screen: keep an eye on what it does.
 
 ### Privacy
 
@@ -73,9 +88,11 @@ OpenCode embeds no analytics service, but some background requests remained. Clo
 The list of models still comes from OpenCode, once a day instead of every five minutes. Set
 `experimental.model_catalog` to `false` in the global configuration to stop that too.
 
-### Import and devices
+### Projects, import and devices
 
-- **Import from Claude Code and Codex.** Continue those conversations with any account.
+- **Move a session to another project.** Its history goes with it.
+- **Remove a project from the list.** Its folder and files stay where they are.
+- **Import from Claude Code and Codex.** Continue those conversations with any account, in the project you choose.
 - **Paired devices.** See every phone or browser connected to CloseCode and disconnect each one separately.
 - **Notifications in the web app.** Add it to your iPhone's home screen to know when a session finishes or needs you.
 
@@ -107,7 +124,7 @@ pwsh -ExecutionPolicy Bypass -File script/fork/build-windows.ps1 -Version 0.1.4 
 
 #### macOS and Linux
 
-The build scripts are new, and no macOS or Linux version has been tested yet. They make a `.dmg` for macOS 13 or later, and
+The code compiles for macOS and Linux, but no package has been built or tested yet. The scripts make a `.dmg` for macOS 13 or later, and
 an `.AppImage`, a `.deb` and an `.rpm` for Linux, on Intel/AMD or ARM.
 
 You need Git, [Bun](https://bun.sh), [Rust](https://rustup.rs), PowerShell 7, `wasm-bindgen`, `jq`, CMake and Ninja, with

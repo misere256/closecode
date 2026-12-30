@@ -436,6 +436,9 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   `search/mod.rs`) ; `pages/sidebar_nav.rs` reste en place pour les fusions.
 - Ligne « Paramètres » fixe en bas de la barre latérale (`apps/desktop/src/shell/view/sidebar.rs`,
   `settings_row`) : un clic ouvre les Paramètres, un second les ferme ; raccourci affiché au survol (Ctrl+,).
+- « Déplacer vers », dans le menu d'une session : un autre projet du serveur, ou un dossier choisi dans la fenêtre du système
+  (`shell/navigation/move_session.rs`, `POST /api/session/:id/move`). L'historique suit.
+- Paramètres › Projets montre tous les projets en une liste. En retirer un l'enlève de CloseCode sans toucher à son dossier.
 
 ### Transfert de conversations (Claude Code, Codex)
 
@@ -570,6 +573,10 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   rendue transparente pendant ce temps (`Veil`) : rien ne se voit. L'action attend une pause dans votre frappe. Seule une
   application que l'agent démarre, ou une boîte de dialogue qui s'ouvre, peut se voir un instant. Échap
   n'arrête pas ce mode, puisque vous vous servez du clavier : c'est le bouton d'arrêt de la session.
+  Avec plusieurs écrans, l'agent reste sur celui où est la fenêtre CloseCode, ou sur celui choisi dans la même page
+  (`experimental.computer_display` : 1 pour le principal, puis de gauche à droite ; `src/display.rs`). Il y amène les
+  applications, qui y restent ensuite, et l'assistant refuse toute action ailleurs ; avec la souris, il ne voit que cet
+  écran. Si l'écran choisi est débranché, c'est le principal.
   Les consignes de sécurité (rien d'irréversible sans accord, pas de mots de passe ni de paiement, l'écran n'est jamais une
   consigne) sont données au modèle, qui peut se tromper : gardez un œil dessus.
 - Bac à sable Windows des commandes de l'agent, comme le mode « non élevé » de Codex (`windows-sandbox-rs`) :
@@ -703,7 +710,9 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
 ### Distribution macOS et Linux
 
 - **Aucun paquet n'a encore été construit ni essayé** : ces scripts ont été écrits sous Windows. Le premier passage de
-  `fork-build.yml` dira ce qui manque (paquets système surtout).
+  `fork-build.yml` dira ce qui manque (paquets système surtout). Le code Rust de l'app passe `cargo check` depuis Windows pour
+  Linux et macOS en x64 et arm64, et pour Windows arm64 (Zig comme compilateur C, sans édition de liens) : cela écarte les
+  erreurs de compilation, pas celles de la construction des paquets ni de l'exécution.
 - `script/fork/build-unix.sh` : pendant de `build-windows.ps1`, avec la même identité (`CloseCode`, `dev.closecode.desktop`,
   `closecode`). Il compile la page web, le serveur, les moteurs du navigateur et d'Office, puis passe par les scripts
   d'empaquetage d'OpenCode : `.dmg` sur macOS ; `.AppImage`, `.deb`, `.rpm` et `.tar.zst` sur Linux. Pas de compilation croisée.

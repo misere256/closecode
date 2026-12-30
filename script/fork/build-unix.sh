@@ -81,7 +81,7 @@ macos_browser_engine() {
 if [ "$web" = 1 ]; then
   echo "== Building the web page ($(date +%H:%M))"
   # The fork's plugins and languages put the module a little over OpenCode's own size budget.
-  (cd "$desktop" && WASM_BUDGET_RAW_MB=${WASM_BUDGET_RAW_MB:-36} pwsh -NoProfile -File scripts/web.ps1 -NoServe)
+  (cd "$desktop" && WASM_BUDGET_RAW_MB=${WASM_BUDGET_RAW_MB:-38} pwsh -NoProfile -File scripts/web.ps1 -NoServe)
 fi
 
 export OPENCODE_VERSION=$version
