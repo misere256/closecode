@@ -31,4 +31,6 @@ export interface ImportInput extends Schema.Schema.Type<typeof ImportInput> {}
 export const ImportInput = Schema.Struct({
   source: Source,
   id: Schema.String,
+  /** The folder the session works in, an existing absolute path; the one the conversation worked in when omitted. */
+  directory: optional(Schema.String),
 }).annotate({ identifier: "SessionExternal.ImportInput" })

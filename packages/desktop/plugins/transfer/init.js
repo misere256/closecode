@@ -1,6 +1,7 @@
 // CloseCode (see FORK.md): Settings › Transfer. Lists the conversations Claude Code and Codex keep on the server's
-// computer (GET /api/experimental/transfer) and imports them, one or all, as sessions in the folder each worked in
-// (POST /api/experimental/transfer/import). An imported one shows in the sidebar like any other session.
+// computer (GET /api/experimental/transfer) and imports them, one or all, as sessions (POST
+// /api/experimental/transfer/import): in the folder each worked in, or in the project or folder picked above the list.
+// An imported one shows in the sidebar like any other session.
 
 const plugin = require("@opencode/plugin");
 const ui = require("@opencode/ui");
@@ -18,11 +19,15 @@ module.exports = plugin.defineWindow((ctx) => {
     const Server = ctx.GetService("Server");
     const Toast = ctx.GetService("Toast");
     const Layout = ctx.GetService("Layout");
+    const Workspace = ctx.GetService("Workspace");
     const changed = ctx.CreateSignal();
 
     // What the page shows. `phase`: idle (nothing read yet), loading, ready, failed. `running`: the keys being
-    // imported now, and for an "import all" its progress.
-    const store = { phase: "idle", entries: [], error: null, filter: "all", running: new Set(), batch: null };
+    // imported now, and for an "import all" its progress. `target`: the folder imports go to, "" for each
+    // conversation's own; `projects`: the server's projects (`{ dir, name }`) and the folders picked here, offered as
+    // targets.
+    const store = { phase: "idle", entries: [], error: null, filter: "all", running: new Set(), batch: null, target: "", projects: [] };
+    const PICK = "\u0000pick";
     let disposed = false;
     ctx.Disposing.Connect(() => {
         disposed = true;
@@ -47,10 +52,19 @@ module.exports = plugin.defineWindow((ctx) => {
     async function load() {
         store.phase = "loading";
         redraw();
-        const res = await Server.RequestAsync("GET", "/api/experimental/transfer");
+        const [res, projects] = await Promise.all([
+            Server.RequestAsync("GET", "/api/experimental/transfer"),
+            Server.RequestAsync("GET", "/api/project"),
+        ]);
         if (disposed) {
             return;
         }
+        const listed = projects && projects.ok && Array.isArray(projects.json) ? projects.json : [];
+        const picked = store.projects.filter((p) => p.picked);
+        store.projects = listed
+            .filter((p) => p && typeof p.canonical === "string")
+            .map((p) => ({ dir: p.canonical, name: p.name || folderName(p.canonical) }))
+            .concat(picked.filter((p) => !listed.some((l) => l && l.canonical === p.dir)));
         if (res && res.ok && res.json && Array.isArray(res.json.data)) {
             store.entries = res.json.data;
             store.phase = "ready";
@@ -66,7 +80,11 @@ module.exports = plugin.defineWindow((ctx) => {
     async function importOne(entry) {
         store.running.add(keyOf(entry));
         redraw();
-        const res = await Server.RequestAsync("POST", "/api/experimental/transfer/import", { source: entry.source, id: entry.id });
+        const body = { source: entry.source, id: entry.id };
+        if (store.target) {
+            body.directory = store.target;
+        }
+        const res = await Server.RequestAsync("POST", "/api/experimental/transfer/import", body);
         store.running.delete(keyOf(entry));
         if (disposed) {
             return false;
@@ -94,6 +112,51 @@ module.exports = plugin.defineWindow((ctx) => {
         return directory.split(/[\\/]/).filter(Boolean).pop() || directory;
     }
 
+    // The project an import of `entry` lands in, as the sidebar names it.
+    function targetName(entry) {
+        const dir = store.target || entry.directory;
+        const known = store.projects.find((p) => p.dir === dir);
+        return known ? known.name : folderName(dir);
+    }
+
+    // Where imports go: each conversation's own folder, one of the server's projects, or a folder picked here.
+    function targetSelect() {
+        const options = [{ value: "", label: I18n.T("targetOwn") }]
+            .concat(store.projects.map((p) => ({ value: p.dir, label: `${p.name} — ${p.dir}` })))
+            .concat([{ value: PICK, label: I18n.T("targetPick") }]);
+        return ui.row({ key: "transfer-target", w: "full", align: "center", gap: 12 }, [
+            ui.text(I18n.T("target"), Object.assign({}, MUTED, { w: undefined, wrap: false, shrink: false })),
+            ui.select({
+                key: "transfer-target-select",
+                grow: 1,
+                shrink: true,
+                minW: 0,
+                value: store.target,
+                options,
+                disabled: !!store.batch,
+                onChange: (ev) => {
+                    if (ev.value !== PICK) {
+                        store.target = ev.value;
+                        redraw();
+                        return;
+                    }
+                    task.spawn(async () => {
+                        const dir = await Workspace.PickDirectoryAsync({ title: I18n.T("targetPickTitle") });
+                        if (disposed || !dir) {
+                            redraw();
+                            return;
+                        }
+                        if (!store.projects.some((p) => p.dir === dir)) {
+                            store.projects.push({ dir, name: folderName(dir), picked: true });
+                        }
+                        store.target = dir;
+                        redraw();
+                    });
+                },
+            }),
+        ]);
+    }
+
 
     function size(bytes) {
         return bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -112,7 +175,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 onPress: () =>
                     task.spawn(async () => {
                         if (await importOne(entry)) {
-                            Toast.Success(I18n.T("importedToast"), I18n.T("importedHint", { project: folderName(entry.directory) }));
+                            Toast.Success(I18n.T("importedToast"), I18n.T("importedHint", { project: targetName(entry) }));
                         }
                     }),
             });
@@ -201,6 +264,7 @@ module.exports = plugin.defineWindow((ctx) => {
         ]);
         const none = I18n.T(store.entries.length > 0 ? "emptyFilter" : "empty");
         return ui.col({ key: "transfer-list", w: "full", gap: 16 }, [
+            targetSelect(),
             toolbar,
             ui.settingsList({ key: "transfer-rows", catalog: true }, list.length > 0 ? list.map(row) : [ui.row({ key: "transfer-empty", w: "full", minH: 48, py: 14, gap: 16, align: "center" }, [ui.text(none, MUTED)])]),
             ui.text(I18n.T("where", { claude: "~/.claude/projects", codex: "~/.codex/sessions" }), NOTE),

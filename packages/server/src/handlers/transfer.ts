@@ -26,6 +26,10 @@ export const TransferHandler = HttpApiBuilder.group(Api, "server.transfer", (han
                   new FileNotFoundError({ path: error.id, message: `Conversation not found: ${error.source} ${error.id}` }),
               ),
               Effect.catchTag(
+                "SessionExternal.DirectoryNotFoundError",
+                (error) => new FileNotFoundError({ path: error.directory, message: `Folder not found: ${error.directory}` }),
+              ),
+              Effect.catchTag(
                 ["SessionTransfer.ImportConflictError", "SessionTransfer.MessageConflictError"],
                 (error) => new ConflictError({ message: `Session already exists: ${error.sessionID}`, resource: error.sessionID }),
               ),

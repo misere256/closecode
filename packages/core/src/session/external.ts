@@ -27,6 +27,12 @@ export class NotFoundError extends EffectSchema.TaggedError<NotFoundError>()("Se
   id: EffectSchema.String,
 }) {}
 
+/** The folder chosen for an import is not an existing absolute directory. */
+export class DirectoryNotFoundError extends EffectSchema.TaggedError<DirectoryNotFoundError>()(
+  "SessionExternal.DirectoryNotFoundError",
+  { directory: EffectSchema.String },
+) {}
+
 /** Where each agent keeps its conversations. */
 export interface Roots {
   readonly claude: string
@@ -38,7 +44,10 @@ export interface Interface {
   /** Imports a conversation, or returns the session it was already imported as. */
   readonly import: (
     input: Schema.ImportInput,
-  ) => Effect.Effect<Session.Info, NotFoundError | SessionTransfer.ImportConflictError | SessionTransfer.MessageConflictError>
+  ) => Effect.Effect<
+    Session.Info,
+    NotFoundError | DirectoryNotFoundError | SessionTransfer.ImportConflictError | SessionTransfer.MessageConflictError
+  >
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/SessionExternal") {}
@@ -72,14 +81,18 @@ const layer = Layer.effect(
       import: Effect.fn("SessionExternal.import")(function* (input) {
         const existing = yield* sessions.get(sessionID(input.source, input.id)).pipe(Effect.option)
         if (existing._tag === "Some") return existing.value
+        const chosen = input.directory
+        if (chosen !== undefined && !(yield* Effect.promise(() => isDirectory(chosen))))
+          return yield* new DirectoryNotFoundError({ directory: chosen })
         const file = yield* Effect.promise(() => locate(roots, input))
         if (!file) return yield* new NotFoundError({ source: input.source, id: input.id })
         const text = yield* Effect.promise(() => readFile(file, "utf8"))
         const transcript = input.source === "claude-code" ? fromClaudeCode(text, input.id) : fromCodex(text, input.id)
-        // A folder deleted since keeps the conversation readable: it lands in the home folder instead.
-        const directory = (yield* Effect.promise(() => isDirectory(transcript.directory)))
-          ? transcript.directory
-          : os.homedir()
+        // The folder chosen for it, else its own. A folder deleted since keeps the conversation readable: it lands in
+        // the home folder instead.
+        const directory =
+          chosen ??
+          ((yield* Effect.promise(() => isDirectory(transcript.directory))) ? transcript.directory : os.homedir())
         const data = yield* EffectSchema.decodeUnknownEffect(TransferSchema.Data)(
           encodeTranscript(input, transcript, directory),
         ).pipe(Effect.orDie)

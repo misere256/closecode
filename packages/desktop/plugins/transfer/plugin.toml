@@ -2,6 +2,6 @@
 id = "transfer"
 name = "Transfer"
 version = "0.1.0"
-contract = "1.6"
+contract = "1.15"
 description = "CloseCode (see FORK.md): Settings › Transfer takes over the conversations Claude Code and Codex keep on this computer"
 entry = "init.js"

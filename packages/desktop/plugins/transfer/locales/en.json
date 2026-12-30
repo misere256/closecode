@@ -1,7 +1,7 @@
 {
   "title": "Import",
   "description": "Continue here the conversations of Claude Code and Codex found on this computer",
-  "intro": "Each conversation is imported with its whole history (messages, reasoning and tool calls) into the folder it worked in, and continues with any model and account. The original stays untouched in its app.",
+  "intro": "Each conversation is imported with its whole history (messages, reasoning and tool calls) and goes on with any model and account. It goes into the folder it worked in, or into the project chosen below. The original stays untouched in its app.",
   "where": "Looked for in {{claude}} (Claude Code) and {{codex}} (Codex), on the server's computer.",
   "offline": "No server connected",
   "loading": "Looking for conversations…",
@@ -19,5 +19,9 @@
   "importedHint": "It is in the sidebar, in the project {{project}}.",
   "importedAllToast": "{{count}} conversations imported",
   "importFailed": "Import failed",
-  "cmdOpen": "Import conversations from Claude Code or Codex"
+  "cmdOpen": "Import conversations from Claude Code or Codex",
+  "target": "Import into",
+  "targetOwn": "Each conversation's own folder",
+  "targetPick": "Choose another folder…",
+  "targetPickTitle": "Folder to import the conversations into"
 }
