@@ -242,7 +242,7 @@ pub(super) fn render_section_header(s: &App, p: &Pal, sec: &Section, options: bo
                     Menu::new(t!("common.moreOptions"))
                         .item(Item::new("edit", t!("dialog.project.edit.title")))
                         .separator()
-                        .item(Item::new("remove", remove).enabled(!busy))
+                        .item(Item::new("remove", remove).danger(true).enabled(!busy))
                 } else {
                     Menu::new(t!("common.moreOptions"))
                 };

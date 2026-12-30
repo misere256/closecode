@@ -356,7 +356,7 @@ fn console_row<H: SettingsHost + PopupHost + 'static>(
     let trailing = if !accounts.is_empty() {
         account_trailing(s, p, &pi.id, &id, display, integration)
     } else {
-        button(t!("common.disconnect"), ButtonVariant::GhostMuted)
+        button(t!("common.disconnect"), ButtonVariant::Danger)
             .on_press(move |s: &mut H, tx: &mut Tx| ask_disconnect_provider(s, &id, display, tx))
             .build(&kit(p))
     };
@@ -430,7 +430,7 @@ fn connected_row<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, pi: &Pro
         Some(sign_in_button::<H>(p, &id, status))
     } else if can_disconnect {
         let name = pi.name.clone();
-        Some(button(t!("common.disconnect"), ButtonVariant::GhostMuted).on_press(move |s: &mut H, tx: &mut Tx| ask_disconnect_provider(s, &id, &name, tx)).build(&kit(p)))
+        Some(button(t!("common.disconnect"), ButtonVariant::Danger).on_press(move |s: &mut H, tx: &mut Tx| ask_disconnect_provider(s, &id, &name, tx)).build(&kit(p)))
     } else {
         None
     };
@@ -554,7 +554,7 @@ fn build_options_popup_menu(cidentity: Option<&str>) -> PopupMenu {
     if cidentity.is_none_or(str::is_empty) {
         menu = menu.item(Item::new("rename", t!("common.rename")));
     }
-    menu.item(Item::new("remove", t!("dialog.provider.accounts.remove")))
+    menu.item(Item::new("remove", t!("dialog.provider.accounts.remove")).danger(true))
 }
 
 #[inline(never)]

@@ -460,7 +460,7 @@ module.exports = function install(env) {
             ]
             : [
                 ui.spacer({ grow: 1 }),
-                ui.button({ key: "account-remove-ask", text: leave, size: "small", variant: problem != null ? "ghost" : "neutral", disabled: busy, onPress: () => dispatch({ type: "dialog.remove" }) }),
+                ui.button({ key: "account-remove-ask", text: leave, size: "small", variant: "danger", disabled: busy, onPress: () => dispatch({ type: "dialog.remove" }) }),
                 problem != null
                     ? ui.button({
                         key: "account-reconnect",

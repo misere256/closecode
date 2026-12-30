@@ -165,7 +165,7 @@ fn toolbar<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, list: &[Worktr
         dots.press(p.pressed).menu_button("settings-workspaces-more", move |s: &mut H, tx: &mut Tx| {
             let mut menu = Menu::new(t!("common.moreOptions")).align(Align::End).gap(4.0);
             if !unused.is_empty() {
-                menu = menu.item(Item::new("unused", t!("settings.workspaces.deleteWithoutSessions"))).separator();
+                menu = menu.item(Item::new("unused", t!("settings.workspaces.deleteWithoutSessions")).danger(true)).separator();
             }
             menu = menu.item(Item::new("all", t!("settings.workspaces.deleteAll")).danger(true)).hug();
             let (all, unused, active) = (all.clone(), unused.clone(), active.clone());

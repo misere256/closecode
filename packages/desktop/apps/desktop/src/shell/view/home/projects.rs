@@ -293,7 +293,7 @@ fn open_project_menu_in(s: &mut App, id: &str, dir: Option<&str>, anchor: String
     // no session works in the project, since the server deletes its sessions with it.
     let busy = opencode_feature_settings::SettingsHost::project_has_sessions(s, &proj);
     let remove = if busy { t!("closecode.project.removeBusy") } else { t!("closecode.project.remove") };
-    menu = menu.item(Item::new("clear", t!("sidebar.project.clearNotifications")).enabled(unread)).separator().item(Item::new("remove", remove).enabled(!busy));
+    menu = menu.item(Item::new("clear", t!("sidebar.project.clearNotifications")).enabled(unread)).separator().item(Item::new("remove", remove).danger(true).enabled(!busy));
     popup::open_drawn(s, menu, anchor, tx, move |s: &mut App, picked, tx| {
         // A New session leaves Home for the project's server; the rest act on it from here.
         if picked == Some("new-session") {

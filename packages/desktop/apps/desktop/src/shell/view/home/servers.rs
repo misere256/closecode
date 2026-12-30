@@ -285,7 +285,7 @@ fn open_menu(s: &mut App, key: &ServerKey, tx: &mut Tx) {
         }
     }
     if http.is_some() {
-        menu = menu.separator().item(Item::new("remove", [t!("dialog.server.menu.remove"), "…"].concat()));
+        menu = menu.separator().item(Item::new("remove", [t!("dialog.server.menu.remove"), "…"].concat()).danger(true));
     }
     let key = key.clone();
     popup::open_drawn(s, menu, menu_key(&key), tx, move |s: &mut App, picked, tx| match (picked, &http) {

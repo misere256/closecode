@@ -208,7 +208,7 @@ module.exports = plugin.defineWindow((ctx) => {
             ui.button({
                 key: `device-${device.id}-revoke`,
                 text: I18n.T("revoke"),
-                variant: "neutral",
+                variant: "danger",
                 disabled: store.busy.has(device.id),
                 onPress: () => confirmRevoke(device),
             }),
@@ -233,7 +233,7 @@ module.exports = plugin.defineWindow((ctx) => {
         return ui.col({ key: "devices-list", w: "full", gap: 16 }, [
             ui.settingsList({ key: "devices-rows", catalog: true }, rows.length > 0 ? rows : [ui.row({ key: "devices-empty", w: "full", minH: 48, py: 14, gap: 16, align: "center" }, [ui.text(I18n.T("empty"), MUTED)])]),
             rows.length < 2 ? null : ui.row({ key: "devices-all", w: "full", justify: "end" }, [
-                ui.button({ key: "devices-revoke-all", text: I18n.T("revokeAll"), variant: "ghost-muted", disabled: store.busy.size > 0, onPress: confirmRevokeAll }),
+                ui.button({ key: "devices-revoke-all", text: I18n.T("revokeAll"), variant: "danger", disabled: store.busy.size > 0, onPress: confirmRevokeAll }),
             ]),
         ]);
     }

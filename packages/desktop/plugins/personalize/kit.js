@@ -88,7 +88,7 @@ module.exports = function install(env) {
             ui.button({
                 key: `${id}-remove`,
                 text: I18n.T(asking ? "confirmRemove" : "remove"),
-                variant: asking ? "danger" : "ghost-muted",
+                variant: "danger",
                 disabled: store.busy,
                 onPress: () => {
                     form.confirm = asking ? null : id;

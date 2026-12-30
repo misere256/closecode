@@ -201,7 +201,7 @@ pub(super) fn recent_header(s: &mut App, id: &str, collapsed: bool, at: PopupAnc
         .min_width(192.0)
         .item(Item::new("rename", t!("rune.sections.rename")))
         .item(Item::new("toggle", if collapsed { t!("rune.sections.expand") } else { t!("rune.sections.collapse") }))
-        .item(Item::new("remove", t!("rune.sections.remove")));
+        .item(Item::new("remove", t!("rune.sections.remove")).danger(true));
     tx.instant();
     let id = id.to_owned();
     popup::open(s, menu, at, tx, move |s: &mut App, picked, tx| {
@@ -223,7 +223,7 @@ pub(super) fn header(s: &mut App, id: &str, at: PopupAnchor, tx: &mut Tx) {
         .min_width(192.0)
         .item(Item::new("rename", t!("rune.sections.rename")))
         .item(Item::new("toggle", if section.collapsed { t!("rune.sections.expand") } else { t!("rune.sections.collapse") }))
-        .item(Item::new("remove", t!("rune.sections.remove")))
+        .item(Item::new("remove", t!("rune.sections.remove")).danger(true))
         .separator()
         .item(Item::new("close", plural!("rune.sections.closeAll", open.len())).enabled(!open.is_empty()));
     tx.instant();

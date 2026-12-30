@@ -301,9 +301,11 @@ fn render_rows<H: SettingsHost + 'static>(s: &H, p: &Pal, key: &str, items: &[&E
             let rotate = ghost_button::<H>(p, &rotate_key, t!("settings.secrets.action.rotate"), None, true, true, move |host, tx| {
                 open_rotate(host, item_rotate.clone(), tx)
             });
-            let delete = ghost_button::<H>(p, &delete_key, t!("common.delete"), None, true, !deleting, move |host, tx| {
-                remove_secret(host, item_delete.clone(), tx)
-            });
+            let delete = widgets::button(t!("common.delete"), ButtonVariant::Danger)
+                .disabled(deleting)
+                .on_press(move |host: &mut H, tx: &mut Tx| remove_secret(host, item_delete.clone(), tx))
+                .build(&kit(p))
+                .key(delete_key);
             secret_row_frame(p, &rk, item, options, rotate, delete)
         })
         .collect();

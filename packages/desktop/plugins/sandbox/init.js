@@ -145,8 +145,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 ui.button({
                     key: `sandbox-root-${root}-remove`,
                     text: I18n.T("remove"),
-                    variant: "ghost-muted",
-                    mr: -8,
+                    variant: "danger",
                     disabled: store.saving,
                     onPress: () => update({ writable_roots: roots.filter((r) => r !== root) }),
                 }),

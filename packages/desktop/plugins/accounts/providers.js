@@ -204,7 +204,7 @@ module.exports = function install(env) {
                 ui.button({
                     key: `provider-remove-${item.id}`,
                     text: I18n.T(asking ? "providerRemoveConfirm" : "providerRemove"),
-                    variant: asking ? "danger" : "ghost-muted",
+                    variant: "danger",
                     disabled: store.busy,
                     onPress: () => {
                         if (asking) {

@@ -31,7 +31,7 @@ fn build_options_menu(s: &dyn SettingsHost, used: bool, unread: bool, busy: bool
         .item(Item::new("reveal", s.reveal_label()))
         .items(used.then(|| Item::new("clear", t!("sidebar.project.clearNotifications")).enabled(unread)))
         .separator()
-        .item(Item::new("remove", remove).enabled(!busy))
+        .item(Item::new("remove", remove).danger(true).enabled(!busy))
         .hug()
 }
 

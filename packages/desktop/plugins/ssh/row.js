@@ -92,7 +92,7 @@ row.render = function render(env, v, props) {
                         items.push({ id: "connect", title: I18n.T("connect"), enabled: !env.pending(id) });
                     }
                     items.push({ kind: "separator" });
-                    items.push({ id: "delete", title: I18n.T("menu.delete") });
+                    items.push({ id: "delete", title: I18n.T("menu.delete"), danger: true });
                     const picked = await env.Menu.OpenAsync({
                         anchorKey: anchor,
                         items,

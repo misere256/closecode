@@ -185,7 +185,7 @@ pub fn menu(s: &App, at: &MenuAt) -> Option<Menu> {
             }
             return Some(menu.item(Item::new("outbox-retry", opencode_i18n::t!("rune.outbox.retryNow")).enabled(sent.state() != State::Sending))
                 .item(Item::new("outbox-edit", opencode_i18n::t!("rune.outbox.editInComposer")))
-                .item(Item::new("outbox-delete", opencode_i18n::t!("common.delete"))));
+                .item(Item::new("outbox-delete", opencode_i18n::t!("common.delete")).danger(true)));
         }
         let rest = if any { menu.clone().separator() } else { menu.clone() };
         // `rewind::message_items` already includes a top-level `"copy"` (`ui.message.copyMessage`)

@@ -441,13 +441,13 @@ fn build_server_menu(s: &dyn SettingsHost, server_key: &ServerKey, http_url: Opt
         }
     }
     if http_url.is_some() {
-        menu = menu.separator().item(Item::new("remove", format!("{}…", t!("dialog.server.menu.remove"))));
+        menu = menu.separator().item(Item::new("remove", format!("{}…", t!("dialog.server.menu.remove"))).danger(true));
     }
     let sign_out = match http_url {
         Some(url) => s.is_page_server(url),
         None => s.can_page_sign_out(),
     };
-    let menu = if sign_out { menu.separator().item(Item::new("sign-out", t!("rune.web.signOut"))) } else { menu };
+    let menu = if sign_out { menu.separator().item(Item::new("sign-out", t!("rune.web.signOut")).danger(true)) } else { menu };
     (menu, opts)
 }
 

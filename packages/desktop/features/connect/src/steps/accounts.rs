@@ -574,7 +574,7 @@ fn account_menu(
             })
             .hover(p.row_active)
             .press(p.pressed)
-            .child(text(label.to_owned()).font(BODY).color(p.text));
+            .child(text(label.to_owned()).font(BODY).color(if is_rename { p.text } else { p.danger }));
         (hooks.menu_item)(base, idx, key, id.to_owned(), is_rename)
     };
     let mut overlay = (hooks.menu_overlay)(
