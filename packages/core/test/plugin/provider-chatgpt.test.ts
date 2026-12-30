@@ -348,6 +348,13 @@ describe("ChatGPTPlugin", () => {
 
         const other = new AIError({ reason: new AIError.RateLimit({ message: "Rate limit exceeded", body: "{}" }) })
         expect(yield* decide({ ...input, cause: other, error: toSessionError(other) })).toMatchObject({ retry: true })
+        // Another account free takes over at once, whichever ChatGPT sign-in replied with the limit.
+        expect(yield* decide({ ...input, rotate: Effect.succeed(true) })).toEqual({
+          retry: true,
+          attempt: 1,
+          delay: 0,
+          moved: true,
+        })
       }),
     )
   }

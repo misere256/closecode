@@ -1,4 +1,4 @@
-import { Message, SystemPart } from "@opencode/ai/effect"
+import { AIError, Message, SystemPart } from "@opencode/ai/effect"
 import type { LanguageModelV3, LanguageModelV3Prompt } from "@ai-sdk/provider"
 import type { AccountInfo } from "@anthropic-ai/claude-agent-sdk"
 import { AISDK } from "@opencode/core/aisdk"
@@ -31,6 +31,8 @@ import { ID, make } from "@opencode/core/plugin/provider/claude-agent/index"
 import { Provider } from "@opencode/core/provider"
 import { Session } from "@opencode/core/session"
 import { SessionInbox } from "@opencode/core/session/inbox"
+import { SessionRunnerRetry } from "@opencode/core/session/runner/retry"
+import { toSessionError } from "@opencode/core/session/to-session-error"
 import { describe, expect } from "bun:test"
 import { Effect, Option, SubscriptionRef } from "effect"
 import { access, mkdir, readdir, rm } from "node:fs/promises"
@@ -1089,6 +1091,31 @@ describe("ClaudeAgentPlugin session hooks", () => {
         decision: { retry: true, delay: 1000 },
       })
       expect(event.decision).toEqual({ retry: false })
+    }),
+  )
+
+  it.live("moves a limited turn to another account, its refusal only holding on the same account", () =>
+    Effect.gen(function* () {
+      yield* addPlugin(FakeIO.make({ claude: FakeClaude.make([]) }))
+      const hooks = yield* PluginHooks.Service
+      const policy = yield* SessionRunnerRetry.policy((yield* newSession).id)
+      const quota = new AIError({ reason: new AIError.QuotaExceeded({ message: "Claude Code subscription limit reached" }) })
+      const input = {
+        cause: quota,
+        error: toSessionError(quota),
+        agent: Agent.ID.make("build"),
+        model: haiku,
+        hook: (event: PluginHooks.Domains["session"]["retry"]) =>
+          hooks.trigger("session", "retry", event).pipe(Effect.asVoid),
+        retry: quota.isRetryable,
+      }
+      expect(yield* policy({ ...input, rotate: Effect.succeed(true) })).toEqual({
+        retry: true,
+        attempt: 1,
+        delay: 0,
+        moved: true,
+      })
+      expect(yield* policy(input)).toEqual({ retry: false })
     }),
   )
 })

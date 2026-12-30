@@ -108,6 +108,9 @@ const QUOTA_CODES = new Set([
   "freeusagelimiterror",
   "freelimitgoactiveerror",
   "creditlimitexceeded",
+  // ChatGPT token sharing reports an account's used-up limit mid-stream without a 429; another account may have room.
+  "subscription_sharing_usage_limit_exceeded",
+  "subscription_sharing_workplace_individual_usage_limit_exceeded",
 ])
 // Google reports an invalid API key as HTTP 400 INVALID_ARGUMENT with this `details[].reason`.
 // Z.ai's Responses API reports account and plan rejections mid-stream as `permission_denied`.

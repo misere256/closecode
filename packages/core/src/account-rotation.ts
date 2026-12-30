@@ -118,8 +118,6 @@ export interface Interface {
   ) => Effect.Effect<boolean>
   /** Whether an account can take over from `from` on its own now. */
   readonly ready: (from: Credential.ID, needs?: Needs) => Effect.Effect<boolean>
-  /** Whether the account that takes over from `from` belongs to another provider. */
-  readonly leaves: (from: Credential.ID, needs?: Needs) => Effect.Effect<boolean>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/AccountRotation") {}
@@ -435,20 +433,19 @@ export const layer = Layer.effect(
       }
     })
 
-    // The accounts able to take over from `from`, the next one first unless they are the agent's own.
-    const relays = Effect.fnUntraced(function* (from: Credential.ID, needs?: Needs) {
+    const ready = Effect.fn("AccountRotation.ready")(function* (from: Credential.ID, needs?: Needs) {
       // Whatever model the next attempt runs on, any account able to take over is enough to retry at once.
       const byIntegration = yield* modelsByIntegration()
       const list = yield* accounts(byIntegration)
-      const limited = list.find((account) => account.credentialID === from)
       const assigned = yield* given(needs?.agent, list, byIntegration)
       if (assigned.length > 0) {
         const able = assigned.filter((item) => !needs?.images || Model.seesImages(item.model))
-        return { limited, own: true, able: yield* Effect.filter(able, free) }
+        return (yield* Effect.filter(able, free)).length > 0
       }
       const own = list.find((account) => account.credentialID === needs?.own)
-      if (own?.able && own.credentialID !== from && (yield* free(own))) return { limited, own: false, able: [own] }
-      if (!(yield* limits.settings()).enabled) return { limited, own: false, able: [] }
+      if (own?.able && own.credentialID !== from && (yield* free(own))) return true
+      if (!(yield* limits.settings()).enabled) return false
+      const limited = list.find((account) => account.credentialID === from)
       const able = list.filter(
         (account) =>
           account.credentialID !== from &&
@@ -458,11 +455,7 @@ export const layer = Layer.effect(
           (account.integrationID === limited?.integrationID ||
             serving(byIntegration.get(account.integrationID) ?? [], account.model, needs) !== undefined),
       )
-      return { limited, own: false, able: yield* Effect.filter(able, free) }
-    })
-
-    const ready = Effect.fn("AccountRotation.ready")(function* (from: Credential.ID, needs?: Needs) {
-      return (yield* relays(from, needs)).able.length > 0
+      return (yield* Effect.filter(able, free)).length > 0
     })
 
     return Service.of({
@@ -498,16 +491,6 @@ export const layer = Layer.effect(
         return yield* ready(credentialID, needs)
       }),
       ready,
-      leaves: Effect.fn("AccountRotation.leaves")(function* (from, needs) {
-        const { limited, own, able } = yield* relays(from, needs)
-        // Which of its own accounts an agent goes on with depends on the step, so all of them have to be elsewhere.
-        const next = own ? able : able.slice(0, 1)
-        return (
-          limited !== undefined &&
-          next.length > 0 &&
-          next.every((account) => account.integrationID !== limited.integrationID)
-        )
-      }),
     })
   }),
 )

@@ -137,24 +137,22 @@ const takeOver = (
 ) => rotation.route({ sessionID: "ses_1", child: false, pinned: false, credentialID: from, ...current, ...step })
 
 describe("AccountRotation", () => {
-  it.effect("tells whether the next account of the order belongs to another provider, as the step then does", () => {
+  it.effect("hands a Session down a hundred Claude subscriptions, one after another", () => {
     const limits = AccountLimits.make()
+    const names = Array.from({ length: 100 }, (_, index) => `claude_${index + 1}`)
+    const stored = [integration("anthropic", names.map((name) => [name, "oauth"] as const))]
     return Effect.gen(function* () {
       const rotation = yield* AccountRotation.Service
-      const order = (...ids: string[]) =>
-        rotation.update({ enabled: true, entries: ids.map((value) => ({ credentialID: id(value), enabled: true })) })
-      yield* rotation.rotate(id("claude_1"), limit)
-      const next = takeOver(rotation, id("claude_1"), claude, { aside: true })
-      yield* order("claude_1", "claude_2", "chatgpt_1")
-      expect(yield* rotation.leaves(id("claude_1"))).toBe(false)
-      expect((yield* next)?.credentialID).toBe(id("claude_2"))
-      yield* order("claude_1", "chatgpt_1", "claude_2")
-      expect(yield* rotation.leaves(id("claude_1"))).toBe(true)
-      expect((yield* next)?.credentialID).toBe(id("chatgpt_1"))
-      yield* rotation.update({ enabled: false })
-      expect(yield* rotation.leaves(id("claude_1"))).toBe(false)
-    }).pipe(Effect.provide(rotationLayer(limits)))
+      yield* rotation.update({ enabled: true, entries: names.map((name) => ({ credentialID: id(name), enabled: true })) })
+      for (const [index, name] of names.entries()) {
+        const last = index === names.length - 1
+        expect(yield* rotation.rotate(id(name), limit)).toBe(!last)
+        const next = yield* takeOver(rotation, id(name), claude)
+        expect(next?.credentialID).toBe(last ? undefined : id(names[index + 1]!))
+      }
+    }).pipe(Effect.provide(rotationLayer(limits, stored)))
   })
+
   it.effect("offers to wait for the limited subscriptions, never for a key", () => {
     const limits = AccountLimits.make()
     const day = 24 * 60 * 60 * 1000
@@ -349,6 +347,35 @@ describe("AccountRotation between OpenAI sign-ins", () => {
       undefined,
       signIns,
     )
+
+  it.effect("hands a Session from one Sign in with ChatGPT account to the next of its kind", () => {
+    const limits = AccountLimits.make()
+    return Effect.gen(function* () {
+      const rotation = yield* AccountRotation.Service
+      yield* rotation.update({
+        enabled: true,
+        entries: ["chatgpt_1", "chatgpt_2", "chatgpt_3"].map((name) => ({ credentialID: id(name), enabled: true })),
+      })
+      expect((yield* rotation.info()).entries.map((entry) => [entry.credentialID, entry.needsDefault])).toEqual([
+        [id("chatgpt_1"), undefined],
+        [id("chatgpt_2"), undefined],
+        [id("chatgpt_3"), undefined],
+      ])
+      expect(yield* rotation.rotate(id("chatgpt_1"), limit)).toBe(true)
+      expect((yield* takeOver(rotation, id("chatgpt_1"), gpt))?.credentialID).toBe(id("chatgpt_2"))
+      expect(yield* rotation.rotate(id("chatgpt_2"), limit)).toBe(true)
+      expect((yield* takeOver(rotation, id("chatgpt_2"), gpt))?.credentialID).toBe(id("chatgpt_3"))
+      expect(yield* rotation.rotate(id("chatgpt_3"), limit)).toBe(false)
+    }).pipe(
+      Effect.provide(
+        layer(limits, {
+          chatgpt_1: oauth("chatgpt-token-sharing"),
+          chatgpt_2: oauth("chatgpt-token-sharing"),
+          chatgpt_3: oauth("chatgpt-token-sharing"),
+        }),
+      ),
+    )
+  })
 
   it.effect("never hands a Session to an account that signs in otherwise than the default one", () => {
     const limits = AccountLimits.make()

@@ -89,14 +89,17 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
     du fournisseur, sinon `resets_in_seconds` / `resets_at` du corps de l'erreur (ChatGPT), sinon 1 h ; jamais
     moins d'une minute ;
   - le runner (`session/runner/retry.ts`, `llm.ts`) relance alors l'étape tout de suite si un autre compte est
-    libre, même pour un quota que l'attente ne lèverait pas ; le hook `retry` du fournisseur qui a refusé
-    n'est consulté que si le relais est du même fournisseur (`leaves`) : il n'arrête ni le passage à un autre
+    libre, même pour un quota que l'attente ne lèverait pas ; le hook `retry` du fournisseur qui a refusé ne
+    décide que des nouvelles tentatives sur ce même compte : il n'arrête ni un passage à un autre compte du
+    même fournisseur (abonnements Claude ou « Sign in with ChatGPT » compris), ni un passage à un autre
     fournisseur, ni le compte ou l'attente que vous avez choisis ;
   - `AccountRotation.route` (appelé par `session/runner/model.ts`) choisit le relais dans l'ordre enregistré :
     tous les comptes de tous les fournisseurs (ChatGPT, Claude, DeepSeek, abonnements et clés), en sautant le
     compte limité, les comptes hors rotation, ceux qui attendent une reconnexion et ceux qui sont limités. Un
     compte du même fournisseur garde le modèle de la session ; un compte d'un autre fournisseur sert le modèle
-    choisi pour lui dans les Paramètres, sinon le premier modèle de son fournisseur que vous n'avez pas désactivé ;
+    choisi pour lui dans les Paramètres, sinon le premier modèle de son fournisseur que vous n'avez pas désactivé.
+    Les abonnements d'un même fournisseur basculent entre eux, sans limite de nombre ; les limites de « Sign in
+    with ChatGPT » (`subscription_sharing_usage_limit_exceeded`, aussi en plein flux) sont classées comme un quota ;
   - l'ordre, l'interrupteur par compte et l'interrupteur général sont enregistrés dans
     `<state>/account-rotation.json` (dossier d'état de l'app, jamais le dossier du projet) et exposés par
     `GET` / `PUT /api/experimental/rotation` ; un compte ajouté plus tard se place en fin de liste, actif. `PUT` ne

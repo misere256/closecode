@@ -203,36 +203,30 @@ describe("SessionRunnerRetry.policy account rotation", () => {
     }),
   )
 
-  it.effect("lets a plugin's retry hook refuse the move to another account", () =>
+  it.effect("moves to another account whatever the refusing provider's hook says, and asks it only for retries on that account", () =>
     Effect.gen(function* () {
       const policy = yield* SessionRunnerRetry.policy(SessionSchema.ID.make("ses_retry"))
-      const decision = yield* policy({
-        ...input(quota),
-        rotate: Effect.succeed(true),
-        hook: (event) => Effect.sync(() => void (event.decision = { retry: false })),
-      })
-      expect(decision.retry).toBe(false)
-    }),
-  )
-
-  it.effect("goes on with another provider, or as the user chose, whatever the refusing provider's hook says", () =>
-    Effect.gen(function* () {
-      const policy = yield* SessionRunnerRetry.policy(SessionSchema.ID.make("ses_retry"))
+      const asked: unknown[] = []
       const refusing = {
         ...input(quota),
-        hook: (event: { decision: unknown }) => Effect.sync(() => void (event.decision = { retry: false })),
+        hook: (event: { decision: unknown }) => Effect.sync(() => {
+          asked.push(event.decision)
+          event.decision = { retry: false }
+        }),
       }
-      const moved = { retry: true, delay: 0, moved: true }
-      expect(
-        yield* policy({ ...refusing, rotate: Effect.succeed(true), leaves: Effect.succeed(true) }),
-      ).toMatchObject(moved)
-      expect(
-        (yield* policy({ ...refusing, rotate: Effect.succeed(true), leaves: Effect.succeed(false) })).retry,
-      ).toBe(false)
+      const moved = { retry: true, attempt: 1, delay: 0, moved: true } as const
+      // A limit moves the step to the next account, of the same provider or not, even when that provider always refuses retries.
+      expect(yield* policy({ ...refusing, rotate: Effect.succeed(true) })).toEqual(moved)
+      // The account the user picks, or the wait they choose, moves the step too.
       const ask = Effect.succeed("moved" as const)
-      expect(
-        yield* policy({ ...refusing, rotate: Effect.succeed(false), choose: { lasting: true, ask } }),
-      ).toMatchObject(moved)
+      expect(yield* policy({ ...refusing, rotate: Effect.succeed(false), choose: { lasting: true, ask } })).toMatchObject({
+        ...moved,
+        attempt: 2,
+      })
+      expect(asked).toEqual([])
+      // Staying on the same account keeps the provider's say over retries there.
+      expect((yield* policy({ ...input(timeout), hook: refusing.hook })).retry).toBe(false)
+      expect(asked).toHaveLength(1)
     }),
   )
 })

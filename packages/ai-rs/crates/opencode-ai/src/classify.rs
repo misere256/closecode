@@ -188,6 +188,9 @@ const QUOTA_CODES: &[&str] = &[
     "freeusagelimiterror",
     "freelimitgoactiveerror",
     "creditlimitexceeded",
+    // ChatGPT token sharing reports an account's used-up limit mid-stream without a 429; another account may have room.
+    "subscription_sharing_usage_limit_exceeded",
+    "subscription_sharing_workplace_individual_usage_limit_exceeded",
 ];
 const AUTH_CODES: &[&str] = &[
     "authentication_error",
@@ -836,6 +839,16 @@ mod tests {
             AiErrorReason::QuotaExceeded { .. }
         ));
         assert!(!quota.is_retryable());
+
+        let sharing = classify(
+            None,
+            r#"{"type":"response.failed","response":{"error":{"code":"subscription_sharing_usage_limit_exceeded","message":"Usage limit reached"}}}"#,
+            BTreeMap::new(),
+        );
+        assert!(matches!(
+            sharing.reason(),
+            AiErrorReason::QuotaExceeded { .. }
+        ));
     }
 
     #[test]
