@@ -177,12 +177,21 @@ export const Plugin = {
               Effect.mapError((error) => {
                 const fallback = `Unable to search the web for ${input.query}`
                 if (!Schema.is(WebSearch.RequestError)(error)) return new ToolFailure({ message: fallback, error })
-                const status = HttpClientError.isHttpClientError(error.cause) ? error.cause.response?.status : undefined
+                const http = HttpClientError.isHttpClientError(error.cause) ? error.cause : undefined
+                const status = http?.response?.status
+                // Fork (see FORK.md): says why. A request error can quote its URL, which may hold a key.
+                const reason = http
+                  ? `${error.providerID} could not be reached`
+                  : error.cause instanceof Error
+                    ? error.cause.message.slice(0, 300)
+                    : ""
                 return new ToolFailure({
                   message: Schema.is(WebSearchMcp.ToolError)(error.cause)
                     ? `Web search failed: ${error.cause.message}`
                     : status === undefined
-                      ? fallback
+                      ? reason
+                        ? `${fallback}: ${reason}`
+                        : fallback
                       : status === 402 && error.providerID === "opencode"
                         ? hostedPaymentRequired
                         : (httpErrors.get(status) ?? `Web search request failed (HTTP ${status})`),

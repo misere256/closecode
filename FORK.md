@@ -171,7 +171,8 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
   Un code collé dans le dialogue de connexion sert quand le navigateur ne peut pas joindre la machine.
   Test : `model-resolver.test.ts` (« Claude subscription »).
   La recherche web de ce fournisseur passe par le compte actif (`claude-agent/websearch.ts`), dit pourquoi elle échoue et,
-  en choix aléatoire, laisse la place à un autre moteur.
+  en choix aléatoire, laisse la place à un autre moteur. Une panne, un délai dépassé ou un moteur injoignable fait de même,
+  quel que soit le moteur (`websearch.ts`), sans le mettre de côté ; seul un refus de clé reste affiché. Test : `websearch.test.ts`.
 - Session Claude Code du PC (`claude-login`, « Claude Code (its current sign-in) ») : réutilise le compte déjà connecté
   dans le Claude Code installé sur l'ordinateur, sans nouvelle connexion ni copie de jeton.
   - Proposée seulement quand quelqu'un y est connecté, d'après Claude Code lui-même (`claude auth status`, `computer.ts`),

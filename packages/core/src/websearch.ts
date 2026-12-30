@@ -227,14 +227,16 @@ const layer = Layer.effect(
 
 const QUOTA_COOLDOWN = 15 * 60_000
 
-// Rate limits, used-up quotas and provider-reported errors all move a random search to another provider. The session
-// then keeps the new provider; auth failures (401/403) stay visible instead.
+// Any failure moves a random search to another provider, which the session then keeps; auth failures (401/403) stay
+// visible instead. Fork (see FORK.md): an outage, a timeout or a lost network does too, without a cooldown, so searches
+// work again as soon as the network does.
 function failoverUntil(cause: unknown, now: number) {
   if (Schema.is(WebSearchMcp.ToolError)(cause)) return now + QUOTA_COOLDOWN
-  if (!HttpClientError.isHttpClientError(cause)) return
+  if (!HttpClientError.isHttpClientError(cause)) return now
   const status = cause.response?.status
   if (status === 429) return now + cooldownMillis(cause.response?.headers["retry-after"], now)
   if (status === 402 || status === 432) return now + QUOTA_COOLDOWN
+  if (status !== 401 && status !== 403) return now
 }
 
 function cooldownMillis(value: string | undefined, now: number) {

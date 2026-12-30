@@ -286,7 +286,7 @@ describe("WebSearch", () => {
     )
   })
 
-  it.effect("does not rotate or cool down providers for other failures", () =>
+  it.effect("keeps the provider and reports an auth failure", () =>
     Effect.gen(function* () {
       const exa = yield* register("exa")
       const parallel = yield* register("parallel")
@@ -295,7 +295,7 @@ describe("WebSearch", () => {
       const first = yield* websearch.query({ query: "first" })
       const provider = first.providerID === exa.providerID ? exa : parallel
       yield* Effect.forEach(
-        [TestWebSearch.httpError(401), TestWebSearch.httpError(500), new Error("timeout")],
+        [TestWebSearch.httpError(401), TestWebSearch.httpError(403)],
         (cause) =>
           Effect.gen(function* () {
             provider.failure.cause = cause
@@ -311,6 +311,30 @@ describe("WebSearch", () => {
       expect((first.providerID === exa.providerID ? parallel : exa).calls).toEqual([])
     }),
   )
+
+  ;[
+    { name: "an outage", cause: TestWebSearch.httpError(500) },
+    { name: "a timeout", cause: new Error("exa request timed out") },
+  ].forEach(({ name, cause }) => {
+    it.effect(`moves on after ${name}, and searches again as soon as a provider answers`, () =>
+      Effect.gen(function* () {
+        const providers = [yield* register("exa"), yield* register("parallel")]
+        const websearch = yield* WebSearch.Service
+        yield* websearch.select("random")
+        const first = yield* websearch.query({ query: "first" })
+        const [broken, other] = first.providerID === providers[0]!.providerID ? providers : providers.toReversed()
+        broken!.failure.cause = cause
+        expect((yield* websearch.query({ query: "moved" })).providerID).toBe(other!.providerID)
+        // Every provider down, such as offline: one try each, then no cooldown once back.
+        other!.failure.cause = cause
+        expect(yield* websearch.query({ query: "offline" }).pipe(Effect.flip)).toBeInstanceOf(WebSearch.RequestError)
+        expect(providers.map((provider) => provider.calls.at(-1))).toEqual([{ query: "offline" }, { query: "offline" }])
+        broken!.failure.cause = undefined
+        other!.failure.cause = undefined
+        expect((yield* websearch.query({ query: "back" })).results).toHaveLength(1)
+      }),
+    )
+  })
 
   it.effect("does not fail over fixed or explicitly requested providers", () =>
     Effect.gen(function* () {
