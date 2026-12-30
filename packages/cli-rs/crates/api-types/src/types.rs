@@ -15292,6 +15292,9 @@ pub struct ConfigExperimentalComputerLevels {
     pub apps: Option<IndexMap<String, ConfigExperimentalComputerLevelsAppsValue>>,
 }
 
+/// `ConfigExperimental.ComputerDisplay`
+pub type ConfigExperimentalComputerDisplay = i64;
+
 literal_enum! {
 ConfigEntryDocumentInfoExperimentalApprovals {
     Rules => "rules",
@@ -15385,6 +15388,8 @@ pub struct ConfigEntryDocumentInfoExperimental {
     pub computer: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub computer_levels: Option<ConfigExperimentalComputerLevels>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub computer_display: Option<ConfigExperimentalComputerDisplay>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approvals: Option<ConfigEntryDocumentInfoExperimentalApprovals>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -15544,6 +15549,8 @@ pub struct ExperimentalConfigUpdateInputExperimental {
     #[serde(default, deserialize_with = "crate::de::double_option", skip_serializing_if = "Option::is_none")]
     pub computer_levels: Option<Option<ConfigExperimentalComputerLevels>>,
     #[serde(default, deserialize_with = "crate::de::double_option", skip_serializing_if = "Option::is_none")]
+    pub computer_display: Option<Option<ConfigExperimentalComputerDisplay>>,
+    #[serde(default, deserialize_with = "crate::de::double_option", skip_serializing_if = "Option::is_none")]
     pub approvals: Option<Option<ConfigEntryDocumentInfoExperimentalApprovals>>,
     #[serde(default, deserialize_with = "crate::de::double_option", skip_serializing_if = "Option::is_none")]
     pub model_catalog: Option<Option<bool>>,
@@ -15566,6 +15573,17 @@ pub struct ComputerApp {
 
 /// Output of `Client::experimental_config_experimental_computer_apps`.
 pub type ExperimentalConfigExperimentalComputerAppsOutput = Vec<ComputerApp>;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ComputerDisplay {
+    pub number: i64,
+    pub primary: bool,
+    pub width: i64,
+    pub height: i64,
+}
+
+/// Output of `Client::experimental_config_experimental_computer_displays`.
+pub type ExperimentalConfigExperimentalComputerDisplaysOutput = Vec<ComputerDisplay>;
 
 /// Input of `Client::experimental_config_experimental_customize_get`.
 #[derive(Debug, Clone, PartialEq, Default)]

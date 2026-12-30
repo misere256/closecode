@@ -20917,6 +20917,71 @@
         "summary": "List applications for computer use"
       }
     },
+    "/api/experimental/computer/display": {
+      "get": {
+        "tags": ["config"],
+        "operationId": "experimental.computer.displays",
+        "parameters": [],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ComputerDisplay"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "LocationNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Experimental: may change without compatibility guarantees. List the screens of the server's computer: the main one, then the others from left to right. Empty where computer use doesn't run.",
+        "summary": "List screens for computer use"
+      }
+    },
     "/api/experimental/customize": {
       "get": {
         "tags": ["config"],
@@ -24288,6 +24353,31 @@
         "required": ["id", "name", "level"],
         "additionalProperties": false
       },
+      "ComputerDisplay": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "primary": {
+            "type": "boolean"
+          },
+          "width": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "height": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["number", "primary", "width", "height"],
+        "additionalProperties": false
+      },
       "Config.AgentEncoded": {
         "type": "object",
         "properties": {
@@ -25163,6 +25253,9 @@
               "computer_levels": {
                 "$ref": "#/components/schemas/ConfigExperimental.ComputerLevels"
               },
+              "computer_display": {
+                "$ref": "#/components/schemas/ConfigExperimental.ComputerDisplay"
+              },
               "approvals": {
                 "type": "string",
                 "enum": ["rules", "auto"]
@@ -25618,6 +25711,16 @@
                   }
                 ]
               },
+              "computer_display": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ConfigExperimental.ComputerDisplay"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "approvals": {
                 "anyOf": [
                   {
@@ -25856,6 +25959,12 @@
         },
         "required": ["directory"],
         "additionalProperties": false
+      },
+      "ConfigExperimental.ComputerDisplay": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "exclusiveMinimum": 0,
+        "description": "The screen the agent works on: 1 for the main one, then the others from left to right. Defaults to the one the CloseCode window is on. Only read from the global config."
       },
       "ConfigExperimental.ComputerLevel": {
         "type": "string",

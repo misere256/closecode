@@ -140,6 +140,7 @@ export const Patch = Schema.Struct({
     // Fork (see FORK.md): computer use.
     computer: Schema.NullOr(Schema.Boolean).pipe(optional),
     computer_levels: Schema.NullOr(ConfigExperimental.ComputerLevels).pipe(optional),
+    computer_display: Schema.NullOr(ConfigExperimental.ComputerDisplay).pipe(optional),
     // Fork (see FORK.md): automatic approvals.
     approvals: Schema.NullOr(ConfigExperimental.Info.fields.approvals).pipe(optional),
     // Fork (see FORK.md): Settings › Privacy.

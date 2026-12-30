@@ -2717,6 +2717,12 @@ pub fn experimental_config_experimental_computer_apps() -> Call<ExperimentalConf
     Call::new("GET", "/api/experimental/computer/app".to_owned(), Reply::Json, 200, &[400, 401, 404, 503])
 }
 
+/// `GET /api/experimental/computer/display` (`experimental.computer.displays`)
+pub fn experimental_config_experimental_computer_displays() -> Call<ExperimentalConfigExperimentalComputerDisplaysOutput>
+{
+    Call::new("GET", "/api/experimental/computer/display".to_owned(), Reply::Json, 200, &[400, 401, 404, 503])
+}
+
 /// `GET /api/experimental/customize` (`experimental.customize.get`)
 pub fn experimental_config_experimental_customize_get(
     input: &ExperimentalConfigExperimentalCustomizeGetInput,
@@ -4417,6 +4423,9 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
         })()),
         "experimental.config.experimental.computer.apps" => {
             Some((|| Ok(experimental_config_experimental_computer_apps().cast()))())
+        }
+        "experimental.config.experimental.computer.displays" => {
+            Some((|| Ok(experimental_config_experimental_computer_displays().cast()))())
         }
         "experimental.config.experimental.customize.get" => Some((|| {
             Ok(experimental_config_experimental_customize_get(&ExperimentalConfigExperimentalCustomizeGetInput {

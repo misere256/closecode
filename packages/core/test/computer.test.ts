@@ -199,6 +199,19 @@ describe("ComputerPlugin", () => {
     expect(ComputerPlugin.levels([set(path.resolve("/project"))], home)).toEqual({})
   })
 
+  test("only the user's own config chooses the screen", () => {
+    const set = (directory: string, computer_display: number) =>
+      new Document({
+        type: "document",
+        path: AbsolutePath.make(path.join(directory, "opencode.json")),
+        info: Schema.decodeUnknownSync(Info)({ experimental: { computer_display } }),
+      })
+    expect(ComputerPlugin.display([document(home, true)], home)).toBeUndefined()
+    expect(ComputerPlugin.display([set(home, 2), document(home, true)], home)).toBe(2)
+    expect(ComputerPlugin.display([set(path.resolve("/project"), 2)], home)).toBeUndefined()
+    expect(() => set(home, 0)).toThrow()
+  })
+
   test("the blanket allow rule never approves an application", () => {
     const rules = Agent.Info.default(Agent.ID.make("build")).permissions
     expect(Permission.evaluate("computer", "Paint — microsoft.paint_8wekyb3d8bbwe", rules).effect).toBe("ask")

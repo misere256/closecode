@@ -12,9 +12,11 @@ use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
 };
+use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 use windows::core::w;
 
 use crate::apps::{self, Access, Grants};
+use crate::display::{self, Display};
 use crate::{background, input, notice, screen};
 
 /// Set once the user pressed Escape: nothing more is sent to the computer.
@@ -28,6 +30,10 @@ pub fn serve() {
     if std::env::args().nth(1).as_deref() == Some("--apps") {
         let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
         write(&json!({ "open": apps::open(), "installed": apps::installed() }));
+        return;
+    }
+    if std::env::args().nth(1).as_deref() == Some("--displays") {
+        write(&display::list());
         return;
     }
     if std::env::args().nth(1).as_deref() == Some("--background") {
@@ -108,14 +114,16 @@ fn handle(request: &Value, view: &mut Option<screen::View>) -> Outcome<Value> {
         _ => {}
     }
     screen::unlocked()?;
+    let keep = display::kept(&request["keep"]);
+    let keep = keep.as_ref();
     match op {
         "screenshot" => {
-            let (shot, next) = screen::capture(&grants, request["display"].as_u64())?;
+            let (shot, next) = screen::capture(&grants, request["display"].as_u64(), keep)?;
             *view = Some(next);
             return Ok(shot);
         }
         "zoom" => {
-            let view = seen(view)?;
+            let view = seen(view, keep)?;
             let corner = |n: usize| {
                 request["region"][n]
                     .as_f64()
@@ -132,7 +140,7 @@ fn handle(request: &Value, view: &mut Option<screen::View>) -> Outcome<Value> {
             if grants.of(id) == Access::None {
                 return Err("The user has not approved this application.".into());
             }
-            return apps::bring_forward(id, request["launch"].as_str());
+            return apps::bring_forward(id, request["launch"].as_str(), keep);
         }
         _ => {}
     }
@@ -143,9 +151,15 @@ fn handle(request: &Value, view: &mut Option<screen::View>) -> Outcome<Value> {
                 .as_f64()
                 .ok_or_else(|| format!("{op} needs {name}"))
         };
-        seen(view)?.to_screen(read(x)?, read(y)?)
+        seen(view, keep)?.to_screen(read(x)?, read(y)?)
     };
     let modifiers = request["modifiers"].as_str().unwrap_or_default();
+    if let ("type" | "key", Some(display)) = (op, keep) {
+        let front = display::of(unsafe { GetForegroundWindow() });
+        if front.is_some_and(|front| front.area != display.area) {
+            return Err(ELSEWHERE.into());
+        }
+    }
     match op {
         "mouse_move" => input::move_to(&grants, point("x", "y")?)?,
         "left_click" | "right_click" | "middle_click" | "double_click" | "triple_click" => {
@@ -175,10 +189,18 @@ fn handle(request: &Value, view: &mut Option<screen::View>) -> Outcome<Value> {
     Ok(json!({}))
 }
 
-fn seen(view: &Option<screen::View>) -> Outcome<&screen::View> {
-    view.as_ref()
-        .ok_or_else(|| "Take a screenshot first: coordinates are read in the latest one.".into())
+fn seen<'a>(view: &'a Option<screen::View>, keep: Option<&Display>) -> Outcome<&'a screen::View> {
+    let view = view
+        .as_ref()
+        .ok_or("Take a screenshot first: coordinates are read in the latest one.")?;
+    if keep.is_some_and(|display| !view.shows(display)) {
+        return Err(ELSEWHERE.into());
+    }
+    Ok(view)
 }
+
+/// The user moved CloseCode or a window, or chose another screen, since the last screenshot.
+pub const ELSEWHERE: &str = "This is no longer on the screen the user keeps you on. Take a new screenshot, which brings the application there.";
 
 /// Sleeps unless the user stops the agent.
 pub fn pause(ms: u64) -> Outcome<()> {

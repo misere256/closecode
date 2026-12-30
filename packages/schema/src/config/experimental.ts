@@ -2,7 +2,7 @@ export * as ConfigExperimental from "./experimental.js"
 
 import { Record, Schema } from "effect"
 import { Machine } from "../machine.js"
-import { NonNegativeInt, optional } from "../schema.js"
+import { NonNegativeInt, PositiveInt, optional } from "../schema.js"
 import { ConfigFlag } from "./flag.js"
 import { ConfigModel } from "./model.js"
 import { ConfigPolicy } from "./policy.js"
@@ -49,6 +49,14 @@ export const ComputerLevels = Schema.Struct({
     "How far computer use goes in the applications you approve. Only read from the global config. Password managers, Windows' security screens and agents' own applications stay refused whatever it says.",
 })
 export type ComputerLevels = typeof ComputerLevels.Type
+
+// Fork (see FORK.md): the screen computer use stays on.
+export const ComputerDisplay = PositiveInt.annotate({
+  identifier: "ConfigExperimental.ComputerDisplay",
+  description:
+    "The screen the agent works on: 1 for the main one, then the others from left to right. Defaults to the one the CloseCode window is on. Only read from the global config.",
+})
+export type ComputerDisplay = typeof ComputerDisplay.Type
 
 export class Info extends Schema.Class<Info>("ConfigExperimental.Info")({
   portable_shell_scanner: Schema.Boolean.pipe(optional).annotate({
@@ -131,6 +139,7 @@ export class Info extends Schema.Class<Info>("ConfigExperimental.Info")({
       "Let the agent see the screen and use the mouse and keyboard on Windows, in the applications you approve one by one. Off by default, and only read from the global config: a project cannot turn it on.",
   }),
   computer_levels: ComputerLevels.pipe(optional),
+  computer_display: ComputerDisplay.pipe(optional),
   // Fork (see FORK.md): automatic approvals.
   approvals: Schema.Literals(["rules", "auto"]).pipe(optional).annotate({
     description:

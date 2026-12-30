@@ -3620,6 +3620,7 @@ export type ExperimentalConfigUpdateInput = {
             }
           | null
           | undefined
+        readonly computer_display?: number | null | undefined
         readonly approvals?: "rules" | "auto" | undefined | null | undefined
         readonly model_catalog?: boolean | null | undefined
       }
@@ -3637,6 +3638,17 @@ export type ExperimentalConfigExperimentalComputerAppsOutput = ReadonlyArray<{
 }>
 export type ExperimentalConfigExperimentalComputerAppsOperation<E = never> = () => Effect.Effect<
   ExperimentalConfigExperimentalComputerAppsOutput,
+  E
+>
+
+export type ExperimentalConfigExperimentalComputerDisplaysOutput = ReadonlyArray<{
+  readonly number: number
+  readonly primary: boolean
+  readonly width: number
+  readonly height: number
+}>
+export type ExperimentalConfigExperimentalComputerDisplaysOperation<E = never> = () => Effect.Effect<
+  ExperimentalConfigExperimentalComputerDisplaysOutput,
   E
 >
 
@@ -3896,7 +3908,10 @@ export type ExperimentalConfigExperimentalCustomizeTrustSetOperation<E = never> 
 export interface ExperimentalConfigApi<E = never> {
   readonly update: ExperimentalConfigUpdateOperation<E>
   readonly experimental: {
-    readonly computer: { readonly apps: ExperimentalConfigExperimentalComputerAppsOperation<E> }
+    readonly computer: {
+      readonly apps: ExperimentalConfigExperimentalComputerAppsOperation<E>
+      readonly displays: ExperimentalConfigExperimentalComputerDisplaysOperation<E>
+    }
     readonly customize: {
       readonly get: ExperimentalConfigExperimentalCustomizeGetOperation<E>
       readonly instructions: ExperimentalConfigExperimentalCustomizeInstructionsOperation<E>

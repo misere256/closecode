@@ -64,6 +64,22 @@ export function apps(file: string) {
   return listed.promise.then(decodeApps).then(ComputerApps.merge)
 }
 
+const decodeDisplays = Schema.decodeUnknownPromise(
+  Schema.Array(
+    Schema.Struct({ number: Schema.Int, primary: Schema.Boolean, width: Schema.Int, height: Schema.Int }),
+  ),
+)
+
+/** The computer's screens, numbered as `experimental.computer_display` does. */
+export function displays(file: string) {
+  const listed = Promise.withResolvers<unknown>()
+  execFile(file, ["--displays"], { windowsHide: true, timeout: 15_000 }, (error, stdout) => {
+    if (error) return listed.reject(error)
+    listed.resolve(JSON.parse(stdout))
+  })
+  return listed.promise.then(decodeDisplays)
+}
+
 /**
  * One helper per session, however many calls need it at once. Giving it back while it starts closes it as soon as it
  * has, and it does nothing more.

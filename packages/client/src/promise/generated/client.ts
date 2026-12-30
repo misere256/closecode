@@ -429,6 +429,7 @@ import type {
   ExperimentalConfigUpdateInput,
   ExperimentalConfigUpdateOutput,
   ExperimentalConfigExperimentalComputerAppsOutput,
+  ExperimentalConfigExperimentalComputerDisplaysOutput,
   ExperimentalConfigExperimentalCustomizeGetInput,
   ExperimentalConfigExperimentalCustomizeGetOutput,
   ExperimentalConfigExperimentalCustomizeInstructionsInput,
@@ -2692,6 +2693,17 @@ export function make(options: ClientOptions) {
                 {
                   method: "GET",
                   path: `/api/experimental/computer/app`,
+                  successStatus: 200,
+                  declaredStatuses: [400, 401, 404, 503],
+                  empty: false,
+                },
+                requestOptions,
+              ),
+            displays: (requestOptions?: RequestOptions) =>
+              request<ExperimentalConfigExperimentalComputerDisplaysOutput>(
+                {
+                  method: "GET",
+                  path: `/api/experimental/computer/display`,
                   successStatus: 200,
                   declaredStatuses: [400, 401, 404, 503],
                   empty: false,

@@ -109,6 +109,17 @@ export const ConfigHandler = HttpApiBuilder.group(Api, "server.config", (handler
         }),
       )
       .handle(
+        "computer.displays",
+        Effect.fnUntraced(function* () {
+          const file = ComputerHelper.executable()
+          if (!file) return []
+          return yield* Effect.tryPromise({
+            try: () => ComputerHelper.displays(file),
+            catch: (cause) => new ServiceUnavailableError({ service: "computer", message: String(cause) }),
+          })
+        }),
+      )
+      .handle(
         "customize.get",
         Effect.fnUntraced(function* () {
           const { roots: found, editable } = yield* roots

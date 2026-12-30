@@ -1393,6 +1393,13 @@ declare module "opencode:plugin" {
     level: ConfigExperimentalComputerLevel
   }
 
+  export type ComputerDisplay = {
+    number: number
+    primary: boolean
+    width: number
+    height: number
+  }
+
   export type ConfigAgentEncoded = {
     model?: ConfigModelShort | {
       providerID: string
@@ -1443,6 +1450,9 @@ declare module "opencode:plugin" {
   }
 
   export type ConfigEntry = ConfigDocumentEncoded | ConfigDirectoryEncoded
+
+  /** The screen the agent works on: 1 for the main one, then the others from left to right. Defaults to the one the CloseCode window is on. Only read from the global config. */
+  export type ConfigExperimentalComputerDisplay = number
 
   /** What the agent may do in an application: "none" (it cannot even ask), "view" (once approved, look only) or "full" (once approved, look and use the mouse and keyboard). */
   export type ConfigExperimentalComputerLevel = "none" | "view" | "full"
@@ -1618,6 +1628,7 @@ declare module "opencode:plugin" {
       sandbox?: ConfigExperimentalSandbox
       computer?: boolean
       computer_levels?: ConfigExperimentalComputerLevels
+      computer_display?: ConfigExperimentalComputerDisplay
       approvals?: "rules" | "auto"
       model_catalog?: boolean
       policies?: Array<{
@@ -5359,6 +5370,7 @@ declare module "opencode:plugin" {
         experimental: {
           computer: {
             apps: (input?: {}) => Promise<ComputerApp[]>
+            displays: (input?: {}) => Promise<ComputerDisplay[]>
           }
           customize: {
             agent: {
@@ -5491,6 +5503,7 @@ declare module "opencode:plugin" {
             sandbox?: ConfigExperimentalSandbox | null
             computer?: boolean | null
             computer_levels?: ConfigExperimentalComputerLevels | null
+            computer_display?: ConfigExperimentalComputerDisplay | null
             approvals?: "rules" | "auto" | null
             model_catalog?: boolean | null
           }

@@ -20,8 +20,8 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{BOOL, BSTR, Interface};
 
 use crate::apps::{self, Access, Grants};
-use crate::requests::{Outcome, pause, running};
-use crate::{input, keys, screen};
+use crate::requests::{ELSEWHERE, Outcome, pause, running};
+use crate::{display, input, keys, screen};
 
 /// `PrintWindow`: what the window draws through the compositor too, which most applications now do.
 const RENDER_FULL_CONTENT: PRINT_WINDOW_FLAGS = PRINT_WINDOW_FLAGS(2);
@@ -100,6 +100,12 @@ pub fn handle(request: &Value, session: &mut Session) -> Outcome<Value> {
             "{} runs as administrator, so Windows ignores input from here. Ask the user to do this step.",
             app.name
         ));
+    }
+    if let (Some(keep), Some(display)) =
+        (display::kept(&request["keep"]), display::of(target.window))
+        && keep.area != display.area
+    {
+        return Err(ELSEWHERE.into());
     }
     // One that went back to sleep since the screenshot would ignore the action.
     if asleep(target.window) {
@@ -333,6 +339,15 @@ impl Session {
             // It draws again only once shown.
             pause(500)?;
             self.raised.push(window);
+        }
+        let keep = display::kept(&request["keep"]);
+        let away = |to: &display::Display| {
+            display::of(window).is_some_and(|display| display.area != to.area)
+        };
+        if let Some(display) = keep.filter(away) {
+            let seat = Seat::take(&id, Some(window))?;
+            display::bring(window, &display);
+            seat.keep()?;
         }
         let mut area = RECT::default();
         unsafe { GetWindowRect(window, &raw mut area) }.map_err(|_| "The window is closed.")?;

@@ -140,6 +140,10 @@ export const enabled = (entries: readonly Entry[], globalConfig: string) =>
 export const levels = (entries: readonly Entry[], globalConfig: string): ComputerApps.Levels =>
   own(entries, globalConfig).findLast((info) => info.computer_levels !== undefined)?.computer_levels ?? {}
 
+/** The screen the user chose for the agent, if not the one CloseCode is on. */
+export const display = (entries: readonly Entry[], globalConfig: string) =>
+  own(entries, globalConfig).findLast((info) => info.computer_display !== undefined)?.computer_display
+
 type Invocation = Parameters<typeof Permission.invocation>[0]
 
 export const Plugin = define({
@@ -306,8 +310,9 @@ export const Plugin = define({
             : "No application is approved yet. Call computer_access first.",
         })
       const pool = background ? behind : helpers
+      const keep = display(yield* config.entries(), global.config)
       const send = (body: Record<string, unknown> & { op: string }) =>
-        call(pool, context.sessionID, { ...body, grants: approved })
+        call(pool, context.sessionID, { ...body, keep: keep ?? "closecode", grants: approved })
       const lines: string[] = []
       const images: { name: string; data: string }[] = []
       const look = Effect.fnUntraced(function* (request: Record<string, unknown> & { op: string }) {

@@ -425,6 +425,7 @@ import type {
   ExperimentalConfigUpdateInput,
   ExperimentalConfigUpdateOutput,
   ExperimentalConfigExperimentalComputerAppsOutput,
+  ExperimentalConfigExperimentalComputerDisplaysOutput,
   ExperimentalConfigExperimentalCustomizeGetInput,
   ExperimentalConfigExperimentalCustomizeGetOutput,
   ExperimentalConfigExperimentalCustomizeInstructionsInput,
@@ -2741,6 +2742,11 @@ const EndpointExperimentalConfigExperimentalComputerApps = (raw: RawClient["serv
     raw["computer.apps"]({}).pipe(Effect.mapError(mapClientError)),
   )
 
+const EndpointExperimentalConfigExperimentalComputerDisplays = (raw: RawClient["server.config"]) => () =>
+  preserveEffect<ExperimentalConfigExperimentalComputerDisplaysOutput>()(
+    raw["computer.displays"]({}).pipe(Effect.mapError(mapClientError)),
+  )
+
 const EndpointExperimentalConfigExperimentalCustomizeGet =
   (raw: RawClient["server.config"]) => (input?: ExperimentalConfigExperimentalCustomizeGetInput) =>
     preserveEffect<ExperimentalConfigExperimentalCustomizeGetOutput>()(
@@ -2918,7 +2924,10 @@ const EndpointExperimentalConfigExperimentalCustomizeTrustSet =
 const adaptGroupExperimentalConfig = (raw: RawClient["server.config"]) => ({
   update: EndpointExperimentalConfigUpdate(raw),
   experimental: {
-    computer: { apps: EndpointExperimentalConfigExperimentalComputerApps(raw) },
+    computer: {
+      apps: EndpointExperimentalConfigExperimentalComputerApps(raw),
+      displays: EndpointExperimentalConfigExperimentalComputerDisplays(raw),
+    },
     customize: {
       get: EndpointExperimentalConfigExperimentalCustomizeGet(raw),
       instructions: EndpointExperimentalConfigExperimentalCustomizeInstructions(raw),

@@ -329,6 +329,13 @@ impl Client {
         json,
         ExperimentalConfigExperimentalComputerAppsOutput
     );
+    endpoint!(
+        " `GET /api/experimental/computer/display` (`experimental.computer.displays`)",
+        experimental_config_experimental_computer_displays,
+        experimental_config_experimental_computer_displays_call,
+        json,
+        ExperimentalConfigExperimentalComputerDisplaysOutput
+    );
     endpoint!(" `GET /api/experimental/customize` (`experimental.customize.get`)", experimental_config_experimental_customize_get, experimental_config_experimental_customize_get_call, json, ExperimentalConfigExperimentalCustomizeGetOutput, input: ExperimentalConfigExperimentalCustomizeGetInput);
     endpoint!(" `PUT /api/experimental/customize/instructions` (`experimental.customize.instructions`)", experimental_config_experimental_customize_instructions, experimental_config_experimental_customize_instructions_call, empty, (), input: ExperimentalConfigExperimentalCustomizeInstructionsInput);
     endpoint!(" `PUT /api/experimental/customize/skill` (`experimental.customize.skill.save`)", experimental_config_experimental_customize_skill_save, experimental_config_experimental_customize_skill_save_call, empty, (), input: ExperimentalConfigExperimentalCustomizeSkillSaveInput);

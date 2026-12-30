@@ -24,6 +24,7 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{BOOL, HSTRING, Interface, PCWSTR, PWSTR, w};
 
+use crate::display::{self, Display};
 use crate::requests::{Outcome, pause};
 use crate::{input, notice};
 
@@ -356,9 +357,9 @@ fn text(value: PWSTR) -> String {
 }
 
 /// Puts an approved application's window in front, starting it (`launch`, from [`installed`]) when it has none.
-pub fn bring_forward(id: &str, launch: Option<&str>) -> Outcome<Value> {
+pub fn bring_forward(id: &str, launch: Option<&str>, keep: Option<&Display>) -> Outcome<Value> {
     if let Some(window) = window_of(id) {
-        return focus(window);
+        return focus(window, keep);
     }
     start(launch, SW_SHOWNORMAL)?;
     for _ in 0..40 {
@@ -366,7 +367,7 @@ pub fn bring_forward(id: &str, launch: Option<&str>) -> Outcome<Value> {
         if let Some(window) = window_of(id) {
             // A window appears before the application reads the keyboard.
             pause(1_500)?;
-            return focus(window);
+            return focus(window, keep);
         }
     }
     Ok(
@@ -422,10 +423,36 @@ pub fn windows_of(id: &str) -> Vec<HWND> {
         .collect()
 }
 
-fn focus(window: HWND) -> Outcome<Value> {
+/// CloseCode's own window: the front one, else a minimized one.
+pub fn closecode() -> Option<HWND> {
+    let mut found: Vec<HWND> = Vec::new();
+    let _ = unsafe { EnumWindows(Some(collect), LPARAM(&raw mut found as isize)) };
+    let own = |window: &HWND| {
+        (unsafe { GetWindowTextLengthW(*window) }) > 0
+            && of(*window).is_some_and(|app| {
+                ["opencode-desktop.exe", "closecode.exe"].contains(&app.program.as_str())
+            })
+    };
+    // It also owns tiny ones that show nothing.
+    let shown =
+        |window: &HWND| area(*window).is_some_and(|area| area.right - area.left > OWN_WIDTH);
+    let minimized = |window: &HWND| unsafe {
+        IsWindowVisible(*window).as_bool() && IsIconic(*window).as_bool()
+    };
+    let first = |pick: &dyn Fn(&HWND) -> bool| found.iter().copied().find(|w| pick(w) && own(w));
+    first(&shown).or_else(|| first(&minimized))
+}
+
+/// Narrower than any window CloseCode shows.
+const OWN_WIDTH: i32 = 200;
+
+fn focus(window: HWND, keep: Option<&Display>) -> Outcome<Value> {
     unsafe {
         if IsIconic(window).as_bool() {
             let _ = ShowWindow(window, SW_RESTORE);
+        }
+        if let Some(display) = keep {
+            display::bring(window, display);
         }
         // Windows lets a process change the window in front only if it sent the last input, or shares its queue.
         input::nudge();

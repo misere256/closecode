@@ -3,7 +3,7 @@
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use serde_json::{Value, json};
-use windows::Win32::Foundation::{COLORREF, LPARAM, RECT};
+use windows::Win32::Foundation::{COLORREF, RECT};
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::Graphics::Imaging::*;
 use windows::Win32::System::Com::{
@@ -13,13 +13,11 @@ use windows::Win32::System::StationsAndDesktops::{
     CloseDesktop, DESKTOP_CONTROL_FLAGS, DESKTOP_SWITCHDESKTOP, OpenInputDesktop,
 };
 use windows::Win32::UI::Shell::SHCreateMemStream;
-use windows::Win32::UI::WindowsAndMessaging::{
-    GetForegroundWindow, IsZoomed, MONITORINFOF_PRIMARY,
-};
-use windows::core::BOOL;
+use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, IsZoomed};
 
 use crate::apps::{self, Access, Grants};
-use crate::requests::Outcome;
+use crate::display::{self, Display};
+use crate::requests::{Outcome, pause};
 
 /// Large enough to read an interface and small enough that no provider shrinks it, which would shift every click.
 const LONG_EDGE: f64 = 1440.0;
@@ -36,6 +34,11 @@ pub struct View {
 }
 
 impl View {
+    /// Whether it is a picture of this screen, which the user can have changed since.
+    pub fn shows(&self, display: &Display) -> bool {
+        self.area == display.area
+    }
+
     pub fn to_screen(&self, x: f64, y: f64) -> Outcome<(i32, i32)> {
         let (width, height) = (
             f64::from(width(&self.area)) * self.scale,
@@ -78,41 +81,35 @@ pub fn unlocked() -> Outcome<()> {
     }
 }
 
-fn displays() -> Vec<(RECT, bool)> {
-    unsafe extern "system" fn add(monitor: HMONITOR, _: HDC, _: *mut RECT, list: LPARAM) -> BOOL {
-        let mut info = MONITORINFO {
-            cbSize: size_of::<MONITORINFO>() as u32,
-            ..Default::default()
-        };
-        if unsafe { GetMonitorInfoW(monitor, &raw mut info) }.as_bool() {
-            let primary = info.dwFlags & MONITORINFOF_PRIMARY != 0;
-            unsafe { &mut *(list.0 as *mut Vec<(RECT, bool)>) }.push((info.rcMonitor, primary));
+pub fn capture(
+    grants: &Grants,
+    number: Option<u64>,
+    keep: Option<&Display>,
+) -> Outcome<(Value, View)> {
+    let front = unsafe { GetForegroundWindow() };
+    if let Some(display) = keep {
+        // A window the application opened elsewhere joins the others.
+        let theirs = apps::of(front).is_some_and(|app| grants.of(&app.id) != Access::None);
+        if theirs && display::bring(front, display) {
+            pause(300)?;
         }
-        BOOL::from(true)
     }
-    let mut list: Vec<(RECT, bool)> = Vec::new();
-    let _ = unsafe { EnumDisplayMonitors(None, None, Some(add), LPARAM(&raw mut list as isize)) };
-    // The primary screen is 1, then left to right.
-    list.sort_by_key(|(area, primary)| (!primary, area.left, area.top));
-    list
-}
-
-pub fn capture(grants: &Grants, display: Option<u64>) -> Outcome<(Value, View)> {
-    let displays = displays();
-    let front = unsafe { MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY) };
-    let mut info = MONITORINFO {
-        cbSize: size_of::<MONITORINFO>() as u32,
-        ..Default::default()
-    };
-    let _ = unsafe { GetMonitorInfoW(front, &raw mut info) };
-    let index = match display {
-        Some(number) => number.saturating_sub(1) as usize,
-        None => displays
-            .iter()
-            .position(|(area, _)| *area == info.rcMonitor)
+    let displays = display::all();
+    let place = |display: Display| displays.iter().position(|other| other.area == display.area);
+    let kept = keep.copied().and_then(place);
+    let index = match number.map(|number| number.saturating_sub(1) as usize) {
+        Some(asked) if kept.is_some_and(|kept| kept != asked) => {
+            return Err(format!(
+                "The user keeps you on display {} (Settings > Permissions > Computer use). Work there.",
+                kept.unwrap_or(0) + 1
+            ));
+        }
+        Some(asked) => asked,
+        None => kept
+            .or_else(|| display::of(front).and_then(place))
             .unwrap_or(0),
     };
-    let Some((area, _)) = displays.get(index).copied() else {
+    let Some(Display { area, .. }) = displays.get(index).copied() else {
         return Err(format!(
             "There is no display {}: this computer has {}.",
             index + 1,
@@ -209,7 +206,7 @@ fn pixels(grants: &Grants, area: &RECT) -> Outcome<(Vec<u8>, Vec<String>)> {
         if before == apps::windows() {
             return Ok(copy);
         }
-        crate::requests::pause(60)?;
+        pause(60)?;
     }
     Err(
         "Windows kept moving on screen, so no safe screenshot could be taken. Wait and try again."

@@ -32,8 +32,9 @@ module.exports = plugin.defineWindow((ctx) => {
 
     // `phase`: idle (nothing read yet), loading, ready, failed. `apps`: name and place of each application approved for
     // good, with the ids of its permissions, one a project. `levels`: experimental.computer_levels. `installed`: the
-    // applications a level can be set for.
-    const store = { phase: "idle", on: false, levels: {}, installed: [], apps: [], error: null, saving: false };
+    // applications a level can be set for. `display`: experimental.computer_display, null for the one
+    // CloseCode is on, else the number of one of the `displays`.
+    const store = { phase: "idle", on: false, levels: {}, display: null, displays: [], installed: [], apps: [], error: null, saving: false };
     let disposed = false;
     ctx.Disposing.Connect(() => {
         disposed = true;
@@ -89,6 +90,8 @@ module.exports = plugin.defineWindow((ctx) => {
             store.on = latest ? latest.computer : false;
             const chosen = set.filter((info) => info.computer_levels && typeof info.computer_levels === "object").pop();
             store.levels = chosen ? chosen.computer_levels : {};
+            const screen = set.filter((info) => info.computer_display != null).pop();
+            store.display = screen ? screen.computer_display : null;
             store.apps = approved(saved);
             store.phase = "ready";
             store.error = null;
@@ -104,17 +107,22 @@ module.exports = plugin.defineWindow((ctx) => {
 
     // Only once computer use is on: listing them starts the helper, which reads the Start menu.
     async function loadInstalled() {
-        const res = await Server.RequestAsync("GET", "/api/experimental/computer/app");
-        if (disposed || !res || !res.ok || !Array.isArray(res.json)) {
+        const list = (res) => (res && res.ok && Array.isArray(res.json) ? res.json : []);
+        const [installed, displays] = await Promise.all([
+            Server.RequestAsync("GET", "/api/experimental/computer/app"),
+            Server.RequestAsync("GET", "/api/experimental/computer/display"),
+        ]);
+        if (disposed) {
             return;
         }
-        store.installed = res.json;
+        store.installed = list(installed);
+        store.displays = list(displays);
         redraw();
     }
 
-    // Shows `next` (`on`, `levels`) at once, and what was there again when the server doesn't take it.
+    // Shows `next` (`on`, `levels`, `display`) at once, and what was there again when the server doesn't take it.
     async function save(next, patch) {
-        const previous = { on: store.on, levels: store.levels };
+        const previous = { on: store.on, levels: store.levels, display: store.display };
         Object.assign(store, next, { saving: true });
         redraw();
         const res = await Server.RequestAsync("PATCH", "/api/experimental/config", { experimental: patch });
@@ -175,6 +183,36 @@ module.exports = plugin.defineWindow((ctx) => {
         });
         // As wide as the longest level, so that the button before it stays in place when the level changes.
         return ui.row({ key: `${key}-box`, minW: 136, justify: "end" }, [select]);
+    }
+
+    // Where the agent works. With one screen there is nothing to choose.
+    function displayRow() {
+        const chosen = store.display === null ? "closecode" : String(store.display);
+        const options = [
+            { value: "closecode", label: I18n.T("displayCloseCode") },
+        ].concat(store.displays.map((item) => ({
+            value: String(item.number),
+            label: `${item.primary ? I18n.T("displayMain") : I18n.T("displayNumber", { number: item.number })} (${item.width} × ${item.height})`,
+        })));
+        if (!options.some((option) => option.value === chosen)) {
+            options.push({ value: chosen, label: I18n.T("displayUnplugged", { number: chosen }) });
+        }
+        return ui.settingsRow(
+            { id: "computer-display", title: I18n.T("display"), description: I18n.T("displayDescription") },
+            ui.select({
+                key: "computer-display-select",
+                label: I18n.T("display"),
+                value: chosen,
+                options,
+                disabled: store.saving,
+                onChange: (event) => {
+                    if (event && event.value !== chosen) {
+                        const display = event.value === "closecode" ? null : Number(event.value);
+                        task.spawn(() => save({ display }, { computer_display: display }));
+                    }
+                },
+            }),
+        );
     }
 
     function ownLevels() {
@@ -310,7 +348,7 @@ module.exports = plugin.defineWindow((ctx) => {
                         onChange: (event) => task.spawn(() => turn(event != null && event.checked === true)),
                     }),
                 ),
-            ]),
+            ].concat(store.on && (store.displays.length > 1 || store.display !== null) ? [displayRow()] : [])),
             store.on ? protections() : null,
             store.on ? ui.text(I18n.T("refused"), NOTE) : null,
             store.on && store.apps.length > 0 ? applications() : null,
@@ -327,6 +365,11 @@ module.exports = plugin.defineWindow((ctx) => {
                 id: "computer-on",
                 title: I18n.T("toggle"),
                 keywords: "computer use control screen mouse keyboard applications contrôle ordinateur pc écran souris clavier applications",
+            },
+            {
+                id: "computer-display",
+                title: I18n.T("display"),
+                keywords: "computer use screen monitor display écran moniteur second deuxième principal",
             },
         ],
         render: (view) => {

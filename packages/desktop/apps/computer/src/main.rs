@@ -14,7 +14,9 @@
 //! `--background` works in the applications' windows without the user's mouse, keyboard or focus (`background.rs`):
 //! no notice, no Escape key, and any number at once.
 //!
-//! `--apps` only lists the open and installed applications, and exits.
+//! `--apps` only lists the open and installed applications, and `--displays` the screens, then it exits.
+//!
+//! `keep` in a request is the screen the user keeps the agent on (`display.rs`): nothing is done or shown on the others.
 //!
 //! Otherwise a notice stays on screen the whole time, and only one of these runs at once in a Windows session.
 
@@ -30,6 +32,8 @@
 mod apps;
 #[cfg(target_os = "windows")]
 mod background;
+#[cfg(target_os = "windows")]
+mod display;
 #[cfg(target_os = "windows")]
 mod input;
 #[cfg(target_os = "windows")]

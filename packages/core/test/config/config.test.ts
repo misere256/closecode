@@ -2546,6 +2546,16 @@ describe("Config", () => {
                 yield* Effect.promise(() => fs.readFile(path.join(global, "opencode.jsonc"), "utf8")),
               )
               expect(afterFourth).toEqual({ experimental: { computer_levels: levels } })
+              yield* config.update!({ experimental: { computer_levels: null, computer_display: 2 } })
+              const afterFifth = JSON.parse(
+                yield* Effect.promise(() => fs.readFile(path.join(global, "opencode.jsonc"), "utf8")),
+              )
+              expect(afterFifth).toEqual({ experimental: { computer_display: 2 } })
+              yield* config.update!({ experimental: { computer_display: null } })
+              const afterSixth = JSON.parse(
+                yield* Effect.promise(() => fs.readFile(path.join(global, "opencode.jsonc"), "utf8")),
+              )
+              expect(afterSixth).toEqual({ experimental: {} })
             }).pipe(Effect.provide(testLayer(project, global))),
           ),
         )

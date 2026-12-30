@@ -64,6 +64,27 @@ export const ConfigGroup = HttpApiGroup.make("server.config")
       }),
     ),
   )
+  // CloseCode (see FORK.md): the screens Settings › Permissions can keep computer use on.
+  .add(
+    HttpApiEndpoint.get("computer.displays", "/api/experimental/computer/display", {
+      success: Schema.Array(
+        Schema.Struct({
+          number: Schema.Int,
+          primary: Schema.Boolean,
+          width: Schema.Int,
+          height: Schema.Int,
+        }).annotate({ identifier: "ComputerDisplay" }),
+      ),
+      error: ServiceUnavailableError,
+    }).annotateMerge(
+      OpenApi.annotations({
+        identifier: "experimental.computer.displays",
+        summary: "List screens for computer use",
+        description:
+          "Experimental: may change without compatibility guarantees. List the screens of the server's computer: the main one, then the others from left to right. Empty where computer use doesn't run.",
+      }),
+    ),
+  )
   // CloseCode (see FORK.md): what Settings › Personalization reads and edits.
   .add(
     HttpApiEndpoint.get("customize.get", "/api/experimental/customize", {

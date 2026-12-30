@@ -574,7 +574,11 @@ export type ConfigExperimentalSandbox = {
 
 export type ConfigExperimentalComputerLevel = "none" | "view" | "full"
 
+export type ConfigExperimentalComputerDisplay = number
+
 export type ConfigShellOption = { path: string; name: string; acceptable: boolean }
+
+export type ComputerDisplay = { number: number; primary: boolean; width: number; height: number }
 
 export type CustomizeInstructions = { scope: "global" | "project"; path: string; text: string }
 
@@ -3340,6 +3344,7 @@ export type ConfigEntry =
           sandbox?: ConfigExperimentalSandbox
           computer?: boolean
           computer_levels?: ConfigExperimentalComputerLevels
+          computer_display?: ConfigExperimentalComputerDisplay
           approvals?: "rules" | "auto"
           model_catalog?: boolean
           policies?: Array<{
@@ -6206,6 +6211,7 @@ export type ExperimentalConfigUpdateInput = {
           readonly code?: "none" | "view" | "full"
           readonly apps?: { readonly [x: string]: { readonly name: string; readonly level: "none" | "view" | "full" } }
         } | null
+        readonly computer_display?: number | null
         readonly approvals?: "rules" | "auto" | null
         readonly model_catalog?: boolean | null
       }
@@ -6215,6 +6221,8 @@ export type ExperimentalConfigUpdateInput = {
 export type ExperimentalConfigUpdateOutput = void
 
 export type ExperimentalConfigExperimentalComputerAppsOutput = Array<ComputerApp>
+
+export type ExperimentalConfigExperimentalComputerDisplaysOutput = Array<ComputerDisplay>
 
 export type ExperimentalConfigExperimentalCustomizeGetInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
