@@ -214,6 +214,27 @@ describe("SessionRunnerRetry.policy account rotation", () => {
       expect(decision.retry).toBe(false)
     }),
   )
+
+  it.effect("goes on with another provider, or as the user chose, whatever the refusing provider's hook says", () =>
+    Effect.gen(function* () {
+      const policy = yield* SessionRunnerRetry.policy(SessionSchema.ID.make("ses_retry"))
+      const refusing = {
+        ...input(quota),
+        hook: (event: { decision: unknown }) => Effect.sync(() => void (event.decision = { retry: false })),
+      }
+      const moved = { retry: true, delay: 0, moved: true }
+      expect(
+        yield* policy({ ...refusing, rotate: Effect.succeed(true), leaves: Effect.succeed(true) }),
+      ).toMatchObject(moved)
+      expect(
+        (yield* policy({ ...refusing, rotate: Effect.succeed(true), leaves: Effect.succeed(false) })).retry,
+      ).toBe(false)
+      const ask = Effect.succeed("moved" as const)
+      expect(
+        yield* policy({ ...refusing, rotate: Effect.succeed(false), choose: { lasting: true, ask } }),
+      ).toMatchObject(moved)
+    }),
+  )
 })
 
 describe("ModelRetry.retryOneShot", () => {

@@ -25,6 +25,8 @@ interface Input {
    * tells whether another account can serve the next attempt. A step that can move to another account retries at once.
    */
   readonly rotate?: Effect.Effect<boolean>
+  /** Fork: whether the account that takes over belongs to another provider, where this one's `retry` hook has no say. */
+  readonly leaves?: Effect.Effect<boolean>
   /** Fork: asks the user which account goes on when none takes over on its own. See `SessionAccountSwitch`. */
   readonly choose?: SessionAccountSwitch.Refused["choose"]
 }
@@ -56,6 +58,16 @@ export const policy = (sessionID: SessionSchema.ID) =>
         const moved = rotated || answer === "moved" || paused !== undefined
         const next = moved ? { attempt: ++rotations, delay: paused?.delay ?? 0, retry: true } : usual
         if (!next) return { retry: false as const }
+        // The hook answers for the provider that refused: nothing to replay there once another one goes on, and the
+        // user's own answer is final.
+        if (moved && (!rotated || (input.leaves && (yield* input.leaves))))
+          return {
+            retry: true as const,
+            attempt: next.attempt,
+            delay: Math.ceil(next.delay),
+            moved,
+            ...(paused ? { pause: paused } : {}),
+          }
         const event: PluginHooks.Domains["session"]["retry"] = {
           sessionID,
           agent: input.agent,

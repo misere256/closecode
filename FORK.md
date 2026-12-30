@@ -89,7 +89,9 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
     du fournisseur, sinon `resets_in_seconds` / `resets_at` du corps de l'erreur (ChatGPT), sinon 1 h ; jamais
     moins d'une minute ;
   - le runner (`session/runner/retry.ts`, `llm.ts`) relance alors l'étape tout de suite si un autre compte est
-    libre, même pour un quota que l'attente ne lèverait pas ; le hook `retry` des plugins peut refuser ;
+    libre, même pour un quota que l'attente ne lèverait pas ; le hook `retry` du fournisseur qui a refusé
+    n'est consulté que si le relais est du même fournisseur (`leaves`) : il n'arrête ni le passage à un autre
+    fournisseur, ni le compte ou l'attente que vous avez choisis ;
   - `AccountRotation.route` (appelé par `session/runner/model.ts`) choisit le relais dans l'ordre enregistré :
     tous les comptes de tous les fournisseurs (ChatGPT, Claude, DeepSeek, abonnements et clés), en sautant le
     compte limité, les comptes hors rotation, ceux qui attendent une reconnexion et ceux qui sont limités. Un

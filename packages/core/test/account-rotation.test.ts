@@ -137,6 +137,24 @@ const takeOver = (
 ) => rotation.route({ sessionID: "ses_1", child: false, pinned: false, credentialID: from, ...current, ...step })
 
 describe("AccountRotation", () => {
+  it.effect("tells whether the next account of the order belongs to another provider, as the step then does", () => {
+    const limits = AccountLimits.make()
+    return Effect.gen(function* () {
+      const rotation = yield* AccountRotation.Service
+      const order = (...ids: string[]) =>
+        rotation.update({ enabled: true, entries: ids.map((value) => ({ credentialID: id(value), enabled: true })) })
+      yield* rotation.rotate(id("claude_1"), limit)
+      const next = takeOver(rotation, id("claude_1"), claude, { aside: true })
+      yield* order("claude_1", "claude_2", "chatgpt_1")
+      expect(yield* rotation.leaves(id("claude_1"))).toBe(false)
+      expect((yield* next)?.credentialID).toBe(id("claude_2"))
+      yield* order("claude_1", "chatgpt_1", "claude_2")
+      expect(yield* rotation.leaves(id("claude_1"))).toBe(true)
+      expect((yield* next)?.credentialID).toBe(id("chatgpt_1"))
+      yield* rotation.update({ enabled: false })
+      expect(yield* rotation.leaves(id("claude_1"))).toBe(false)
+    }).pipe(Effect.provide(rotationLayer(limits)))
+  })
   it.effect("offers to wait for the limited subscriptions, never for a key", () => {
     const limits = AccountLimits.make()
     const day = 24 * 60 * 60 * 1000

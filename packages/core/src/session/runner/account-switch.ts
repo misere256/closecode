@@ -47,6 +47,8 @@ export type Answer = "moved" | "stopped" | Pause
 export interface Refused {
   /** Sets the account aside, and tells whether another one takes over on its own. */
   readonly rotate: Effect.Effect<boolean>
+  /** Whether the account that takes over belongs to another provider. */
+  readonly leaves: Effect.Effect<boolean>
   readonly choose: {
     /** The limit outlasts a short throttle, so asking comes before any retry. */
     readonly lasting: boolean
@@ -280,16 +282,24 @@ export const layer = Layer.effect(
       )
     })
 
+    const needsOf = Effect.fnUntraced(function* (sessionID: SessionSchema.ID) {
+      const agent = yield* agents.select((yield* store.get(sessionID))?.agent)
+      const own = limits.served.get(sessionID)?.own
+      return {
+        images: limits.needImages.has(sessionID),
+        agent: agent.id,
+        ...(own === undefined ? {} : { own }),
+      }
+    })
+
     return Service.of({
       refused: ({ sessionID, credentialID, model, reason }) => ({
         rotate: Effect.gen(function* () {
-          const agent = yield* agents.select((yield* store.get(sessionID))?.agent)
-          const own = limits.served.get(sessionID)?.own
-          return yield* rotation.rotate(credentialID, reason, {
-            images: limits.needImages.has(sessionID),
-            agent: agent.id,
-            ...(own === undefined ? {} : { own }),
-          })
+          return yield* rotation.rotate(credentialID, reason, yield* needsOf(sessionID))
+        }),
+        leaves: Effect.gen(function* () {
+          if (credentialID === undefined) return false
+          return yield* rotation.leaves(credentialID, yield* needsOf(sessionID))
         }),
         choose: {
           lasting: AccountLimits.isLasting(reason),
