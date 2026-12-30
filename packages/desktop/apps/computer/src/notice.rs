@@ -1,5 +1,5 @@
 //! What the user sees while the agent has their mouse: a glowing frame around the screen it works on, a ring around the
-//! pointer, a banner, and CloseCode's window shrunk into a corner (the app does that itself, `computer_use.rs` in
+//! pointer, a banner attached to CloseCode's window, and that window shrunk into a corner (the app does that itself, `computer_use.rs` in
 //! `apps/desktop`). Screenshots show none of it. Also the Escape key, which stops the agent.
 
 use std::sync::Mutex;
@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use serde_json::json;
 use windows::Win32::Foundation::*;
 use windows::Win32::Globalization::GetUserDefaultUILanguage;
+use windows::Win32::Graphics::Dwm::{DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::SystemInformation::GetTickCount;
@@ -25,6 +26,10 @@ use crate::requests::{Outcome, STOPPED, pause, write};
 /// ring, and `v2-blue-800` as 0x00BBGGRR for the banner, on which white text reads well.
 const GLOW: [f32; 3] = [59.0, 92.0, 246.0];
 const BANNER: COLORREF = COLORREF(0x00DF_5032);
+/// The banner's status dot, a light grayish blue.
+const STATUS: [f32; 3] = [195.0, 210.0, 245.0];
+/// How often a wave leaves the dot.
+const WAVE_MS: u32 = 1800;
 /// How long the ring stays spread out after a click.
 const TAP_MS: u32 = 350;
 
@@ -89,7 +94,7 @@ pub fn clear(points: &[(i32, i32)], display: Option<&Display>) -> Outcome<()> {
     let (left, right) = (work.left + gap, work.right - gap - width);
     // Room above it for the banner.
     let (top, bottom) = (
-        work.top + gap * 2 + scale(&display.area, HEIGHT),
+        work.top + gap + scale(&display.area, HEIGHT),
         work.bottom - gap - height,
     );
     let free = [(right, bottom), (left, bottom), (right, top), (left, top)]
@@ -159,8 +164,13 @@ const EDGE: i32 = 6;
 const RING: i32 = 84;
 const WIDTH: i32 = 420;
 const HEIGHT: i32 = 40;
-/// Between CloseCode's shrunk window, the banner above it and the screen's edges.
+/// Between the screen's edges and CloseCode's shrunk window with its banner. Also how round the banner's corners are, and
+/// how far it goes down behind the window, whose own corners are as round.
 const GAP: i32 = 8;
+/// The square the status dot and its wave are drawn in, the dot itself, and its distance from the text.
+const STATUS_BOX: i32 = 24;
+const DOT: i32 = 8;
+const DOT_GAP: i32 = 11;
 
 /// A size on this screen, whose scaling is its own.
 fn scale(area: &RECT, size: i32) -> i32 {
@@ -180,6 +190,7 @@ struct Shown {
     /// How far the ring drawn now is spread out, from 0 to 1.
     spread: f32,
     banner: HWND,
+    status: HWND,
     /// CloseCode's window while it is shrunk.
     aside: Option<HWND>,
     ticks: u32,
@@ -229,6 +240,7 @@ impl Shown {
             ring: window()?,
             spread: -1.0,
             banner: window()?,
+            status: window()?,
             aside: None,
             ticks: 0,
         };
@@ -259,14 +271,17 @@ impl Shown {
         }
         if self.ticks.is_multiple_of(60) {
             // The taskbar and others come above them when used.
-            for window in self.frame.into_iter().chain([self.banner, self.ring]) {
-                let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+            let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+            for window in self.frame.into_iter().chain([self.status, self.ring]) {
                 let _ = unsafe { SetWindowPos(window, Some(HWND_TOPMOST), 0, 0, 0, 0, flags) };
             }
+            let under = self.aside.unwrap_or(HWND_TOPMOST);
+            let _ = unsafe { SetWindowPos(self.banner, Some(under), 0, 0, 0, 0, flags) };
         }
         self.ticks = self.ticks.wrapping_add(1);
         self.place_ring();
         self.place_banner();
+        self.place_status();
     }
 
     /// Draws the frame, brightest along the edge of the screen.
@@ -285,7 +300,7 @@ impl Shown {
             (right - reach, top + reach, right, bottom - reach),
         ];
         for (window, (x0, y0, x1, y1)) in self.frame.into_iter().zip(sides) {
-            paint(window, (x0, y0), (x1 - x0, y1 - y0), |x, y| {
+            paint(window, GLOW, (x0, y0), (x1 - x0, y1 - y0), |x, y| {
                 let across = (x0 + x - left).min(right - 1 - x0 - x);
                 let down = (y0 + y - top).min(bottom - 1 - y0 - y);
                 let depth = across.min(down) as f32;
@@ -320,7 +335,7 @@ impl Shown {
         self.spread = spread;
         let unit = size as f32 / RING as f32;
         let (radius, half) = ((22.0 + 12.0 * spread) * unit, 1.75 * unit);
-        paint(self.ring, corner, (size, size), |x, y| {
+        paint(self.ring, GLOW, corner, (size, size), |x, y| {
             let middle = size as f32 / 2.0;
             let from = (x as f32 + 0.5 - middle).hypot(y as f32 + 0.5 - middle);
             let line = (half + 0.5 - (from - radius).abs()).clamp(0.0, 1.0);
@@ -336,17 +351,22 @@ impl Shown {
         let _ = unsafe { ShowWindow(self.ring, SW_SHOWNOACTIVATE) };
     }
 
-    /// Above CloseCode's shrunk window, else at the top of the screen.
+    /// Attached to the top of CloseCode's shrunk window, else at the top of the screen.
     fn place_banner(&self) {
-        let (mut width, height) = (scale(&self.area, WIDTH), scale(&self.area, HEIGHT));
+        let (mut width, mut height) = (scale(&self.area, WIDTH), scale(&self.area, HEIGHT));
         let gap = scale(&self.area, GAP);
-        let mut place = RECT::default();
-        let aside = self.aside.is_some_and(|window| {
-            apps::aside(window) && unsafe { GetWindowRect(window, &raw mut place) }.is_ok()
-        });
-        let (left, top) = if aside {
+        let mut round = height;
+        let mut above = HWND_TOPMOST;
+        let window = self.aside.filter(|window| apps::aside(*window));
+        let (left, top) = if let Some((window, place)) = window.and_then(|w| Some((w, visible(w)?)))
+        {
+            let top = place.top - height;
             width = place.right - place.left;
-            (place.left, place.top - gap - height)
+            height += gap;
+            // Its bottom corners are cut off: only the top ones are round.
+            round = height + gap;
+            above = window;
+            (place.left, top)
         } else {
             let middle = i32::midpoint(self.area.left, self.area.right);
             (middle - width / 2, self.area.top + gap * 2)
@@ -363,13 +383,59 @@ impl Shown {
             return;
         }
         unsafe {
-            let round = CreateRoundRectRgn(0, 0, width + 1, height + 1, gap * 2, gap * 2);
+            let round = CreateRoundRectRgn(0, 0, width + 1, round + 1, gap * 2, gap * 2);
             SetWindowRgn(self.banner, Some(round), true);
-            let flags = SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW;
-            let _ = SetWindowPos(self.banner, None, left, top, width, height, flags);
+            let flags = SWP_NOACTIVATE | SWP_SHOWWINDOW;
+            let _ = SetWindowPos(self.banner, Some(above), left, top, width, height, flags);
             let _ = InvalidateRect(Some(self.banner), None, true);
         }
     }
+
+    /// The dot before the banner's text, which a wave leaves again and again.
+    fn place_status(&self) {
+        let mut banner = RECT::default();
+        if unsafe { GetWindowRect(self.banner, &raw mut banner) }.is_err() {
+            return;
+        }
+        let size = scale(&self.area, STATUS_BOX);
+        let unit = size as f32 / STATUS_BOX as f32;
+        let dot = unsafe {
+            let dc = GetDC(Some(self.banner));
+            let dot = text_left(dc, &banner) - scale(&banner, DOT_GAP) - scale(&banner, DOT) / 2;
+            ReleaseDC(Some(self.banner), dc);
+            dot
+        };
+        let corner = (
+            banner.left + dot - size / 2,
+            banner.top + (scale(&self.area, HEIGHT) - size) / 2,
+        );
+        // The wave is gone for the last quarter, and slows down as it spreads.
+        let phase = (unsafe { GetTickCount() } % WAVE_MS) as f32 / WAVE_MS as f32;
+        let spread = 1.0 - (1.0 - (phase / 0.75).min(1.0)).powi(2);
+        let radius = DOT as f32 / 2.0 * unit;
+        paint(self.status, STATUS, corner, (size, size), |x, y| {
+            let middle = size as f32 / 2.0;
+            let from = (x as f32 + 0.5 - middle).hypot(y as f32 + 0.5 - middle);
+            let disc = |radius: f32| (radius + 0.5 - from).clamp(0.0, 1.0);
+            disc(radius).max(0.7 * (1.0 - spread) * disc(radius * (1.0 + 1.6 * spread)))
+        });
+        let _ = unsafe { ShowWindow(self.status, SW_SHOWNOACTIVATE) };
+    }
+}
+
+/// What the user sees of a window: `GetWindowRect` counts the invisible borders it is resized by.
+fn visible(window: HWND) -> Option<RECT> {
+    let mut place = RECT::default();
+    unsafe {
+        DwmGetWindowAttribute(
+            window,
+            DWMWA_EXTENDED_FRAME_BOUNDS,
+            (&raw mut place).cast(),
+            size_of::<RECT>() as u32,
+        )
+    }
+    .ok()
+    .map(|()| place)
 }
 
 fn blending(light: u8) -> BLENDFUNCTION {
@@ -399,9 +465,10 @@ fn blend(window: HWND, light: u8) {
     };
 }
 
-/// Moves a window there and fills it with the glow's color, as opaque at each point as `opacity` says, from 0 to 1.
+/// Moves a window there and fills it with this color, as opaque at each point as `opacity` says, from 0 to 1.
 fn paint(
     window: HWND,
+    color: [f32; 3],
     (left, top): (i32, i32),
     (width, height): (i32, i32),
     opacity: impl Fn(i32, i32) -> f32,
@@ -435,7 +502,7 @@ fn paint(
             for (index, pixel) in pixels.iter_mut().enumerate() {
                 let alpha = opacity(index as i32 % width, index as i32 / width);
                 // The colors have to be multiplied by the opacity beforehand.
-                let [red, green, blue] = GLOW.map(|part| (part * alpha) as u32);
+                let [red, green, blue] = color.map(|part| (part * alpha) as u32);
                 *pixel = ((alpha * 255.0) as u32) << 24 | red << 16 | green << 8 | blue;
             }
             let previous = SelectObject(memory, bitmap.into());
@@ -461,23 +528,11 @@ fn paint(
     }
 }
 
-/// The banner's text. The frame and the ring are never asked to draw themselves.
-unsafe extern "system" fn draw(
-    window: HWND,
-    message: u32,
-    wparam: WPARAM,
-    lparam: LPARAM,
-) -> LRESULT {
-    if message != WM_PAINT {
-        return unsafe { DefWindowProcW(window, message, wparam, lparam) };
-    }
+/// The banner's font, for the screen it is on.
+fn font(banner: &RECT) -> HFONT {
     unsafe {
-        let mut paint = PAINTSTRUCT::default();
-        let dc = BeginPaint(window, &raw mut paint);
-        let mut area = RECT::default();
-        let _ = GetClientRect(window, &raw mut area);
-        let font = CreateFontW(
-            -(area.bottom * 15 / HEIGHT),
+        CreateFontW(
+            -scale(banner, 15),
             0,
             0,
             0,
@@ -491,7 +546,49 @@ unsafe extern "system" fn draw(
             CLEARTYPE_QUALITY,
             0,
             w!("Segoe UI"),
-        );
+        )
+    }
+}
+
+/// Where the text starts in the banner, for the dot and the text to be centered together.
+fn text_left(dc: HDC, banner: &RECT) -> i32 {
+    let text: Vec<u16> = label().encode_utf16().collect();
+    let mut size = SIZE::default();
+    unsafe {
+        let font = font(banner);
+        let previous = SelectObject(dc, font.into());
+        let _ = GetTextExtentPoint32W(dc, &text, &raw mut size);
+        SelectObject(dc, previous);
+        let _ = DeleteObject(font.into());
+    }
+    let before = scale(banner, DOT + DOT_GAP);
+    (banner.right - banner.left - before - size.cx) / 2 + before
+}
+
+/// The banner's text. The other windows are never asked to draw themselves.
+unsafe extern "system" fn draw(
+    window: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    if message != WM_PAINT {
+        return unsafe { DefWindowProcW(window, message, wparam, lparam) };
+    }
+    unsafe {
+        let mut paint = PAINTSTRUCT::default();
+        let dc = BeginPaint(window, &raw mut paint);
+        let mut banner = RECT::default();
+        let _ = GetWindowRect(window, &raw mut banner);
+        // Without what is behind CloseCode's window. Capitals sit a little low in a line of this font.
+        let raised = scale(&banner, 1);
+        let mut area = RECT {
+            left: text_left(dc, &banner),
+            top: -raised,
+            right: banner.right - banner.left,
+            bottom: scale(&banner, HEIGHT) - raised,
+        };
+        let font = font(&banner);
         let previous = SelectObject(dc, font.into());
         SetBkMode(dc, TRANSPARENT);
         SetTextColor(dc, COLORREF(0x00FF_FFFF));
@@ -500,7 +597,7 @@ unsafe extern "system" fn draw(
             dc,
             &mut text,
             &raw mut area,
-            DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+            DT_LEFT | DT_VCENTER | DT_SINGLELINE,
         );
         SelectObject(dc, previous);
         let _ = DeleteObject(font.into());

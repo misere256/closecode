@@ -563,7 +563,7 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   autorisées noircies dans les captures, clic refusé hors d'une application autorisée, frappe refusée si une autre passe
   devant, raccourcis de Windows réservés à l'Explorateur autorisé, attente quand vous utilisez la souris ou le clavier. Un
   cadre bleu lumineux entoure l'écran où l'agent travaille, un anneau suit le pointeur et s'élargit à chaque clic, et un
-  bandeau rappelle qu'Échap l'arrête (`src/notice.rs`). La fenêtre CloseCode se réduit dans un coin, au-dessus des autres,
+  bandeau attaché au haut de la fenêtre CloseCode, avec une pastille animée, rappelle qu'Échap l'arrête (`src/notice.rs`). La fenêtre CloseCode se réduit dans un coin, au-dessus des autres,
   et s'écarte quand l'agent doit cliquer dessous ; elle reprend sa place ensuite, même si l'assistant plante
   (`apps/desktop/src/workspace/system/computer_use.rs`). Rien de tout cela n'apparaît dans les captures de l'agent. Échap arrête l'agent, met fin à son tour et retire ses accords (une vraie
   touche : celles que l'agent envoie ne comptent pas). Si l'agent est membre d'une équipe, Échap arrête toute l'équipe. Un seul agent à la fois a l'ordinateur. Il le
