@@ -163,11 +163,6 @@ export const layer = Layer.effect(
 
     const accounts = Effect.fnUntraced(function* (listed: { readonly has: (integrationID: string) => boolean }) {
       const settings = yield* limits.settings()
-      // The last one listed is the default one, whose endpoint the provider calls.
-      const openai = yield* credentials.list(OPENAI)
-      const apart = new Set(
-        openai.filter((item) => endpoint(item.value) !== endpoint(openai.at(-1)!.value)).map((item) => item.id),
-      )
       const stored = (yield* integrations.list())
         .filter((integration) => listed.has(integration.id))
         .flatMap((integration) =>
@@ -185,8 +180,7 @@ export const layer = Layer.effect(
           label: connection.label,
           method: connection.method,
           needsAuth: connection.status !== undefined,
-          needsDefault: apart.has(connection.id),
-          able: connection.status === undefined && !apart.has(connection.id),
+          able: connection.status === undefined,
         })),
         settings,
       )
@@ -213,7 +207,6 @@ export const layer = Layer.effect(
             ...(account.model === undefined ? {} : { model: account.model }),
             ...(until === undefined ? {} : { limitedUntil: until }),
             ...(account.needsAuth ? { needsAuth: true } : {}),
-            ...(account.needsDefault ? { needsDefault: true } : {}),
           })),
         ),
       )
@@ -290,7 +283,7 @@ export const layer = Layer.effect(
       }
       const from = step.credentialID
       const own = list.find((account) => account.credentialID === from)
-      const freeNow = from === undefined || (!own?.needsDefault && (yield* free({ credentialID: from })))
+      const freeNow = from === undefined || (yield* free({ credentialID: from }))
       const isLast = (item: TakeOver) => item.credentialID === last?.credentialID && key(item) === last.model
       const relief = Effect.gen(function* () {
         const account = step.relief && list.find((item) => item.credentialID === step.relief?.credentialID)
@@ -508,17 +501,6 @@ export const node = makeLocationNode({
     Model.node,
   ],
 })
-
-const OPENAI = Integration.ID.make("openai")
-
-/**
- * What an OpenAI account signs in to: the API with a key, Codex's own address, or the API with a ChatGPT sign-in. The
- * provider's address, models and prices are those of its default account, so an account of another kind cannot serve.
- */
-const endpoint = (value: Credential.Value) => {
-  if (value.type !== "oauth") return "key"
-  return value.methodID === "chatgpt-token-sharing" ? "sharing" : "codex"
-}
 
 const named = (model: Model.Ref | Model.Info) => `${model.providerID}/${model.id}`
 

@@ -6,6 +6,7 @@ import { Clock, Context, Deferred, Effect, Exit, Option, Schema, Semaphore, Stre
 import type { Server } from "node:http"
 import { App } from "../../app.js"
 import { Credential } from "../../credential.js"
+import { OpenAIAccount } from "../../openai-account.js"
 import { Integration } from "../../integration.js"
 import { Model } from "../../model.js"
 import { OauthLoopback } from "../../oauth/loopback.js"
@@ -32,7 +33,7 @@ export const CallbackBindRetryDelay = Context.Reference<number>("@opencode/OpenA
   defaultValue: () => callbackBindRetryDelay,
 })
 const pollingSafetyMargin = 3000
-const codexBaseURL = "https://chatgpt.com/backend-api/codex"
+const codexBaseURL = OpenAIAccount.CODEX_BASE_URL
 const browserMethodID = Integration.MethodID.make("chatgpt-browser")
 const headlessMethodID = Integration.MethodID.make("chatgpt-headless")
 // Used when the catalog has no Codex list: Codex rejects gpt-5.5 and older models, including gpt-5.3-codex-spark,
@@ -372,7 +373,16 @@ export const OpenAIPlugin = define({
   id: "opencode.provider.openai",
   effect: Effect.fn(function* (ctx) {
     const loading = Semaphore.makeUnsafe(1)
+    const credentials = yield* Credential.Service
     let chatgpt: Credential.OAuth | undefined
+    // Fork (see FORK.md): the kind of the account that serves the call, which can differ from the default account's.
+    const servingKind = (credentialID: Credential.ID | undefined) =>
+      credentialID === undefined
+        ? Effect.succeed(chatgpt ? ("codex" as const) : undefined)
+        : credentials.get(credentialID).pipe(
+            Effect.orElseSucceed(() => undefined),
+            Effect.map((stored) => OpenAIAccount.kindOf(stored?.value)),
+          )
 
     const load = Effect.fn("OpenAIPlugin.load")(function* () {
       const { credential } = yield* storedCredential(ctx, "openai")
@@ -470,7 +480,7 @@ export const OpenAIPlugin = define({
       "model.request",
       (evt) =>
         Effect.gen(function* () {
-          if (!chatgpt) return
+          if ((yield* servingKind(evt.credentialID)) !== "codex") return
           if (evt.baseURL && URL.canParse(evt.baseURL) && new URL(evt.baseURL).origin === "https://api.openai.com")
             evt.baseURL = codexBaseURL
           const session = yield* ctx.session

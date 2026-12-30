@@ -64,12 +64,14 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
 - API : aucune nouvelle route. Le client lit les comptes avec `GET /api/integration` (sans secrets) et écrit
   l'épinglage avec `PATCH /api/session/:id` (`metadata`). Le renommage passe par `PATCH /api/credential/:id`.
 - Test : `packages/core/test/session-account.test.ts`.
-- Compte ChatGPT épinglé : l'en-tête `chatgpt-account-id` d'un appel est celui du compte qui le sert, et non
-  plus celui du compte actif (`accountHeaders` dans `model-resolver.ts`). Limite connue : l'adresse, les modèles et les
-  prix d'OpenAI sont ceux du compte par défaut. Un compte OpenAI connecté autrement (clé API, Codex, ChatGPT) ne sert
-  donc que s'il est lui-même le compte par défaut (`needsDefault`) : la rotation, la répartition et les agents le
-  sautent, et la pastille le grise. Une session déjà épinglée sur un tel compte passe à un autre si la bascule
-  automatique est active ; sinon elle échoue.
+- Compte OpenAI épinglé ou pris par la rotation, quel que soit son type : l'appel prend l'adresse, le transport,
+  la compression, les en-têtes et la compaction de son propre type (`openai-account.ts`, appliqué par `prepare` dans
+  `model-resolver.ts`) : l'API avec une clé, l'adresse Codex avec une connexion Codex, l'API en HTTP avec « Sign in with
+  ChatGPT ». L'en-tête `chatgpt-account-id` est celui du compte qui sert l'appel. Les en-têtes de session (`session-id`,
+  `thread-id`, `x-client-request-id`) suivent le compte qui sert, grâce à `credentialID` dans le hook `model.request`.
+  L'ordre de passage vaut donc aussi entre une clé API, une connexion Codex et un compte « Sign in with ChatGPT », sans
+  nuance liée au compte par défaut. Un abonnement ne compte pas dans les coûts (`cost` vide). Limite restante : la liste
+  des modèles et les prix affichés restent ceux du compte par défaut.
 - Usage par compte (`packages/core/src/account-usage.ts`, route `GET /api/experimental/usage/accounts`). L'app garde
   ce que chaque compte apprend avec ses réponses, et demande au fournisseur ce qu'elles ne disent pas :
   - compte ChatGPT : fenêtres de 5 heures et hebdomadaire, dans les en-têtes `x-codex-*` ou le message
@@ -98,7 +100,8 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
     compte limité, les comptes hors rotation, ceux qui attendent une reconnexion et ceux qui sont limités. Un
     compte du même fournisseur garde le modèle de la session ; un compte d'un autre fournisseur sert le modèle
     choisi pour lui dans les Paramètres, sinon le premier modèle de son fournisseur que vous n'avez pas désactivé.
-    Les abonnements d'un même fournisseur basculent entre eux, sans limite de nombre ; les limites de « Sign in
+    Les abonnements d'un même fournisseur basculent entre eux, sans limite de nombre, et l'ordre vaut aussi entre
+    une clé API OpenAI, une connexion Codex et un compte « Sign in with ChatGPT » ; les limites de « Sign in
     with ChatGPT » (`subscription_sharing_usage_limit_exceeded`, aussi en plein flux) sont classées comme un quota ;
   - l'ordre, l'interrupteur par compte et l'interrupteur général sont enregistrés dans
     `<state>/account-rotation.json` (dossier d'état de l'app, jamais le dossier du projet) et exposés par

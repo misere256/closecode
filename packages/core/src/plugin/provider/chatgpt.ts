@@ -6,6 +6,7 @@ import { HttpClientRequest } from "effect/http"
 import type { ServerResponse } from "node:http"
 import { App } from "../../app.js"
 import { Credential } from "../../credential.js"
+import { OpenAIAccount } from "../../openai-account.js"
 import { Integration } from "../../integration.js"
 import { Model } from "../../model.js"
 import { OauthLoopback } from "../../oauth/loopback.js"
@@ -275,6 +276,14 @@ export const ChatGPTPlugin = define({
     const loading = Semaphore.makeUnsafe(1)
     let chatgpt: Credential.OAuth | undefined
     let source: Effect.Success<ReturnType<typeof ctx.integration.connection.active>>
+    // Fork (see FORK.md): the kind of the account that serves the call, which can differ from the default account's.
+    const servingKind = (credentialID: Credential.ID | undefined) =>
+      credentialID === undefined
+        ? Effect.succeed(chatgpt ? ("sharing" as const) : undefined)
+        : credentials.get(credentialID).pipe(
+            Effect.orElseSucceed(() => undefined),
+            Effect.map((stored) => OpenAIAccount.kindOf(stored?.value)),
+          )
 
     const load = Effect.fn("ChatGPTPlugin.load")(function* () {
       const { connection, credential } = yield* storedCredential(ctx, integrationID)
@@ -352,7 +361,7 @@ export const ChatGPTPlugin = define({
       "model.request",
       (evt) =>
         Effect.gen(function* () {
-          if (!chatgpt) return
+          if ((yield* servingKind(evt.credentialID)) !== "sharing") return
           const session = yield* ctx.session
             .get({ sessionID: evt.sessionID })
             .pipe(Effect.orElseSucceed(() => undefined))

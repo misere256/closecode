@@ -12,10 +12,12 @@ import {
   AIError,
   ProviderID,
 } from "@opencode/ai/effect"
-import { Context, Effect, Layer, Schema, Struct } from "effect"
+import { Context, Effect, Layer, Option, Schema, Struct } from "effect"
 import { AISDK } from "./aisdk.js"
 import { AISDKNative } from "./aisdk-native.js"
+import { Config } from "./config.js"
 import { Credential } from "./credential.js"
+import { OpenAIAccount } from "./openai-account.js"
 import { Identity } from "./identity.js"
 import { Integration } from "./integration.js"
 import { Capabilities, Compatibility, ID, Info, Model, Ref, VariantID } from "./model.js"
@@ -608,6 +610,7 @@ export const layer = Layer.effect(
     const identities = yield* Identity.Service
     const npm = yield* Npm.Service
     const aisdk = yield* AISDK.Service
+    const config = Option.getOrUndefined(yield* Effect.serviceOption(Config.Service))
     const dependencies: Dependencies = {
       loadPackage: (specifier) => Provider.loadPackage(specifier, npm),
       loadAISDK: (model) => aisdk.model(model),
@@ -648,8 +651,25 @@ export const layer = Layer.effect(
       const connection = token === undefined ? yield* selectConnection(integrationID, accounts?.[integrationID]) : undefined
       const credential = connection ? yield* integrations.connection.resolve(connection) : undefined
       const selectedVariant = yield* withVariant(selected, variant)
-      const headers = accountHeaders(yield* authorized(identities.headers(selectedVariant.headers)), credential)
-      const settings = Provider.mergeOverlay(provider?.settings, Provider.modelSettings(selectedVariant.settings))
+      const rawHeaders = yield* authorized(identities.headers(selectedVariant.headers))
+      const baseSettings = Provider.mergeOverlay(provider?.settings, Provider.modelSettings(selectedVariant.settings))
+      const openAIKind = selected.providerID === Provider.ID.openai ? OpenAIAccount.kindOf(credential) : undefined
+      const openAI =
+        openAIKind === undefined
+          ? undefined
+          : OpenAIAccount.profile({
+              kind: openAIKind,
+              credential,
+              settings: baseSettings,
+              headers: rawHeaders,
+              configured: config
+                ? OpenAIAccount.configured(yield* config.entries().pipe(Effect.orElseSucceed(() => [])))
+                : {},
+            })
+      const headers = openAI ? openAI.headers : accountHeaders(rawHeaders, credential)
+      const settings: Provider.Settings | undefined = openAI
+        ? (openAI.settings as Provider.Settings)
+        : baseSettings
       const runtimeInfo: RuntimeInfo =
         named === undefined || token === undefined
           ? { ...selectedVariant, headers, settings }
@@ -694,6 +714,8 @@ export const layer = Layer.effect(
         credential,
         dependencies,
       )
+      const openAIKind = selected.providerID === Provider.ID.openai ? OpenAIAccount.kindOf(credential) : undefined
+      const subscription = openAIKind === "codex" || openAIKind === "sharing"
       return {
         model,
         ref: Ref.make({
@@ -703,13 +725,14 @@ export const layer = Layer.effect(
         }),
         credentialID,
         capabilities: selected.capabilities,
-        cost: selected.cost,
+        // A subscription covers usage; a key is billed at the catalog's price.
+        cost: subscription ? [] : selected.cost,
         limit: selected.limit,
         compaction: runtimeInfo.settings?.compaction,
         cache: runtimeInfo.settings?.cache,
         // The WebSocket transport can't present a client certificate, so `tls` keeps the model on HTTP.
-        transport: Provider.tls(provider?.settings ?? {}) ? "http" : provider?.settings?.transport,
-        chunkTimeout: Provider.timeout(provider?.settings?.chunkTimeout),
+        transport: Provider.tls(runtimeInfo.settings ?? {}) ? "http" : runtimeInfo.settings?.transport,
+        chunkTimeout: Provider.timeout(runtimeInfo.settings?.chunkTimeout),
         fetch: Provider.isAISDK(runtimeInfo.package) ? AISDK.requestFetch(runtimeInfo.settings ?? {}) : undefined,
       }
     })

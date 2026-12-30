@@ -89,6 +89,7 @@ const request = Effect.fn(function* (
   providerID: Provider.ID,
   baseURL: string,
   sessionID = Session.ID.make("ses_test"),
+  credentialID?: Credential.ID,
 ) {
   const hooks = yield* PluginHooks.Service
   const event = yield* hooks.trigger("session", "model.request", {
@@ -96,6 +97,7 @@ const request = Effect.fn(function* (
     agent: Agent.ID.make("build"),
     model: Model.Ref.make({ providerID, id: Model.ID.make("gpt-5.5") }),
     kind: "primary",
+    ...(credentialID === undefined ? {} : { credentialID }),
     baseURL,
     headers: {},
   })
@@ -1387,4 +1389,80 @@ describe("ChatGPTPlugin", () => {
       }).pipe(Effect.provide(ModelResolver.layer)),
     )
   }
+
+  it.effect("serves another OpenAI kind than the default with its own endpoint, transport and headers", () =>
+    Effect.gen(function* () {
+      const catalog = yield* Provider.Service
+      const models = yield* Model.Service
+      const credentials = yield* Credential.Service
+      const resolver = yield* ModelResolver.Service
+      const providerID = Provider.ID.openai
+      const modelID = Model.ID.make("gpt-6-sol")
+      yield* catalog.transform((editor) => {
+        editor.update(providerID, (draft) => {
+          draft.package = "@opencode/ai/providers/openai"
+        })
+        editor.models.update(providerID, modelID, () => {})
+      })
+      const key = yield* credentials.create({
+        integrationID: Integration.ID.make("openai"),
+        value: Credential.Key.make({ type: "key", key: "sk-test" }),
+      })
+      const sharing = yield* credentials.create({
+        integrationID: Integration.ID.make("openai"),
+        value: Credential.OAuth.make({
+          type: "oauth",
+          methodID: Integration.MethodID.make("chatgpt-token-sharing"),
+          access: "sharing-token",
+          refresh: "sharing-refresh",
+          expires: Date.now() + 60 * 60_000,
+          metadata: { clientID: "oaiapp_issued" },
+        }),
+      })
+      const codex = yield* credentials.create({
+        integrationID: Integration.ID.make("openai"),
+        value: Credential.OAuth.make({
+          type: "oauth",
+          methodID: Integration.MethodID.make("chatgpt-browser"),
+          access: "codex-token",
+          refresh: "codex-refresh",
+          expires: Date.now() + 60 * 60_000,
+          metadata: { accountID: "acct_codex" },
+        }),
+      })
+      yield* addPlugin()
+      yield* addLegacyPlugin()
+      yield* credentials.activate(key.id)
+      yield* drain
+      const model = required(yield* models.get(providerID, modelID))
+      const resolve = (credentialID: Credential.ID) => resolver.resolveModel(model, undefined, { openai: credentialID })
+      expect((yield* resolve(key.id)).model.api.baseURL).toBe("https://api.openai.com/v1")
+
+      const sharingModel = yield* resolve(sharing.id)
+      expect(sharingModel.model.api.baseURL).toBe("https://api.openai.com/v1")
+      expect(sharingModel.transport).toBe("http")
+      expect(sharingModel.compaction).toEqual({ type: "summary" })
+      expect(sharingModel.cost).toEqual([])
+      expect(
+        (yield* request(providerID, "https://api.openai.com/v1", undefined, sharing.id)).headers,
+      ).toMatchObject({ "session-id": "ses_test", "thread-id": "ses_test", "x-client-request-id": "ses_test" })
+
+      const codexModel = yield* resolve(codex.id)
+      expect(codexModel.model.api.baseURL).toBe("https://chatgpt.com/backend-api/codex")
+      expect(codexModel.transport).toBe("websocket")
+      const codexRequest = yield* request(providerID, "https://api.openai.com/v1", undefined, codex.id)
+      expect(codexRequest.baseURL).toBe("https://chatgpt.com/backend-api/codex")
+      expect(codexRequest.headers).toMatchObject({ originator: "opencode", "session-id": "ses_test" })
+
+      // With Sign in with ChatGPT as the default, an API key still goes to the API over WebSocket, without its headers.
+      yield* credentials.activate(sharing.id)
+      yield* drain
+      const keyFromSharing = yield* resolve(key.id)
+      expect(keyFromSharing.model.api.baseURL).toBe("https://api.openai.com/v1")
+      expect(keyFromSharing.transport).toBe("websocket")
+      expect(
+        (yield* request(providerID, "https://api.openai.com/v1", undefined, key.id)).headers,
+      ).not.toHaveProperty("session-id")
+    }).pipe(Effect.provide(ModelResolver.layer)),
+  )
 })

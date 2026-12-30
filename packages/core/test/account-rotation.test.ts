@@ -377,25 +377,28 @@ describe("AccountRotation between OpenAI sign-ins", () => {
     )
   })
 
-  it.effect("never hands a Session to an account that signs in otherwise than the default one", () => {
+  it.effect("follows the order across a key, Sign in with ChatGPT and Codex accounts", () => {
     const limits = AccountLimits.make()
     return Effect.gen(function* () {
       const rotation = yield* AccountRotation.Service
       expect((yield* rotation.info()).entries.map((entry) => [entry.credentialID, entry.needsDefault])).toEqual([
-        [id("key"), true],
-        [id("sharing"), true],
+        [id("key"), undefined],
+        [id("sharing"), undefined],
         [id("headless"), undefined],
         [id("browser"), undefined],
       ])
-      // A subagent is shared out over the accounts that can serve it only.
-      expect((yield* takeOver(rotation, id("browser"), gpt, { child: true }))?.credentialID).toBeUndefined()
+      // The saved order decides, whichever kind of OpenAI account comes next.
+      yield* rotation.update({
+        enabled: true,
+        entries: ["browser", "sharing", "key", "headless"].map((name) => ({ credentialID: id(name), enabled: true })),
+      })
       expect(yield* rotation.rotate(id("browser"), limit)).toBe(true)
-      expect((yield* takeOver(rotation, id("browser"), gpt))?.credentialID).toBe(id("headless"))
+      expect((yield* takeOver(rotation, id("browser"), gpt))?.credentialID).toBe(id("sharing"))
+      expect(yield* rotation.rotate(id("sharing"), limit)).toBe(true)
+      expect((yield* takeOver(rotation, id("sharing"), gpt))?.credentialID).toBe(id("key"))
+      expect(yield* rotation.rotate(id("key"), limit)).toBe(true)
+      expect((yield* takeOver(rotation, id("key"), gpt))?.credentialID).toBe(id("headless"))
       expect(yield* rotation.rotate(id("headless"), limit)).toBe(false)
-      expect((yield* rotation.choices(id("browser"))).accounts).toEqual([])
-      // An account pinned before another kind became the default one gives way to it.
-      yield* limits.clear(id("browser"))
-      expect((yield* takeOver(rotation, id("key"), gpt, { pinned: true }))?.credentialID).toBe(id("browser"))
     }).pipe(
       Effect.provide(
         layer(limits, {
