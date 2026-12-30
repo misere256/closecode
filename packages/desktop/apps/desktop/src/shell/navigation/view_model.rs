@@ -46,11 +46,13 @@ struct Spec {
     kind: SectionKind,
     heading: Option<SectionHeading>,
     entries: SpecEntries,
+    /// CloseCode (see FORK.md): a project's drafts, over its sessions.
+    drafts: Vec<DraftRow>,
 }
 
 impl Spec {
     fn sessions(id: impl Into<String>, kind: SectionKind, heading: Option<SectionHeading>, entries: Vec<SessionEntry>) -> Self {
-        Self { id: id.into(), kind, heading, entries: SpecEntries::Sessions(entries) }
+        Self { id: id.into(), kind, heading, entries: SpecEntries::Sessions(entries), drafts: Vec::new() }
     }
 }
 
@@ -275,7 +277,9 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
     let pinned_entries = flatten.flatten_roots(pinned_roots);
     let archived_entries = build_entries(archived_list, &cmp_recent);
 
-    let draft_rows = build_draft_rows(&input.drafts);
+    // By project, each draft goes to its own project instead.
+    let by_project = settings.group_by.effective(input.servers.len()) == GroupBy::Project;
+    let draft_rows = if by_project { Vec::new() } else { build_draft_rows(&input.drafts) };
 
     let mut body_sessions: Vec<usize> = Vec::with_capacity(placed.len());
     let mut shelf_list: Vec<usize> = Vec::new();
@@ -289,7 +293,7 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
     let shelf_entries = build_entries(shelf_list, &cmp_started);
 
     let mut specs = vec![
-        Spec { id: "drafts".into(), kind: SectionKind::Drafts, heading: None, entries: SpecEntries::Drafts(draft_rows) },
+        Spec { id: "drafts".into(), kind: SectionKind::Drafts, heading: None, entries: SpecEntries::Drafts(draft_rows), drafts: Vec::new() },
         Spec::sessions("pinned", SectionKind::Pinned, None, pinned_entries),
     ];
 
@@ -351,6 +355,7 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
                 project_id: Option<String>,
                 name: String,
                 list: Vec<usize>,
+                drafts: Vec<NavDraft>,
                 shelf: Option<RunningLink>,
             }
             // Buckets borrow `(server, project)`: the section id, server key, owned project id and
@@ -369,9 +374,9 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
                         Some(pid) => {
                             let name = input.projects.iter().find(|p| p.server == s.server && &*p.id == pid)
                                 .map_or_else(|| s.project_name.to_string(), |p| p.name.to_string());
-                            ProjectBucket { rank: 0, server: Some(s.server.clone()), project_id: Some(pid.to_owned()), name, list: Vec::new(), shelf: None }
+                            ProjectBucket { rank: 0, server: Some(s.server.clone()), project_id: Some(pid.to_owned()), name, list: Vec::new(), drafts: Vec::new(), shelf: None }
                         }
-                        None => ProjectBucket { rank: 1, server: None, project_id: None, name: String::new(), list: Vec::new(), shelf: None },
+                        None => ProjectBucket { rank: 1, server: None, project_id: None, name: String::new(), list: Vec::new(), drafts: Vec::new(), shelf: None },
                     });
                 if on_shelf {
                     bucket.shelf.get_or_insert_with(|| RunningLink { first_uid: s.uid.clone(), count: 0 }).count += 1;
@@ -386,8 +391,22 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
                     project_id: Some(p.id.to_string()),
                     name: p.name.to_string(),
                     list: Vec::new(),
+                    drafts: Vec::new(),
                     shelf: None,
                 });
+            }
+            for d in input.drafts.iter() {
+                let pid = d.project_id.as_deref();
+                let bucket = buckets.entry(pid.map(|pid| (d.server.as_str(), pid))).or_insert_with(|| ProjectBucket {
+                    rank: usize::from(pid.is_none()),
+                    server: pid.map(|_| d.server.clone()),
+                    project_id: pid.map(str::to_owned),
+                    name: input.projects.iter().find(|p| p.server == d.server && Some(&*p.id) == pid).map_or_else(String::new, |p| p.name.to_string()),
+                    list: Vec::new(),
+                    drafts: Vec::new(),
+                    shelf: None,
+                });
+                bucket.drafts.push(d.clone());
             }
             let mut ordered: Vec<(String, ProjectBucket)> = buckets
                 .into_iter()
@@ -402,7 +421,8 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
             ordered.sort_unstable_by(|a, b| a.1.rank.cmp(&b.1.rank).then_with(|| rune::text::compare_names(&a.1.name, &b.1.name)).then_with(|| a.0.cmp(&b.0)));
             for (id, b) in ordered {
                 let heading = SectionHeading::Project { server: b.server, project_id: b.project_id, name: b.name, shelf: b.shelf };
-                specs.push(Spec::sessions(id, SectionKind::Group, Some(heading), build_entries(b.list, &cmp_recent)));
+                let drafts = build_draft_rows(&b.drafts);
+                specs.push(Spec { drafts, ..Spec::sessions(id, SectionKind::Group, Some(heading), build_entries(b.list, &cmp_recent)) });
             }
         }
         GroupBy::Server => {
@@ -462,7 +482,7 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
     let mut sections: Vec<Rc<Section>> = specs
         .into_iter()
         .filter_map(|item| {
-            let empty = item.entries.is_empty();
+            let empty = item.entries.is_empty() && item.drafts.is_empty();
             if empty && !matches!(item.heading, Some(SectionHeading::Project { project_id: Some(_), .. })) {
                 return None;
             }
@@ -669,6 +689,7 @@ pub(super) fn try_patch_drafts(prev_list: &ListView, next_drafts: &[NavDraft]) -
         rows: next_rows.into_iter().map(Row::Draft).collect(),
         hidden_mark: None,
         hidden_sessions: Rc::clone(&prev_sec.hidden_sessions),
+        hidden_drafts: 0,
         unread: Rc::clone(&prev_sec.unread),
         read: Rc::clone(&prev_sec.read),
         running: 0,

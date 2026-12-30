@@ -40,6 +40,9 @@ fn date_title(date: DateSection) -> &'static str {
     }
 }
 
+/// CloseCode (see FORK.md): a project's header, taller than the other sections'.
+pub(super) const PROJECT_H: f32 = 28.0;
+
 /// `options` puts the List options button at the header's right end (the first heading shown).
 pub(super) fn render_section_header(s: &App, p: &Pal, sec: &Section, options: bool) -> El {
     let Some(heading) = &sec.heading else {
@@ -69,7 +72,8 @@ pub(super) fn render_section_header(s: &App, p: &Pal, sec: &Section, options: bo
         _ => crate::servers::runtime::active(s),
     });
     let hidden_draft = sec.collapsed
-        && sec.hidden_sessions.iter().any(|(srv, id)| crate::view::sidebar::pins::session_has_draft(s, srv, id, false));
+        && (sec.hidden_drafts > 0
+            || sec.hidden_sessions.iter().any(|(srv, id)| crate::view::sidebar::pins::session_has_draft(s, srv, id, false)));
     let menu_anchor = format!("nav-sec-menu-{}", sec.id);
     let hdr_ver = {
         use std::hash::{DefaultHasher, Hash, Hasher};
@@ -86,7 +90,7 @@ pub(super) fn render_section_header(s: &App, p: &Pal, sec: &Section, options: bo
             opencode_ui::scroller::device_scale().to_bits(),
             icons_ver,
             (sec.id.as_str(), sec.collapsible, sec.collapsed, sec.running, sec.hidden_mark.map(|m| m as u8), hidden_draft),
-            (sec.hidden_sessions.len(), sec.rows.len()),
+            (sec.hidden_sessions.len() + sec.hidden_drafts, sec.rows.len()),
             projectless,
             menu_server.map(ServerKey::as_str),
             (options, options && s.popup.open_at(super::super::customize::ANCHOR), s.popup.open_at(&menu_anchor)),
@@ -162,13 +166,17 @@ pub(super) fn render_section_header(s: &App, p: &Pal, sec: &Section, options: bo
             crate::view::sidebar::sections::head_end_slot(p, status, false),
         );
         let count_badge = |count: usize| section_head::count_badge(p, count);
-        let collapsed_count = (sec.collapsible && sec.collapsed).then(|| count_badge(sec.hidden_sessions.len() + sec.rows.len()));
+        let collapsed_count = (sec.collapsible && sec.collapsed).then(|| count_badge(sec.hidden_sessions.len() + sec.hidden_drafts + sec.rows.len()));
         let mut hdr = section_head::motion(
             row()
                 .key(hdr_key)
                 .label(label.clone())
                 .w_full()
-                .h(if tray { 32.0 } else { section_head::H })
+                .h(match heading {
+                    _ if tray => 32.0,
+                    SectionHeading::Project { .. } => PROJECT_H,
+                    _ => section_head::H,
+                })
                 // The tray spans the sidebar's full width, so its header adds back the sidebar's insets.
                 .pl(section_head::PAD_START + if tray { crate::view::sidebar::INSET_START } else { 0.0 })
                 .gap(section_head::GAP)

@@ -445,7 +445,9 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   les restes cachaient des sessions sans rien pour les revoir.
 - Barre latérale : les sessions sont rangées par projet, chaque projet se replie et porte un « + » (nouvelle session dedans)
   et un menu (`shell/navigation/list/section.rs`). Un projet ouvert y reste même sans session. Les réglages de la liste
-  proposent aussi par statut, ou sans groupe. OpenCode a ce rangement mais ne le propose plus (`GroupBy::effective`).
+  proposent aussi par statut, ou sans groupe. OpenCode a ce rangement mais ne le propose plus (`GroupBy::effective`). Une session pas encore
+  envoyée est en tête de son projet, ou sous « Aucun projet » en bas de la liste (`navigation/drafts.rs`) ; OpenCode les
+  met toutes au-dessus de la liste.
 
 ### Transfert de conversations (Claude Code, Codex)
 

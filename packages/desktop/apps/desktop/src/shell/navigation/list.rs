@@ -360,12 +360,19 @@ pub fn view(s: &App, p: &Pal) -> El {
             }
             let grouped = matches!(section.heading, Some(SectionHeading::Project { .. }));
             if first_project == Some(i) {
-                let above = if first_block { 0.0 } else { 12.0 };
+                // 10 more come from the gap below the actions.
+                let above = if first_block { 8.0 } else { 18.0 };
                 y += above + crate::view::sidebar::section_head::H;
                 blocks = blocks.child(projects_header(s, p).mt(above));
                 first_block = false;
             }
-            let above = if first_block { 0.0 } else if grouped { 8.0 } else { 12.0 };
+            // Room between projects, so each reads as one block with its sessions.
+            let above = match () {
+                () if first_block => 0.0,
+                () if first_project == Some(i) => 10.0,
+                () if grouped => 14.0,
+                () => 12.0,
+            };
             first_block = false;
             y += above;
             let mut header = None;
@@ -380,7 +387,7 @@ pub fn view(s: &App, p: &Pal) -> El {
                             _ => render_section_header(s, p, section, options_hdr == Some(i)),
                         };
                         header = Some(el.focus_return("nav-sessions-panes"));
-                        y += crate::view::sidebar::section_head::H;
+                        y += if grouped { section::PROJECT_H } else { crate::view::sidebar::section_head::H };
                     }
                     NavLine::Row { row, pos, size, .. } => {
                         let row_idx = row as usize;
@@ -391,7 +398,11 @@ pub fn view(s: &App, p: &Pal) -> El {
                         let under_project = matches!(section.heading, Some(SectionHeading::Project { .. }));
                         let under_server = matches!(section.heading, Some(SectionHeading::Server { .. }));
                         let r = &section.rows[row_idx];
-                        let gap = if first_row && header.is_none() { 0.0 } else { ROW_GAP };
+                        let gap = match first_row {
+                            true if header.is_none() => 0.0,
+                            true if grouped => ROW_GAP + 1.0,
+                            _ => ROW_GAP,
+                        };
                         first_row = false;
                         let h = match r {
                             super::view_model::Row::Session(_) => super::row::Design::of(shown, under_project, under_server).height(),

@@ -157,7 +157,8 @@ fn render_draft_row_inner(p: &Pal, uid: &str, id: &str, title: String, selected:
                 .hover(if selected { p.pressed } else { p.hover })
                 .focus_inset(p)
                 .on_press(move |s: &mut App, tx: &mut Tx| s.select_tab(&uid, tx))
-                .child(icon(&ic::EDIT, 14.0).color(p.icon_muted))
+                // As wide as a project's avatar: the title lines up with the sessions' in its group.
+                .child(el().size(16.0, 16.0).center().child(icon(&ic::EDIT, 14.0).color(p.icon_muted)))
                 .child(
                     // Draft rows match session rows: faint idle and text selected.
                     fade(text(title).font(TITLE).color(if selected { p.text } else { p.faint }).grow(1.0).shrink().min_w(0.0), TITLE)

@@ -22,7 +22,7 @@ pub(super) fn finish(
     // Nor can a project with no session: there is nothing to fold.
     let fixed = match item.heading {
         Some(SectionHeading::Date(DateSection::Today)) => true,
-        Some(SectionHeading::Project { shelf: None, .. }) => item.entries.is_empty(),
+        Some(SectionHeading::Project { shelf: None, .. }) => item.entries.is_empty() && item.drafts.is_empty(),
         _ => false,
     };
     let collapsible = item.heading.is_some() && !fixed;
@@ -79,5 +79,10 @@ pub(super) fn finish(
             (rows, hidden_mark, Rc::from(hidden_sessions), Rc::from(unread), Rc::from(read), running)
         }
     };
-    Section { id: item.id, vhdr_key, kind: item.kind, heading: item.heading, collapsible, collapsed, rows, hidden_mark, hidden_sessions, unread, read, running }
+    let held = item.drafts.len();
+    let mut shown: Vec<Row> =
+        item.drafts.into_iter().filter(|d| !collapsed || selected_key == Some(d.draft.key.as_ref())).map(Row::Draft).collect();
+    let hidden_drafts = held - shown.len();
+    shown.extend(rows);
+    Section { id: item.id, vhdr_key, kind: item.kind, heading: item.heading, collapsible, collapsed, rows: shown, hidden_mark, hidden_sessions, hidden_drafts, unread, read, running }
 }

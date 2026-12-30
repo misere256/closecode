@@ -263,7 +263,7 @@ pub(crate) fn drafts_restore_stamp(s: &App) -> u64 {
 }
 
 /// The Sidebar lists sessions, not tabs, so drafts get their own section (`inbox.tsx` `drafts`,
-/// opencode#65525): the open draft and every other draft tab still holding words, newest first.
+/// opencode#65525), or their project's when it groups by project (CloseCode, see FORK.md): the open draft and every other draft tab still holding words, newest first.
 pub(crate) fn draft_ids(s: &App) -> Vec<String> {
     s.tabs
         .iter()
@@ -305,12 +305,20 @@ pub(super) fn collect_drafts_with(
         let mut key = String::with_capacity("draft:".len() + t.id.len());
         key.push_str("draft:");
         key.push_str(&t.id);
+        // Resolved as its session's will be: none for a chat without a project.
+        let project_id: Option<Box<str>> = if t.server == *crate::servers::runtime::active(s) {
+            s.project_at(&t.directory).map(|p| Box::from(p.id.as_str()))
+        } else if opencode_kit::path::is_scratch(&t.directory) {
+            None
+        } else {
+            s.checkout.parked_project_for_dir(&t.server, None, &t.directory).map(|p| Box::from(p.id.as_str()))
+        };
         drafts.push(NavDraft {
             key: key.into_boxed_str(),
             uid: Box::from(t.uid_str()),
             id: id.into_boxed_str(),
             server: t.server.clone(),
-            project_id: None,
+            project_id: project_id.filter(|id| **id != *"global"),
             preview: preview.into_boxed_str(),
             updated: now,
         });
