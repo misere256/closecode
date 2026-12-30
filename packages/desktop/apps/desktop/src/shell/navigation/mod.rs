@@ -11,6 +11,7 @@ pub mod list;
 pub mod model;
 pub(crate) mod pin_drag;
 pub(crate) mod row;
+pub(crate) mod move_session;
 pub(crate) mod row_actions;
 pub mod source;
 pub(crate) mod subagents;

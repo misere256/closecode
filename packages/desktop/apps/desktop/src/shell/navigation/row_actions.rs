@@ -276,6 +276,10 @@ pub(super) fn open_session_menu(
             .item(Item::new("pin-up", t!("sidebar.recent.moveUp")).enabled(at > 0))
             .item(Item::new("pin-down", t!("sidebar.recent.moveDown")).enabled(at + 1 < count));
     }
+    // CloseCode (see FORK.md): Move to, another project or folder.
+    if !archived && let Some(sub) = super::move_session::submenu(s, server, id) {
+        menu = menu.submenu("move", t!("closecode.session.moveTo"), sub);
+    }
     if !pinned && !archived && !id.is_empty() {
         menu = menu.submenu("sec:add", t!("rune.sections.addTo"), crate::view::sidebar::sections::session_add_to(s, uid));
     }
@@ -310,6 +314,7 @@ pub(super) fn open_session_menu(
                 !muted,
             ),
             hide if apply_hide(s, &srv, &sid, activity, hide, tx) => {}
+            mv if super::move_session::run(s, &sid, mv, tx) => {}
             section if section.starts_with("sec:") && crate::view::sidebar::sections::run_session_menu(s, &suid, section, tx) => {}
             "delete" => s.ask_delete_on(&srv, &sid),
             other => crate::session_menu::run(s, &target, other, tx),

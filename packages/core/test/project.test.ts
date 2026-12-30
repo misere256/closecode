@@ -332,6 +332,26 @@ describe("Project.remove", () => {
       expect((yield* project.list()).map((item) => item.id)).toEqual([busy])
     }),
   )
+
+  it.effect("removes every project of the same folder at once", () =>
+    Effect.gen(function* () {
+      const db = (yield* Database.Service).db
+      const project = yield* Project.Service
+      const first = Project.ID.make("prj_first")
+      const twin = Project.ID.make("prj_twin")
+      yield* db
+        .insert(ProjectTable)
+        .values([
+          { id: first, worktree: abs("/opencode-remove-twin"), sandboxes: [] },
+          { id: twin, worktree: abs("/opencode-remove-twin/"), sandboxes: [] },
+        ])
+        .run()
+
+      yield* project.remove(first)
+
+      expect(yield* project.list()).toEqual([])
+    }),
+  )
 })
 
 // Backdates every Project past the sweep's recent-activity window.

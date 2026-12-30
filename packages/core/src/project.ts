@@ -2,7 +2,7 @@ export * as Project from "./project.js"
 
 import { Cache, Context, Duration, Effect, Layer, Schedule, Schema, Scope } from "effect"
 import { ChildProcess } from "effect/process"
-import { and, asc, desc, eq, gte, isNotNull, isNull, lt, lte, ne, sql } from "drizzle-orm"
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, sql } from "drizzle-orm"
 import path, { type PlatformPath } from "path"
 import { AbsolutePath } from "./schema.js"
 import { Bus } from "./bus.js"
@@ -125,6 +125,12 @@ export interface Interface {
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/Project") {}
+
+// One spelling per folder: Windows compares paths without case and takes either slash.
+function folderKey(directory: string) {
+  const key = directory.replaceAll("\\", "/").replace(/\/+$/, "")
+  return process.platform === "win32" ? key.toLowerCase() : key
+}
 
 function fromRow(row: typeof ProjectTable.$inferSelect): Info {
   const icon =
@@ -573,15 +579,20 @@ const layer = Layer.effect(
             .get()
             .pipe(Effect.orDie)
           if (!row) return yield* new NotFoundError({ projectID })
+          // Every Project of the same folder goes with it: clients show one entry per folder, and one left behind
+          // would come back as soon as they list the projects again.
+          const ids = (yield* tx.select({ id: ProjectTable.id, worktree: ProjectTable.worktree }).from(ProjectTable).where(visibleProject).all().pipe(Effect.orDie))
+            .filter((item) => item.id === projectID || folderKey(item.worktree) === folderKey(row.worktree))
+            .map((item) => item.id)
           const used = yield* tx
             .select({ count: sql<number>`count(*)` })
             .from(SessionTable)
-            .where(eq(SessionTable.project_id, projectID))
+            .where(inArray(SessionTable.project_id, ids))
             .get()
             .pipe(Effect.orDie)
           if (used && used.count > 0) return yield* new InUseError({ projectID, sessions: used.count })
-          // Its worktrees, directories, permissions and secrets go with it (ON DELETE CASCADE).
-          yield* tx.delete(ProjectTable).where(eq(ProjectTable.id, projectID)).run().pipe(Effect.orDie)
+          // Their worktrees, directories, permissions and secrets go with them (ON DELETE CASCADE).
+          yield* tx.delete(ProjectTable).where(inArray(ProjectTable.id, ids)).run().pipe(Effect.orDie)
           return fromRow(row)
         }),
       ).pipe(Effect.catchTag("SqlError", Effect.die))

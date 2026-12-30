@@ -1,7 +1,7 @@
 //! Settings › Projects (`settings/workspaces/projects.tsx`, `project-row.tsx`): the server's
-//! projects, the ones in use first, the rest under a fold (Other projects, with their count);
-//! Add project; a search once there are more than seven or any others; each row with its avatar,
-//! name and ⋯ menu (Add project, Reveal in the file manager).
+//! projects in one list, the ones in use first (CloseCode: no Other projects fold); Add project; a
+//! search once there are more than seven; each row with its avatar, name and ⋯ menu (Rename, Reveal
+//! in the file manager, Remove project).
 
 use std::borrow::Cow;
 
@@ -29,8 +29,6 @@ const FOLD: TextStyle = TextStyle::new(13.0, 530.0).lh(16.0);
 #[derive(Default)]
 pub struct State {
     pub filter: TextEdit,
-    /// Other projects unfolded.
-    pub others: bool,
 }
 
 fn folder_name_str(dir: &str) -> &str {
@@ -59,11 +57,6 @@ fn open_add_project(s: &mut dyn SettingsHost, tx: &mut Tx) {
     s.open_project_dialog(tx);
 }
 
-fn toggle_others(s: &mut dyn SettingsHost, tx: &mut Tx) {
-    tx.instant();
-    s.settings_pages_mut().projects.others = !s.settings_pages().projects.others;
-}
-
 fn open_project_general(s: &mut dyn SettingsHost, dir: &str, tx: &mut Tx) {
     super::open_page(s, super::Page::Project(dir.to_owned(), super::project::Tab::General), tx);
 }
@@ -77,22 +70,20 @@ fn rename_key(s: &mut dyn SettingsHost, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-/// Whether the Projects filter search bar is visible (more than 7 projects or any "other" projects).
+/// Whether the Projects filter search bar is visible (more than 7 projects).
 pub(crate) fn searchable(s: &dyn SettingsHost) -> bool {
-    let used = s.used_projects();
-    let others = s.other_projects();
-    used.len() + others.len() > 7 || !others.is_empty()
+    s.used_projects().len() + s.other_projects().len() > 7
 }
 
 pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
-    let used = s.used_projects();
-    let others = s.other_projects();
-    let searchable = used.len() + others.len() > 7 || !others.is_empty();
+    // CloseCode (see FORK.md): one list, the ones in use first. Other projects, a fold of the server's projects no
+    // window used lately, read as a second kind of project; Remove project takes one off the server instead.
+    let all: Vec<&Project> = s.used_projects().into_iter().chain(s.other_projects()).collect();
+    let searchable = all.len() > 7;
     let query = if searchable { lower_query(s.settings_pages().projects.filter.text.trim()) } else { Cow::Borrowed("") };
     let hit = |x: &&Project| query.is_empty() || contains_fold(name_str(x), &query) || contains_fold(&x.directory, &query);
-    let added: Vec<&Project> = used.iter().copied().filter(hit).collect();
-    let rest: Vec<&Project> = others.iter().copied().filter(hit).collect();
-    let add = (!(used.is_empty() && others.is_empty()))
+    let shown: Vec<&Project> = all.iter().copied().filter(hit).collect();
+    let add = (!all.is_empty())
         .then(|| ghost_button::<H>(p, "settings-add-project", t!("home.project.add"), Some(&ic::PLUS), true, true, open_add_project));
     let actions = match (add, super::servers::switcher(s, p)) {
         (Some(a), Some(sw)) => Some(row().gap(8.0).center_y().child(a).child(sw)),
@@ -102,26 +93,12 @@ pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
     if searchable {
         head = head.child(filter_field::<H>(p, "settings-projects-search", t!("settings.projects.search.placeholder"), &s.settings_pages().projects.filter, |st| &mut st.projects.filter));
     }
-    let body = if used.is_empty() && others.is_empty() {
+    let body = if all.is_empty() {
         empty::<H>(p)
-    } else if added.is_empty() && rest.is_empty() {
+    } else if shown.is_empty() {
         tab_no_results(p, "settings-projects-empty", &query)
     } else {
-        let mut list = col().key("settings-projects").w_full().gap(12.0);
-        if !added.is_empty() {
-            list = list.child(project_list(s, p, "settings-project-list", &added, false));
-        }
-        if !rest.is_empty() {
-            if query.is_empty() {
-                list = list.child(crate::count_fold_trigger::<H>(p, "settings-projects-others", t!("settings.projects.other"), others.len(), s.settings_pages().projects.others, toggle_others));
-            } else {
-                list = list.child(text(t!("settings.projects.other")).font(FOLD).color(p.muted));
-            }
-            if s.settings_pages().projects.others || !query.is_empty() {
-                list = list.child(project_list(s, p, "settings-other-project-list", &rest, true));
-            }
-        }
-        list
+        col().key("settings-projects").w_full().child(project_list(s, p, "settings-project-list", &shown, false))
     };
     // CloseCode (see FORK.md): what concerns every project stands under them: their workspaces, then Import.
     let workspaces = widgets::button(t!("common.open"), ButtonVariant::Neutral)
