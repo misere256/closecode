@@ -606,6 +606,8 @@ pub fn run_native() {
         return launch::trace::finish(0);
     }
     storage::claimed();
+    #[cfg(windows)]
+    workspace::system::computer_use::start();
     #[cfg(feature = "frame-profile")]
     if flag("--profile-tabs") {
         tab_profile::run();

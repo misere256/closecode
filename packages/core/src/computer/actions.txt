@@ -10,4 +10,4 @@ Give a list of `actions`, run in order. It stops at the first one that fails, an
 - Never type passwords, card numbers, codes or keys, never trade or move money, never solve a CAPTCHA. Ask the user to do it.
 - Don't click links in emails and messages: open the address with the browser tools once you have checked it.
 - The user cannot freely use their computer while you hold it. As soon as you are done on screen, end with `release` (for example `screenshot` then `release`), before you go on with other work or write your answer. Your next action takes the computer again; start it with a screenshot.
-- The user sees a notice during all this and can press Escape to stop you. If they do, stop and ask what they want.
+- The user sees a frame and a notice on screen during all this, which your screenshots leave out, and can press Escape to stop you. If they do, stop and ask what they want.

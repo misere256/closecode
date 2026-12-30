@@ -25,8 +25,8 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{BOOL, HSTRING, Interface, PCWSTR, PWSTR, w};
 
 use crate::display::{self, Display};
+use crate::input;
 use crate::requests::{Outcome, pause};
-use crate::{input, notice};
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Access {
@@ -228,12 +228,14 @@ fn product(path: &str) -> Option<String> {
     (!text.is_empty()).then_some(text)
 }
 
-/// The visible top-level windows, front to back, with the area each covers.
+/// The visible top-level windows, front to back, with the area each covers. Not CloseCode's while it is [`aside`]: a
+/// screenshot shows what is behind it.
 pub fn windows() -> Vec<(HWND, RECT)> {
     let mut found: Vec<HWND> = Vec::new();
     let _ = unsafe { EnumWindows(Some(collect), LPARAM(&raw mut found as isize)) };
     found
         .into_iter()
+        .filter(|window| !aside(*window))
         .filter_map(|window| area(window).map(|area| (window, area)))
         .collect()
 }
@@ -245,10 +247,7 @@ unsafe extern "system" fn collect(window: HWND, found: LPARAM) -> BOOL {
 
 /// What a window covers, or nothing for one that shows nothing or lets clicks through.
 fn area(window: HWND) -> Option<RECT> {
-    if window == notice::window()
-        || !unsafe { IsWindowVisible(window) }.as_bool()
-        || unsafe { IsIconic(window) }.as_bool()
-    {
+    if !unsafe { IsWindowVisible(window) }.as_bool() || unsafe { IsIconic(window) }.as_bool() {
         return None;
     }
     let style = WINDOW_EX_STYLE(unsafe { GetWindowLongPtrW(window, GWL_EXSTYLE) } as u32);
@@ -423,15 +422,24 @@ pub fn windows_of(id: &str) -> Vec<HWND> {
         .collect()
 }
 
+/// Whether this is CloseCode's window, shrunk while the agent has the mouse: the app takes it out of screenshots.
+pub fn aside(window: HWND) -> bool {
+    let mut affinity = 0;
+    unsafe { GetWindowDisplayAffinity(window, &raw mut affinity) }.is_ok()
+        && affinity == WDA_EXCLUDEFROMCAPTURE.0
+        && of(window).is_some_and(|app| ours(&app))
+}
+
+fn ours(app: &App) -> bool {
+    ["opencode-desktop.exe", "closecode.exe"].contains(&app.program.as_str())
+}
+
 /// CloseCode's own window: the front one, else a minimized one.
 pub fn closecode() -> Option<HWND> {
     let mut found: Vec<HWND> = Vec::new();
     let _ = unsafe { EnumWindows(Some(collect), LPARAM(&raw mut found as isize)) };
     let own = |window: &HWND| {
-        (unsafe { GetWindowTextLengthW(*window) }) > 0
-            && of(*window).is_some_and(|app| {
-                ["opencode-desktop.exe", "closecode.exe"].contains(&app.program.as_str())
-            })
+        (unsafe { GetWindowTextLengthW(*window) }) > 0 && of(*window).is_some_and(|app| ours(&app))
     };
     // It also owns tiny ones that show nothing.
     let shown =

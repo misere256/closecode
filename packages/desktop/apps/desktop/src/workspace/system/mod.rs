@@ -1,5 +1,7 @@
 #[cfg(bundle_assets)]
 pub mod bundle;
+#[cfg(windows)]
+pub mod computer_use;
 pub mod crash_notice;
 pub mod deep_links;
 pub mod dirs;

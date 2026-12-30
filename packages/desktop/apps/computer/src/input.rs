@@ -11,8 +11,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::apps::{self, Access, App, Grants};
-use crate::keys;
 use crate::requests::{Outcome, pause, running};
+use crate::{keys, notice};
 
 /// When this process last sent input, to tell the user's own from it.
 static SENT: AtomicU32 = AtomicU32::new(0);
@@ -148,6 +148,7 @@ pub fn click(grants: &Grants, at: (i32, i32), kind: &str, modifiers: &str) -> Ou
     pause(40)?;
     // Moving there can have opened something else under the pointer.
     under(grants, at, Access::Full)?;
+    notice::tap();
     let (down, up, times) = match kind {
         "right_click" => (MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, 1),
         "middle_click" => (MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP, 1),

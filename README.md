@@ -68,7 +68,8 @@ The agent uses the applications you allow, one by one. It is off until you turn 
 - **In the background.** The agent works in a window behind yours, without your mouse or keyboard, so you can keep working.
   It waits for a pause in your typing before acting. An application it starts, or a dialog that opens, may show for a moment.
 - **With your mouse, if needed.** Some applications only respond to the real mouse. The agent then asks for it, and Esc
-  takes it back at once.
+  takes it back at once. Meanwhile a blue frame surrounds the screen, a ring follows the pointer, and CloseCode shrinks into
+  a corner so you can follow.
 - **On one screen.** With several screens, the agent stays on the one CloseCode is on, or on the one you choose. It moves the
   applications it uses there.
 

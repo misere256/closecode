@@ -18,7 +18,7 @@
 //!
 //! `keep` in a request is the screen the user keeps the agent on (`display.rs`): nothing is done or shown on the others.
 //!
-//! Otherwise a notice stays on screen the whole time, and only one of these runs at once in a Windows session.
+//! Otherwise the screen says so the whole time (`notice.rs`): a frame, a ring around the pointer, a banner. And only one of these runs at once in a Windows session.
 
 #![allow(
     unsafe_code,

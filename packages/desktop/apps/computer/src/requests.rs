@@ -8,7 +8,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
-use windows::Win32::System::Threading::CreateMutexW;
+use windows::Win32::System::Threading::{CreateMutexW, WaitForSingleObject};
 use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
 };
@@ -51,15 +51,20 @@ pub fn serve() {
         write(&json!({ "event": "busy" }));
         std::process::exit(3);
     }
+    // The app gives its window its size back once this is released, which Windows does however the process ends.
+    if let Ok(shown) = unsafe { CreateMutexW(None, false, w!("Local\\CloseCodeComputerShown")) } {
+        unsafe { WaitForSingleObject(shown, 500) };
+    }
     let lines = lines();
     std::thread::spawn(move || {
         let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+        notice::shrink();
         write(&json!({ "event": "ready" }));
         let mut view = None;
         answer(lines, |request| handle(request, &mut view));
         std::process::exit(0);
     });
-    // The keyboard hook and the notice live on this thread, which must keep taking messages.
+    // The keyboard hook and what shows the user that the agent has the mouse live on this thread, which must keep taking messages.
     notice::run();
 }
 
@@ -116,6 +121,7 @@ fn handle(request: &Value, view: &mut Option<screen::View>) -> Outcome<Value> {
     screen::unlocked()?;
     let keep = display::kept(&request["keep"]);
     let keep = keep.as_ref();
+    keep.into_iter().for_each(notice::follow);
     match op {
         "screenshot" => {
             let (shot, next) = screen::capture(&grants, request["display"].as_u64(), keep)?;
@@ -145,13 +151,17 @@ fn handle(request: &Value, view: &mut Option<screen::View>) -> Outcome<Value> {
         _ => {}
     }
     input::yield_to_user()?;
-    let point = |x: &str, y: &str| -> Outcome<(i32, i32)> {
+    let place = |x: &str, y: &str| -> Outcome<(i32, i32)> {
         let read = |name: &str| {
             request[name]
                 .as_f64()
                 .ok_or_else(|| format!("{op} needs {name}"))
         };
         seen(view, keep)?.to_screen(read(x)?, read(y)?)
+    };
+    let point = || {
+        let at = place("x", "y")?;
+        notice::clear(&[at], keep).map(|()| at)
     };
     let modifiers = request["modifiers"].as_str().unwrap_or_default();
     if let ("type" | "key", Some(display)) = (op, keep) {
@@ -161,16 +171,20 @@ fn handle(request: &Value, view: &mut Option<screen::View>) -> Outcome<Value> {
         }
     }
     match op {
-        "mouse_move" => input::move_to(&grants, point("x", "y")?)?,
+        "mouse_move" => input::move_to(&grants, point()?)?,
         "left_click" | "right_click" | "middle_click" | "double_click" | "triple_click" => {
-            input::click(&grants, point("x", "y")?, op, modifiers)?;
+            input::click(&grants, point()?, op, modifiers)?;
         }
-        "left_click_drag" => input::drag(&grants, point("start_x", "start_y")?, point("x", "y")?)?,
+        "left_click_drag" => {
+            let (from, to) = (place("start_x", "start_y")?, place("x", "y")?);
+            notice::clear(&[from, to], keep)?;
+            input::drag(&grants, from, to)?;
+        }
         "scroll" => {
             let ticks = request["amount"].as_i64().unwrap_or(3).clamp(1, 50) as i32;
             input::scroll(
                 &grants,
-                point("x", "y")?,
+                point()?,
                 request["direction"].as_str().unwrap_or("down"),
                 ticks,
             )?;

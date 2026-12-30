@@ -12,7 +12,7 @@ use crate::apps;
 pub struct Display {
     pub area: RECT,
     /// The area without the taskbar.
-    work: RECT,
+    pub work: RECT,
     primary: bool,
 }
 
