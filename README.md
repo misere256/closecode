@@ -23,10 +23,17 @@ for everything else, see the [OpenCode docs](https://opencode.ai/docs).
 
 - **One account per conversation.** Pick it next to the prompt and change it at any time: the history stays with the
   conversation.
-- **Automatic rotation.** When an account reaches its limit, the next one on your list continues the work, with the model
-  and reasoning level you chose for it. With rotation off, CloseCode asks you which account takes over.
+- **Automatic rotation, in your order.** When an account reaches its limit, the next free one on your list continues the
+  work: another subscription of the same provider, an API key, or another provider. The conversation keeps its history, and
+  its model too within the same provider; for another provider, you choose the model and reasoning level. With rotation
+  off, CloseCode asks you which account takes over.
+- **Fewer tokens spent on a switch.** A new account has nothing cached, so it normally reads the whole conversation again
+  once. If CloseCode already has a summary ready, the new account starts from it and the latest messages instead. The
+  conversation then stays there while it is cached, rather than going back and forth.
+- **Summarize before changing accounts.** Optional, off by default: when an account has used 90% of its limit, a long
+  conversation is summarized ahead of the switch. It saves the most tokens, but older details can be lost.
 - **Resume at reset.** If no account is free, choose the subscription to wait for. The work starts again by itself when its
-  limit resets, as long as CloseCode is running and the computer is awake.
+  limit resets, as long as CloseCode is running and the computer is awake. By default, the screen stays on during tasks.
 - **Usage at a glance.** The sidebar shows how much of each account's limits is used, or its remaining balance.
 - **API providers without a config file.** Add any OpenAI- or Anthropic-compatible service from the Accounts page.
   A project can declare its own providers, but never change yours.
@@ -69,7 +76,7 @@ The agent uses the applications you allow, one by one. It is off until you turn 
   It waits for a pause in your typing before acting. An application it starts, or a dialog that opens, may show for a moment.
 - **With your mouse, if needed.** Some applications only respond to the real mouse. The agent then asks for it, and Esc
   takes it back at once. Meanwhile a blue frame surrounds the screen, a ring follows the pointer, and CloseCode shrinks into
-  a corner so you can follow.
+  a corner, with a banner that reminds you of Esc.
 - **On one screen.** With several screens, the agent stays on the one CloseCode is on, or on the one you choose. It moves the
   applications it uses there.
 
@@ -91,8 +98,10 @@ The list of models still comes from OpenCode, once a day instead of every five m
 
 ### Projects, import and devices
 
+- **Sessions grouped by project.** The sidebar lists each project with its sessions, including the ones you have not sent
+  yet.
 - **Move a session to another project.** Its history goes with it.
-- **Remove a project from the list.** Its folder and files stay where they are.
+- **Remove a project from the list.** Its folder and files stay where they are, and adding it again brings its sessions back.
 - **Import from Claude Code and Codex.** Continue those conversations with any account, in the project you choose.
 - **Paired devices.** See every phone or browser connected to CloseCode and disconnect each one separately.
 - **Notifications in the web app.** Add it to your iPhone's home screen to know when a session finishes or needs you.

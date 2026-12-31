@@ -299,7 +299,7 @@ neuve ; il porte surtout sur les relectures de la conversation principale, donc 
   ils prennent le relais. On les réordonne par glisser-déposer ou avec les flèches ; un interrupteur par compte le
   retire de la bascule automatique (il reste choisissable dans la pastille), un menu choisit le modèle qu'il sert et son niveau de raisonnement,
   quand il relaie un autre fournisseur, et un interrupteur général coupe la rotation : CloseCode demande alors quel compte prend la suite. Chaque changement est
-  enregistré aussitôt. « Répartir les agents sur plusieurs comptes » règle `spread`. Le bouton ⚙ d'une ligne ouvre les paramètres du compte. Commande « Comptes : ordre de rotation » dans la palette.
+  enregistré aussitôt. « Répartir les agents sur plusieurs comptes » règle `spread`, « Résumer avant de changer de compte » règle `handoff`. Le bouton ⚙ d'une ligne ouvre les paramètres du compte. Commande « Comptes : ordre de rotation » dans la palette.
 - Fournisseurs API (`providers.js`, dans Paramètres › Comptes) : ajouter, modifier ou retirer tout service qui parle l'API
   d'OpenAI (Chat Completions ou Responses) ou d'Anthropic, avec son nom, son adresse et sa clé. Commande « Ajouter un
   fournisseur API » dans la palette.
