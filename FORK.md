@@ -251,6 +251,8 @@ Plusieurs agents travaillent à une même demande sans que l'utilisateur recopie
   et n'est réveillé qu'une fois, avec un seul rapport.
 - Chaque membre est une session fille, qu'il garde d'une tâche à l'autre. Tous voient le même projet, sa mémoire et son
   `AGENTS.md`. Un fichier qu'un membre modifie est refusé aux autres jusqu'à la fin ou l'annulation de sa tâche.
+- Pas de nombre maximal de membres ; des copies d'un même agent vont jusqu'à `#99`. Restent des garde-fous : 300 tâches ouvertes,
+  et des messages entre membres limités à 5 par membre (40 au moins), pour qu'une équipe ne tourne pas en rond (`team/board.ts`).
 - L'état est dans la base de l'app. Si l'app se ferme en plein travail, les sessions reprennent au lancement suivant ;
   une tâche que plus personne ne fait est déclarée échouée après 30 secondes, et le chef reçoit son rapport.
 - L'app (`packages/desktop/plugins/team`, RPC `opencode.team`) : pastille « Équipe · 1/3 » au-dessus de la zone de saisie,
@@ -414,13 +416,13 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
 ### Organisation des Paramètres et thème
 
 - Le menu suit ce que chaque page règle, avec un titre par groupe, au lieu des moitiés « client » et « serveur »
-  d'OpenCode : Application (Préférences, Apparence, Notifications, Raccourcis), Comptes (Comptes, Modèles,
+  d'OpenCode : Application (Préférences, Apparence, Notifications, Raccourcis, Import et export), Comptes (Comptes, Modèles,
   Rôles), Agent (Personnalisation, Autorisations, Navigateur, Projets), Connexions (Appareils, Serveur), Plugins (pages de plugins que l'app ne connaît pas) et Avancé.
   `RailGroup` dans `features/settings/src/host/dto.rs`, `titled_groups` dans `shell.rs`, place des pages des plugins
   dans `plugin_pages` (`apps/desktop/src/dialogs/settings/mod.rs`).
 - Des pages de plugins sont des parties d'une autre page (`PluginPagePlace::Inside`, `pages/parts.rs`) : l'ordre des
   comptes ouvre la page Comptes, l'ancienne page Fournisseurs, et Confidentialité la finit ; Contrôle de l'ordinateur
-  finit Autorisations ; Importer finit Projets ; la liste des appareils finit Appareils (plugin `pairing`). Un lien, une
+  finit Autorisations ; l'import de conversations finit Import et export ; la liste des appareils finit Appareils (plugin `pairing`). Un lien, une
   commande ou un résultat de recherche vers une partie ouvre la page qui la contient, à sa hauteur (`parts::land`). Leur plugin reste éveillé tant qu'elle est affichée (`PARTS` dans
   `features/plugin-dormancy/src/dormant_sweep/settings.rs`). Un fournisseur déjà dans la liste des comptes n'est pas
   répété plus bas ; les autres (variables d'environnement, configuration) gardent leur section.
@@ -432,7 +434,7 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   non. Windows se verrouille quand l'écran s'éteint, et un portable en « veille moderne » peut alors suspendre les
   programmes : `keep_awake.rs` retient donc l'écran et pas seulement le système. Il remplace l'interrupteur du plugin
   `pairing`, dont l'ancien choix est repris une fois.
-- Expérimental : Rôles et Sources sont activés par défaut (`prefs.rs`) ; les onglets en veille et la nouvelle chronologie
+- Expérimental : la page Rôles est toujours affichée et Sources est activé par défaut (`prefs.rs`) ; les onglets en veille et la nouvelle chronologie
   du mode code ne sont plus proposés.
 - Les outils de développement (plugin `debug`, section Développeur, Rewind et son enregistreur, panneau de réglage de
   Rune) n'existent que dans les builds avec `debug_assertions` (`devTools` du service Diagnostics pour les plugins).
@@ -466,10 +468,32 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   proposent aussi par statut, ou sans groupe. OpenCode a ce rangement mais ne le propose plus (`GroupBy::effective`). Une session pas encore
   envoyée est en tête de son projet, ou sous « Aucun projet » en bas de la liste (`navigation/drafts.rs`) ; OpenCode les
   met toutes au-dessus de la liste.
+- Un dossier, un projet. OpenCode crée un second projet quand un dossier devient un dépôt ou reçoit un remote : le nouveau
+  reprend le nom, l'icône, la couleur et les commandes de l'ancien, archivé s'il n'a pas de session (`replaceTwins`,
+  `packages/core/src/project.ts`). La barre latérale réunit ceux qui restent (`shell/navigation/source/twins.rs`).
+- Une session « Aucun projet » garde son dossier à elle, même quand le dossier personnel est ouvert comme projet. Le dossier de
+  config, où le serveur s'occupe des comptes, n'est plus ajouté aux projets (`packages/core/src/location.ts`).
+
+### Import et export de la configuration (plugin `packages/desktop/plugins/backup`)
+
+- Paramètres › Import et export enregistre dans un seul fichier JSON (`format: "closecode-config"`) ce qui est commun à tous les
+  projets, ou ce qui est propre à un projet : instructions, agents, skills, commandes, mémoire, serveurs MCP, plugins,
+  fournisseurs API, thèmes, autres réglages du fichier de config, et préférences de l'app. Chaque élément se coche.
+- Les comptes et les conversations n'y sont jamais. Les clés sont remplacées par `<SECRET>`, sauf si l'on choisit de les
+  inclure ; à l'import, celles de cet ordinateur restent en place. Les fichiers de plus de 10 Mo, `node_modules` et `.git`
+  sont laissés de côté. L'acceptation automatique et ce qui dépend de l'ordinateur ne sont pas exportés
+  (`features/settings/src/portable.rs`).
+- L'import montre d'abord ce qui est nouveau, différent, identique ou refusé, et demande confirmation avant de remplacer
+  quelque chose ou d'ajouter un programme qui se lancera. Ce qu'il remplace est gardé, clés comprises, dans
+  `<data>/backups/config-<date>.json` (un fichier d'import comme les autres) ; pas les préférences de l'app.
+- Serveur : `packages/core/src/customize/transfer.ts`, routes `transfer`, `export` et `import` sous
+  `/api/experimental/customize`. Un chemin qui sortirait de son dossier est refusé. Test : `customize-transfer.test.ts`.
+- Contrat des plugins : `App.Preferences`, `App.SetPreferences`, `Workspace.PickTextAsync`. Un navigateur ne peut pas choisir le
+  fichier : l'import demande l'app de bureau, et l'export y va dans les téléchargements.
 
 ### Transfert de conversations (Claude Code, Codex)
 
-- Paramètres › Projets › Importer (plugin `packages/desktop/plugins/transfer`, commande « Importer des
+- Paramètres › Import et export (plugin `packages/desktop/plugins/transfer`, commande « Importer des
   conversations… » dans la palette) liste les conversations que Claude Code (`~/.claude/projects/*/*.jsonl`, ou
   `CLAUDE_CONFIG_DIR`) et Codex (`~/.codex/sessions` et `archived_sessions`, ou `CODEX_HOME`) gardent sur l'ordinateur
   du serveur, et les importe une à une ou toutes. Une conversation importée apparaît dans la barre latérale, dans
@@ -552,7 +576,8 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
   attente), selon la cloche de chaque session. Chaque abonnement retient l'accès qui l'a créé (l'appareil, ou le mot de passe
   du serveur) : déconnecter l'appareil ou changer le mot de passe l'efface (`PushWeb.keep`). Le téléphone doit joindre le serveur par HTTPS, comme pour la PWA.
 - Approbations automatiques, comme l'« auto mode » de Claude Code et l'« auto-review » de Codex : Réglages › Autorisations
-  écrit `experimental.approvals` (`rules`, par défaut, ou `auto` ; un projet peut activer le contrôle, jamais le couper).
+  a deux réglages séparés : « Accepter automatiquement les demandes » (`auto_accept`) et « Contrôle des actions par une IA »,
+  qui écrit `experimental.approvals` (`rules`, par défaut, ou `auto` ; un projet peut activer le contrôle, jamais le couper).
   En `auto`, `Permission.assert` (`packages/core/src/permission.ts`) soumet à une IA chaque action que seule une règle
   générale autorise. `packages/core/src/permission/review.ts` dit lesquelles : ni les lectures, ni les fichiers du projet, ni
   les commandes connues pour ne faire que lire ; une règle précise ou un « Toujours autoriser » dispense aussi du contrôle, et
@@ -636,8 +661,11 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
 
 - **Programmes d'un projet, sur accord** (`packages/core/src/config/trust.ts`, plugin `sandbox/trust.js`) : OpenCode exécute dès
   l'ouverture les extensions d'un dépôt (`.opencode/plugins`, `plugins`), ses serveurs MCP et les commandes de sa config
-  (`shell`, formateurs, `identities` de type `command`). CloseCode les retient jusqu'à une réponse, demandée une fois par
-  projet et modifiable dans Paramètres › Autorisations (`/api/experimental/customize/trust`).
+  (`shell`, formateurs, `identities` de type `command`). CloseCode les retient jusqu'à une réponse, demandée à
+  l'ouverture du projet. Chaque programme a son interrupteur, dans la question puis dans les réglages du projet, onglet
+  Autorisations (`/api/experimental/customize/trust`, clés `off` : `plugin:…`, `server:…`, `command:…`).
+  - Le plugin dort au démarrage : la première fois qu'un projet s'affiche, l'app le réveille pour qu'il pose la question
+    (`plugin_host/runtime/project_wakes.rs`).
   - La réponse vaut pour le dossier principal du dépôt, donc aussi ses worktrees et ce qu'un `git pull` y ajoute. Elle est
     dans les données de l'app (`project-trust.json`), jamais dans le dépôt. Un fichier illisible fait reposer la question.
   - Ce que l'utilisateur ajoute lui-même à un projet depuis les Paramètres ne pose pas la question. Le dossier personnel et la

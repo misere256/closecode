@@ -61,7 +61,7 @@ for everything else, see the [OpenCode docs](https://opencode.ai/docs).
 - **Automatic approvals.** An AI reviews the agent's actions and asks you only about the ones it finds risky, with the
   reason. It can be wrong.
 - **Project programs on approval.** The plugins, MCP servers and commands a repository starts by itself wait for your
-  permission, asked once per project.
+  permission, asked when the project opens. You can allow them one by one.
 - **Windows sandbox.** The agent's commands write only where you allow it. It does not block deletions.
 - **An access level per application.** For computer use, choose between no access, read only and full access, by kind of
   application or one by one. Browsers, terminals and code editors start read only; password managers and Windows security
@@ -102,6 +102,8 @@ The list of models still comes from OpenCode, once a day instead of every five m
   yet.
 - **Move a session to another project.** Its history goes with it.
 - **Remove a project from the list.** Its folder and files stay where they are, and adding it again brings its sessions back.
+- **Export and import your setup.** Agents, skills, commands, MCP servers, memory, plugins and settings go in one file: all of
+  them or only those you pick. Accounts are never included, and keys only if you ask. Importing shows what would change first.
 - **Import from Claude Code and Codex.** Continue those conversations with any account, in the project you choose.
 - **Paired devices.** See every phone or browser connected to CloseCode and disconnect each one separately.
 - **Notifications in the web app.** Add it to your iPhone's home screen to know when a session finishes or needs you.
