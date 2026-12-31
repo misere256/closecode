@@ -76,6 +76,8 @@
   "rotationEnabledDescription": "Activée : quand un compte atteint sa limite, la session continue seule sur le compte suivant de la liste. Désactivée : CloseCode vous demande si vous voulez reprendre la tâche avec un autre compte, et lequel.",
   "rotationSpread": "Répartir les agents sur plusieurs comptes",
   "rotationSpreadDescription": "Quand plusieurs agents travaillent en même temps, chacun prend le compte le moins chargé du même fournisseur : ils avancent sans se gêner et les limites arrivent plus tard. Désactivé : ils partagent le compte de la conversation.",
+  "rotationHandoff": "Résumer avant de changer de compte",
+  "rotationHandoffDescription": "Quand un compte approche de sa limite, une longue conversation est résumée à l'avance. Le compte suivant lit ce résumé et les derniers messages au lieu de tout l'historique : bien moins de tokens, mais des détails anciens peuvent se perdre.",
   "rotationOrder": "Ordre de passage",
   "modelLatest": "{{model}} (dernière)",
   "reasoningDefault": "Par défaut",

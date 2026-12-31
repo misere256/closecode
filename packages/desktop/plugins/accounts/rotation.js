@@ -425,6 +425,20 @@ module.exports = function install(env) {
                         onChange: (event) => task.spawn(() => save({ spread: event != null && event.checked === true })),
                     }),
                 ),
+                ui.settingsRow(
+                    {
+                        id: "rotation-handoff",
+                        title: I18n.T("rotationHandoff"),
+                        description: I18n.T("rotationHandoffDescription"),
+                    },
+                    ui.switch({
+                        key: "rotation-handoff-switch",
+                        label: I18n.T("rotationHandoff"),
+                        checked: info.handoff === true,
+                        disabled: store.saving,
+                        onChange: (event) => task.spawn(() => save({ handoff: event != null && event.checked === true })),
+                    }),
+                ),
             ]),
             ui.col({ key: "rotation-order", w: "full", gap: 12 }, [
                 ui.row({ key: "rotation-toolbar", w: "full", gap: 8, align: "center" }, [

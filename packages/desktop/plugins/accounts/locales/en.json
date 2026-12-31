@@ -76,6 +76,8 @@
   "rotationEnabledDescription": "On: when an account reaches its limit, the session continues by itself on the next account of the list. Off: CloseCode asks whether to go on with another account, and which one.",
   "rotationSpread": "Spread agents over several accounts",
   "rotationSpreadDescription": "When several agents work at once, each takes the least used account of the same provider: they don't slow each other down and limits come later. Off: they share the conversation's account.",
+  "rotationHandoff": "Summarize before changing accounts",
+  "rotationHandoffDescription": "When an account nears its limit, a long conversation is summarized ahead of time. The next account reads that summary and the latest messages instead of the whole history: far fewer tokens, but older details can be lost.",
   "rotationOrder": "Order",
   "modelLatest": "{{model}} (latest)",
   "reasoningDefault": "Default",
