@@ -474,22 +474,29 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
 - Une session « Aucun projet » garde son dossier à elle, même quand le dossier personnel est ouvert comme projet. Le dossier de
   config, où le serveur s'occupe des comptes, n'est plus ajouté aux projets (`packages/core/src/location.ts`).
 
-### Import et export de la configuration (plugin `packages/desktop/plugins/backup`)
+### Import et export (plugin `packages/desktop/plugins/backup`)
 
-- Paramètres › Import et export enregistre dans un seul fichier JSON (`format: "closecode-config"`) ce qui est commun à tous les
-  projets, ou ce qui est propre à un projet : instructions, agents, skills, commandes, mémoire, serveurs MCP, plugins,
-  fournisseurs API, thèmes, autres réglages du fichier de config, et préférences de l'app. Chaque élément se coche.
-- Les comptes et les conversations n'y sont jamais. Les clés sont remplacées par `<SECRET>`, sauf si l'on choisit de les
-  inclure ; à l'import, celles de cet ordinateur restent en place. Les fichiers de plus de 10 Mo, `node_modules` et `.git`
-  sont laissés de côté. L'acceptation automatique et ce qui dépend de l'ordinateur ne sont pas exportés
-  (`features/settings/src/portable.rs`).
-- L'import montre d'abord ce qui est nouveau, différent, identique ou refusé, et demande confirmation avant de remplacer
-  quelque chose ou d'ajouter un programme qui se lancera. Ce qu'il remplace est gardé, clés comprises, dans
-  `<data>/backups/config-<date>.json` (un fichier d'import comme les autres) ; pas les préférences de l'app.
-- Serveur : `packages/core/src/customize/transfer.ts`, routes `transfer`, `export` et `import` sous
-  `/api/experimental/customize`. Un chemin qui sortirait de son dossier est refusé. Test : `customize-transfer.test.ts`.
-- Contrat des plugins : `App.Preferences`, `App.SetPreferences`, `Workspace.PickTextAsync`. Un navigateur ne peut pas choisir le
-  fichier : l'import demande l'app de bureau, et l'export y va dans les téléchargements.
+- Paramètres › Import et export met dans un seul fichier `.closecode` tout ce qui n'est pas un compte connecté : projets complets
+  (sessions, fichiers, réglages, automatisations, autorisations accordées), sessions sans projet, configuration commune
+  (instructions, agents, skills, commandes, mémoire, serveurs MCP, plugins, fournisseurs API, thèmes, autres réglages) et préférences
+  de l'app. En choisissant un projet, on coche ses sessions une par une. Les sous-agents suivent leur session.
+- Jamais dans le fichier : les comptes, l'acceptation automatique et ce qui dépend de l'ordinateur
+  (`features/settings/src/portable.rs`), l'historique Git, ce que Git ignore, les fichiers de plus de 200 Mo, les pages
+  publiées et les instantanés. Sans « Inclure les clés », les clés de la configuration deviennent `<SECRET>` et les
+  secrets, les `.env` et les `opencode.json` de sous-dossiers qui déclarent des serveurs, plugins ou fournisseurs restent dehors.
+- L'import montre d'abord ce qui est nouveau, différent ou déjà là, et demande confirmation avant de remplacer quelque
+  chose ou d'ajouter un programme. Une session ou un fichier déjà présent n'est jamais écrasé. Un élément de configuration
+  remplacé est gardé, clés comprises, dans `<data>/backups/config-<date>.json`, qui s'importe aussi. Les automatisations arrivent en
+  pause, une session perd ses accords « toujours autoriser », et un projet passe par la question de confiance.
+- Un projet va dans le même dossier s'il existe, sinon dans le projet du même nom, sinon dans `~/CloseCode/<nom>` ; un bouton
+  le change. Pour garder l'historique Git : cloner d'abord le dépôt, puis importer dans ce dossier.
+- Serveur : `packages/core/src/archive.ts`, `archive/file.ts` (gzip d'un enregistrement JSON par ligne, lu et écrit au fil de l'eau ;
+  une ligne `end` prouve que le fichier est entier), `archive/folder.ts` (fichiers, chemins refusés) et `customize/transfer.ts`
+  (configuration). Routes `/api/experimental/archive` : liste, `export`, `open`, `import`, et `job` pour suivre le travail en cours, un
+  à la fois. Tests : `archive.test.ts`, `customize-transfer.test.ts`.
+- Le fichier est lu et écrit par le serveur. Avec un serveur distant ou dans un navigateur, l'export va dans les
+  téléchargements de l'ordinateur du serveur, et l'import demande le chemin du fichier.
+- Contrat des plugins : `App.Preferences`, `App.SetPreferences` (`Workspace.PickTextAsync` ne sert plus à cette page).
 
 ### Transfert de conversations (Claude Code, Codex)
 

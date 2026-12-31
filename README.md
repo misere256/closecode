@@ -102,8 +102,9 @@ The list of models still comes from OpenCode, once a day instead of every five m
   yet.
 - **Move a session to another project.** Its history goes with it.
 - **Remove a project from the list.** Its folder and files stay where they are, and adding it again brings its sessions back.
-- **Export and import your setup.** Agents, skills, commands, MCP servers, memory, plugins and settings go in one file: all of
-  them or only those you pick. Accounts are never included, and keys only if you ask. Importing shows what would change first.
+- **Export and import everything.** Whole projects with their sessions and files, single sessions, agents, skills, MCP servers,
+  memory and settings go in one file: all of them or only those you pick. Connected accounts are never included, and keys only if
+  you ask. Importing shows what would change first, and never overwrites a session or a file you have.
 - **Import from Claude Code and Codex.** Continue those conversations with any account, in the project you choose.
 - **Paired devices.** See every phone or browser connected to CloseCode and disconnect each one separately.
 - **Notifications in the web app.** Add it to your iPhone's home screen to know when a session finishes or needs you.
