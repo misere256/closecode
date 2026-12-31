@@ -74,6 +74,8 @@ describe("TeamBoard", () => {
     expect(seen(TeamBoard.idle(team, "designer", done("a")))).toEqual(["task designer b"])
     expect(TeamBoard.find(team, "designer#2")).toMatchObject({ agent: "designer", name: "Designer 2" })
     expect(TeamBoard.enlist(team, "cook", agents)).toContain('No member is called "cook"')
+    // As many as the work needs.
+    for (let copy = 3; copy <= 40; copy++) expect(TeamBoard.enlist(team, `designer#${copy}`, agents)).toBeUndefined()
   })
 
   test("routes a question and its answer without the lead, and only then ends the task", () => {

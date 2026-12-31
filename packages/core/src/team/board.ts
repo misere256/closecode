@@ -13,12 +13,12 @@ import { Team } from "@opencode/schema/team"
 export const RESULT_CHARS = 3_000
 /** What the user's request keeps when it is passed on. */
 export const REQUEST_CHARS = 4_000
-/** Messages the members can send for one request of the user, so two of them can't talk forever. */
+/** Messages the members can send for one request of the user, so two of them can't talk forever. A large team has more. */
 export const MAX_MESSAGES = 40
-export const MAX_MEMBERS = 12
-const MAX_OPEN_TASKS = 30
-/** Ended tasks and messages kept for the app and for `read`. */
-const MAX_KEPT = 60
+const MESSAGES_PER_MEMBER = 5
+const MAX_OPEN_TASKS = 300
+/** Tasks and messages kept for the app and for `read`. */
+const MAX_KEPT = 120
 /** What the board keeps of a result, for `read`. */
 const KEPT_CHARS = 20_000
 
@@ -149,11 +149,10 @@ export const enlist = (
   agents: ReadonlyArray<{ readonly id: string; readonly name: string }>,
 ): string | undefined => {
   if (find(board, to)) return undefined
-  const [, id, copy] = /^(.*?)(?:#([2-9]))?$/.exec(to) ?? []
+  const [, id, copy] = /^(.*?)(?:#([2-9]|[1-9]\d))?$/.exec(to) ?? []
   const agent = agents.find((item) => item.id === id)
   if (!agent)
     return `No member is called "${to}". Members: ${[leadOf(board).id, ...agents.map((item) => item.id)].join(", ")}.`
-  if (board.members.length >= MAX_MEMBERS) return `A team has ${MAX_MEMBERS} members at most.`
   board.members.push({
     id: to,
     agent: agent.id,
@@ -257,7 +256,7 @@ export const send = (
   const from = mutable(board, message.from)
   const to = mutable(board, message.to)
   if (from === to) return { refused: "You can't write to yourself." }
-  if (!from.lead && board.sent >= MAX_MESSAGES)
+  if (!from.lead && board.sent >= Math.max(MAX_MESSAGES, board.members.length * MESSAGES_PER_MEMBER))
     return {
       refused:
         "The team used up its messages for this request. Finish with what you have, and name what is left open in your result.",
