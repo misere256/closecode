@@ -86,7 +86,7 @@ export async function imported(
   if (!input.apply) return { entries: found.map((item) => item.entry) }
 
   const replaced = found.flatMap((item) => (item.entry.status === "different" && item.current ? [item.current] : []))
-  const backup = replaced.length > 0 ? await save(backups, input.scope, replaced) : undefined
+  const backup = replaced.length > 0 ? await save(backups, input.scope, replaced, input.scope === "project" ? roots.project : undefined) : undefined
   const changes = found.filter((item) => item.entry.status === "new" || item.entry.status === "different")
   const config = changes.filter((item) => inConfig(item.item))
   const failures = new Map<Item, string>()
@@ -119,14 +119,14 @@ const key = (item: { kind: string; name: string }) => `${item.kind}:${item.name}
 /** Whether the item is an entry of the config file; the others are files. */
 const inConfig = (item: Item) => item.files === undefined
 
-async function save(directory: string, scope: Schema.Scope, items: Item[]) {
+async function save(directory: string, scope: Schema.Scope, items: Item[], project?: string) {
   const now = new Date()
-  const file = path.join(directory, `config-${now.toISOString().replace(/[:.]/g, "-")}.json`)
+  const file = path.join(directory, `config-${now.toISOString().replace(/[:.]/g, "-")}-${crypto.randomUUID().slice(0, 4)}.json`)
   await mkdir(directory, { recursive: true })
   // It has the keys the config file had: only the user can read it.
   await writeFile(
     file,
-    JSON.stringify({ format: "closecode-config", version: 1, created: now.toISOString(), scope, items }, null, 2),
+    JSON.stringify({ format: "closecode-config", version: 1, created: now.toISOString(), scope, project, items }, null, 2),
     { mode: 0o600 },
   )
   return file

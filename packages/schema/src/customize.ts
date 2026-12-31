@@ -261,26 +261,3 @@ export const TransferEntry = Schema.Struct({
   error: optional(Schema.String),
 }).annotate({ identifier: "Customize.TransferEntry" })
 export interface TransferEntry extends Schema.Schema.Type<typeof TransferEntry> {}
-
-const TransferRef = Schema.Struct({ kind: TransferKind, name: Schema.String })
-export const ExportInput = Schema.Struct({
-  scope: Scope,
-  /** The items to export; unset, all of them. */
-  items: optional(Schema.Array(TransferRef)),
-  /** Keep the keys and passwords the config file holds; otherwise `<SECRET>` takes their place. */
-  secrets: optional(Schema.Boolean),
-})
-export const Exported = Schema.Struct({
-  items: Schema.Array(TransferItem),
-}).annotate({ identifier: "Customize.Exported" })
-export const TransferList = Schema.Struct({
-  entries: Schema.Array(TransferEntry),
-  /** On import, the file that keeps what was replaced. */
-  backup: optional(Schema.String),
-}).annotate({ identifier: "Customize.TransferList" })
-export const ImportInput = Schema.Struct({
-  scope: Scope,
-  items: Schema.Array(TransferItem),
-  /** Write the items; otherwise only say what each would change. */
-  apply: Schema.Boolean,
-})

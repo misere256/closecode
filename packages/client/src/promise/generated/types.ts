@@ -382,6 +382,52 @@ export type ProjectTime = { created: number; updated: number; active: number; ar
 
 export type SessionExternalSource = "claude-code" | "codex"
 
+export type ArchiveEntry = {
+  kind:
+    | "instructions"
+    | "agent"
+    | "skill"
+    | "command"
+    | "memory"
+    | "server"
+    | "plugin"
+    | "provider"
+    | "setting"
+    | "theme"
+    | "project"
+    | "session"
+    | "automation"
+    | "permission"
+    | "secret"
+    | "startup"
+    | "files"
+  name: string
+  title?: string
+  detail: string
+  runs: boolean
+  secrets: boolean
+  status?: "new" | "same" | "different" | "failed"
+  error?: string
+  updated?: number | "Infinity" | "-Infinity" | "NaN"
+  sessions?: number | "Infinity" | "-Infinity" | "NaN"
+  files?: number | "Infinity" | "-Infinity" | "NaN"
+  bytes?: number | "Infinity" | "-Infinity" | "NaN"
+}
+
+export type ArchiveJob = {
+  id: string
+  type: "export" | "import"
+  status: "running" | "done" | "failed"
+  done: number | "Infinity" | "-Infinity" | "NaN"
+  total: number | "Infinity" | "-Infinity" | "NaN"
+  error?: string
+  path?: string
+  failed: Array<{ name: string; error: string }>
+  missing: Array<string>
+  skipped: number | "Infinity" | "-Infinity" | "NaN"
+  backups: Array<string>
+}
+
 export type PairedDevice = {
   id: string
   userAgent?: string | undefined
@@ -606,28 +652,6 @@ export type CustomizeProvider = {
   discovers: boolean
   fileKey: boolean
 }
-
-export type CustomizeTransferEntry = {
-  kind:
-    | "instructions"
-    | "agent"
-    | "skill"
-    | "command"
-    | "memory"
-    | "server"
-    | "plugin"
-    | "provider"
-    | "setting"
-    | "theme"
-  name: string
-  detail: string
-  runs: boolean
-  secrets: boolean
-  status?: "new" | "same" | "different" | "failed"
-  error?: string
-}
-
-export type CustomizeTransferFile = { path: string; binary?: boolean; content: string }
 
 export type CustomizeTrust = {
   project: string
@@ -1219,6 +1243,17 @@ export type SessionExternalEntry = {
   sessionID?: SessionID
 }
 
+export type ArchiveList = { entries: Array<ArchiveEntry>; folder: string }
+
+export type ArchiveOpenedProject = {
+  key: string
+  name: string
+  source: string
+  target: string
+  known: boolean
+  entries: Array<ArchiveEntry>
+}
+
 export type PermissionRequest = {
   id: PermissionID
   sessionID: SessionID
@@ -1496,25 +1531,6 @@ export type ConfigExperimentalComputerLevels = {
 export type ComputerApp = { id: string; name: string; level: ConfigExperimentalComputerLevel }
 
 export type CustomizeMemory = { scope: "global" | "project"; directory: string; notes: Array<CustomizeNote> }
-
-export type CustomizeTransferList = { entries: Array<CustomizeTransferEntry>; backup?: string }
-
-export type CustomizeTransferItem = {
-  kind:
-    | "instructions"
-    | "agent"
-    | "skill"
-    | "command"
-    | "memory"
-    | "server"
-    | "plugin"
-    | "provider"
-    | "setting"
-    | "theme"
-  name: string
-  files?: Array<CustomizeTransferFile>
-  value: JsonValue
-}
 
 export type SessionMessageLocationSwitched = {
   id: SessionMessageID
@@ -2877,6 +2893,13 @@ export type CredentialValue = CredentialOAuth | CredentialKey | CredentialExtern
 
 export type ConnectionInfo = ConnectionCredentialInfo | ConnectionEnvInfo
 
+export type ArchiveOpened = {
+  created?: string
+  preferences?: { [x: string]: JsonValue }
+  entries: Array<ArchiveEntry>
+  projects: Array<ArchiveOpenedProject>
+}
+
 export type PtyCreated = {
   id: EventID
   created: number
@@ -2985,8 +3008,6 @@ export type PushDevice = {
   sessions: { [x: string]: PushBell }
   time: { created: number; updated: number }
 }
-
-export type CustomizeExported = { items: Array<CustomizeTransferItem> }
 
 export type SessionInboxMove = {
   id: SessionMessageID
@@ -5338,6 +5359,102 @@ export type ExperimentalTransferImportInput = {
 
 export type ExperimentalTransferImportOutput = { data: SessionInfo }["data"]
 
+export type ExperimentalTransferExperimentalArchiveListInput = { readonly project?: string | undefined }
+
+export type ExperimentalTransferExperimentalArchiveListOutput = ArchiveList
+
+export type ExperimentalTransferExperimentalArchiveExportInput = {
+  readonly project?: string | undefined
+  readonly entries: ReadonlyArray<{
+    readonly kind:
+      | "instructions"
+      | "agent"
+      | "skill"
+      | "command"
+      | "memory"
+      | "server"
+      | "plugin"
+      | "provider"
+      | "setting"
+      | "theme"
+      | "project"
+      | "session"
+      | "automation"
+      | "permission"
+      | "secret"
+      | "startup"
+      | "files"
+    readonly name: string
+  }>
+  readonly files: boolean
+  readonly secrets: boolean
+  readonly preferences?: { readonly [x: string]: JsonValue } | undefined
+  readonly folder?: string | undefined
+}
+
+export type ExperimentalTransferExperimentalArchiveExportOutput = ArchiveJob
+
+export type ExperimentalTransferExperimentalArchiveOpenInput = {
+  readonly path: string
+  readonly targets?: { readonly [x: string]: string } | undefined
+}
+
+export type ExperimentalTransferExperimentalArchiveOpenOutput = ArchiveOpened
+
+export type ExperimentalTransferExperimentalArchiveImportInput = {
+  readonly path: string
+  readonly entries: ReadonlyArray<{
+    readonly kind:
+      | "instructions"
+      | "agent"
+      | "skill"
+      | "command"
+      | "memory"
+      | "server"
+      | "plugin"
+      | "provider"
+      | "setting"
+      | "theme"
+      | "project"
+      | "session"
+      | "automation"
+      | "permission"
+      | "secret"
+      | "startup"
+      | "files"
+    readonly name: string
+  }>
+  readonly projects: ReadonlyArray<{
+    readonly key: string
+    readonly target: string
+    readonly entries: ReadonlyArray<{
+      readonly kind:
+        | "instructions"
+        | "agent"
+        | "skill"
+        | "command"
+        | "memory"
+        | "server"
+        | "plugin"
+        | "provider"
+        | "setting"
+        | "theme"
+        | "project"
+        | "session"
+        | "automation"
+        | "permission"
+        | "secret"
+        | "startup"
+        | "files"
+      readonly name: string
+    }>
+  }>
+}
+
+export type ExperimentalTransferExperimentalArchiveImportOutput = ArchiveJob
+
+export type ExperimentalTransferExperimentalArchiveJobOutput = { job?: ArchiveJob | null }
+
 export type ExperimentalDevicesListOutput = { data: Array<PairedDevice> }["data"]
 
 export type ExperimentalDevicesRevokeInput = { readonly deviceID: string }
@@ -6453,61 +6570,6 @@ export type ExperimentalConfigExperimentalCustomizeProviderCheckOutput = {
   models: number
   discovery?: ConfigProviderDiscoveryFormat
 }
-
-export type ExperimentalConfigExperimentalCustomizeTransferInput = {
-  readonly location?: { readonly directory?: string | undefined } | undefined
-  readonly scope: "global" | "project"
-}
-
-export type ExperimentalConfigExperimentalCustomizeTransferOutput = CustomizeTransferList
-
-export type ExperimentalConfigExperimentalCustomizeExportInput = {
-  readonly location?: { readonly directory?: string | undefined } | undefined
-  readonly scope: "global" | "project"
-  readonly items?:
-    | ReadonlyArray<{
-        readonly kind:
-          | "instructions"
-          | "agent"
-          | "skill"
-          | "command"
-          | "memory"
-          | "server"
-          | "plugin"
-          | "provider"
-          | "setting"
-          | "theme"
-        readonly name: string
-      }>
-    | undefined
-  readonly secrets?: boolean | undefined
-}
-
-export type ExperimentalConfigExperimentalCustomizeExportOutput = CustomizeExported
-
-export type ExperimentalConfigExperimentalCustomizeImportInput = {
-  readonly location?: { readonly directory?: string | undefined } | undefined
-  readonly scope: "global" | "project"
-  readonly items: ReadonlyArray<{
-    readonly kind:
-      | "instructions"
-      | "agent"
-      | "skill"
-      | "command"
-      | "memory"
-      | "server"
-      | "plugin"
-      | "provider"
-      | "setting"
-      | "theme"
-    readonly name: string
-    readonly files?: ReadonlyArray<{ readonly path: string; readonly binary?: boolean; readonly content: string }>
-    readonly value: JsonValue
-  }>
-  readonly apply: boolean
-}
-
-export type ExperimentalConfigExperimentalCustomizeImportOutput = CustomizeTransferList
 
 export type ExperimentalConfigExperimentalCustomizeTrustGetInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined

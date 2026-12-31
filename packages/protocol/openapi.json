@@ -9886,6 +9886,288 @@
         }
       }
     },
+    "/api/experimental/archive": {
+      "get": {
+        "tags": ["transfer"],
+        "operationId": "experimental.archive.list",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Archive.List",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Archive.List"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Experimental: may change without compatibility guarantees. List the config items, sessions and other contents of a project or, without one, of the rest, with whole projects as entries.",
+        "summary": "List what can be exported"
+      }
+    },
+    "/api/experimental/archive/export": {
+      "post": {
+        "tags": ["transfer"],
+        "operationId": "experimental.archive.export",
+        "parameters": [],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Archive.Job",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Archive.Job"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Experimental: may change without compatibility guarantees. Start writing the given entries to a new file. Connected accounts are never part of it, and keys only when asked.",
+        "summary": "Export to a file",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Archive.ExportInput"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/experimental/archive/open": {
+      "post": {
+        "tags": ["transfer"],
+        "operationId": "experimental.archive.open",
+        "parameters": [],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Archive.Opened",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Archive.Opened"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Experimental: may change without compatibility guarantees. Say what an exported file holds and what each entry would change, without writing anything.",
+        "summary": "Read an exported file",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Archive.OpenInput"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/experimental/archive/import": {
+      "post": {
+        "tags": ["transfer"],
+        "operationId": "experimental.archive.import",
+        "parameters": [],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Archive.Job",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Archive.Job"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Experimental: may change without compatibility guarantees. Start taking entries of an exported file. Files and sessions that exist already are kept; replaced config items are copied first.",
+        "summary": "Import a file",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Archive.ImportInput"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/experimental/archive/job": {
+      "get": {
+        "tags": ["transfer"],
+        "operationId": "experimental.archive.job",
+        "parameters": [],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "job": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Archive.Job"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Experimental: may change without compatibility guarantees. Report the export or import under way, or the last one.",
+        "summary": "Get the export or import"
+      }
+    },
     "/api/experimental/devices": {
       "get": {
         "tags": ["devices"],
@@ -22685,355 +22967,6 @@
         }
       }
     },
-    "/api/experimental/customize/transfer": {
-      "get": {
-        "tags": ["config"],
-        "operationId": "experimental.customize.transfer",
-        "parameters": [
-          {
-            "name": "location",
-            "in": "query",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "directory": {
-                  "anyOf": [
-                    {
-                      "type": "string"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ],
-                  "description": "Absolute path of the directory."
-                }
-              },
-              "additionalProperties": false
-            },
-            "required": false,
-            "style": "deepObject",
-            "explode": true,
-            "description": "Location to run the request in, sent as location[directory]. Omit to use the server's default location."
-          },
-          {
-            "name": "scope",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": ["global", "project"]
-            },
-            "required": true
-          }
-        ],
-        "security": [],
-        "responses": {
-          "200": {
-            "description": "Customize.TransferList",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Customize.TransferList"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "InvalidRequestError",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "UnauthorizedError",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "LocationNotFoundError",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LocationNotFoundErrorEncoded"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "ServiceUnavailableError",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
-                }
-              }
-            }
-          }
-        },
-        "description": "List each instruction file, agent, skill, command, note, MCP server, plugin, provider and setting of the global or project config. Experimental: may change without compatibility guarantees.",
-        "summary": "List what can be exported"
-      }
-    },
-    "/api/experimental/customize/export": {
-      "post": {
-        "tags": ["config"],
-        "operationId": "experimental.customize.export",
-        "parameters": [
-          {
-            "name": "location",
-            "in": "query",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "directory": {
-                  "anyOf": [
-                    {
-                      "type": "string"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ],
-                  "description": "Absolute path of the directory."
-                }
-              },
-              "additionalProperties": false
-            },
-            "required": false,
-            "style": "deepObject",
-            "explode": true,
-            "description": "Location to run the request in, sent as location[directory]. Omit to use the server's default location."
-          }
-        ],
-        "security": [],
-        "responses": {
-          "200": {
-            "description": "Customize.Exported",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Customize.Exported"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "InvalidRequestError",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "UnauthorizedError",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "LocationNotFoundError",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LocationNotFoundErrorEncoded"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "ServiceUnavailableError",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
-                }
-              }
-            }
-          }
-        },
-        "description": "Return items of the global or project config with their files. Accounts are never part of them, and keys only when asked. Experimental: may change without compatibility guarantees.",
-        "summary": "Export the config",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "scope": {
-                    "type": "string",
-                    "enum": ["global", "project"]
-                  },
-                  "items": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "kind": {
-                          "type": "string",
-                          "enum": [
-                            "instructions",
-                            "agent",
-                            "skill",
-                            "command",
-                            "memory",
-                            "server",
-                            "plugin",
-                            "provider",
-                            "setting",
-                            "theme"
-                          ]
-                        },
-                        "name": {
-                          "type": "string"
-                        }
-                      },
-                      "required": ["kind", "name"],
-                      "additionalProperties": false
-                    }
-                  },
-                  "secrets": {
-                    "type": "boolean"
-                  }
-                },
-                "required": ["scope"],
-                "additionalProperties": false
-              }
-            }
-          },
-          "required": true
-        }
-      }
-    },
-    "/api/experimental/customize/import": {
-      "post": {
-        "tags": ["config"],
-        "operationId": "experimental.customize.import",
-        "parameters": [
-          {
-            "name": "location",
-            "in": "query",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "directory": {
-                  "anyOf": [
-                    {
-                      "type": "string"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ],
-                  "description": "Absolute path of the directory."
-                }
-              },
-              "additionalProperties": false
-            },
-            "required": false,
-            "style": "deepObject",
-            "explode": true,
-            "description": "Location to run the request in, sent as location[directory]. Omit to use the server's default location."
-          }
-        ],
-        "security": [],
-        "responses": {
-          "200": {
-            "description": "Customize.TransferList",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Customize.TransferList"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "InvalidRequestError",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "UnauthorizedError",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "LocationNotFoundError",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LocationNotFoundErrorEncoded"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "ServiceUnavailableError",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
-                }
-              }
-            }
-          }
-        },
-        "description": "Say what exported items would change in the global or project config, or write them after saving a copy of what they replace. Experimental: may change without compatibility guarantees.",
-        "summary": "Import a config",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "scope": {
-                    "type": "string",
-                    "enum": ["global", "project"]
-                  },
-                  "items": {
-                    "type": "array",
-                    "items": {
-                      "$ref": "#/components/schemas/Customize.TransferItem"
-                    }
-                  },
-                  "apply": {
-                    "type": "boolean"
-                  }
-                },
-                "required": ["scope", "items", "apply"],
-                "additionalProperties": false
-              }
-            }
-          },
-          "required": true
-        }
-      }
-    },
     "/api/experimental/customize/trust": {
       "get": {
         "tags": ["config"],
@@ -23573,6 +23506,369 @@
           }
         },
         "required": ["_tag", "agentID", "message"],
+        "additionalProperties": false
+      },
+      "Archive.Entry": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "instructions",
+              "agent",
+              "skill",
+              "command",
+              "memory",
+              "server",
+              "plugin",
+              "provider",
+              "setting",
+              "theme",
+              "project",
+              "session",
+              "automation",
+              "permission",
+              "secret",
+              "startup",
+              "files"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "runs": {
+            "type": "boolean"
+          },
+          "secrets": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["new", "same", "different", "failed"]
+          },
+          "error": {
+            "type": "string"
+          },
+          "updated": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": ["Infinity", "-Infinity", "NaN"]
+              }
+            ]
+          },
+          "sessions": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": ["Infinity", "-Infinity", "NaN"]
+              }
+            ]
+          },
+          "files": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": ["Infinity", "-Infinity", "NaN"]
+              }
+            ]
+          },
+          "bytes": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": ["Infinity", "-Infinity", "NaN"]
+              }
+            ]
+          }
+        },
+        "required": ["kind", "name", "detail", "runs", "secrets"],
+        "additionalProperties": false
+      },
+      "Archive.ExportInput": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Archive.Ref"
+            }
+          },
+          "files": {
+            "type": "boolean"
+          },
+          "secrets": {
+            "type": "boolean"
+          },
+          "preferences": {
+            "type": "object"
+          },
+          "folder": {
+            "type": "string"
+          }
+        },
+        "required": ["entries", "files", "secrets"],
+        "additionalProperties": false
+      },
+      "Archive.ImportInput": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Archive.Ref"
+            }
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "target": {
+                  "type": "string"
+                },
+                "entries": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Archive.Ref"
+                  }
+                }
+              },
+              "required": ["key", "target", "entries"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["path", "entries", "projects"],
+        "additionalProperties": false
+      },
+      "Archive.Job": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["export", "import"]
+          },
+          "status": {
+            "type": "string",
+            "enum": ["running", "done", "failed"]
+          },
+          "done": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": ["Infinity", "-Infinity", "NaN"]
+              }
+            ]
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": ["Infinity", "-Infinity", "NaN"]
+              }
+            ]
+          },
+          "error": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "failed": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "error": {
+                  "type": "string"
+                }
+              },
+              "required": ["name", "error"],
+              "additionalProperties": false
+            }
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "skipped": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": ["Infinity", "-Infinity", "NaN"]
+              }
+            ]
+          },
+          "backups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["id", "type", "status", "done", "total", "failed", "missing", "skipped", "backups"],
+        "additionalProperties": false
+      },
+      "Archive.List": {
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Archive.Entry"
+            }
+          },
+          "folder": {
+            "type": "string"
+          }
+        },
+        "required": ["entries", "folder"],
+        "additionalProperties": false
+      },
+      "Archive.OpenInput": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "targets": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["path"],
+        "additionalProperties": false
+      },
+      "Archive.Opened": {
+        "type": "object",
+        "properties": {
+          "created": {
+            "type": "string"
+          },
+          "preferences": {
+            "type": "object"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Archive.Entry"
+            }
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Archive.OpenedProject"
+            }
+          }
+        },
+        "required": ["entries", "projects"],
+        "additionalProperties": false
+      },
+      "Archive.OpenedProject": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "known": {
+            "type": "boolean"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Archive.Entry"
+            }
+          }
+        },
+        "required": ["key", "name", "source", "target", "known", "entries"],
+        "additionalProperties": false
+      },
+      "Archive.Ref": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "instructions",
+              "agent",
+              "skill",
+              "command",
+              "memory",
+              "server",
+              "plugin",
+              "provider",
+              "setting",
+              "theme",
+              "project",
+              "session",
+              "automation",
+              "permission",
+              "secret",
+              "startup",
+              "files"
+            ]
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["kind", "name"],
         "additionalProperties": false
       },
       "Artifact.Capability": {
@@ -26711,19 +27007,6 @@
         ],
         "additionalProperties": false
       },
-      "Customize.Exported": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Customize.TransferItem"
-            }
-          }
-        },
-        "required": ["items"],
-        "additionalProperties": false
-      },
       "Customize.InstructionsEncoded": {
         "type": "object",
         "properties": {
@@ -26975,111 +27258,6 @@
           "plugins",
           "configPaths"
         ],
-        "additionalProperties": false
-      },
-      "Customize.TransferEntry": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "enum": [
-              "instructions",
-              "agent",
-              "skill",
-              "command",
-              "memory",
-              "server",
-              "plugin",
-              "provider",
-              "setting",
-              "theme"
-            ]
-          },
-          "name": {
-            "type": "string"
-          },
-          "detail": {
-            "type": "string"
-          },
-          "runs": {
-            "type": "boolean"
-          },
-          "secrets": {
-            "type": "boolean"
-          },
-          "status": {
-            "type": "string",
-            "enum": ["new", "same", "different", "failed"]
-          },
-          "error": {
-            "type": "string"
-          }
-        },
-        "required": ["kind", "name", "detail", "runs", "secrets"],
-        "additionalProperties": false
-      },
-      "Customize.TransferFile": {
-        "type": "object",
-        "properties": {
-          "path": {
-            "type": "string"
-          },
-          "binary": {
-            "type": "boolean"
-          },
-          "content": {
-            "type": "string"
-          }
-        },
-        "required": ["path", "content"],
-        "additionalProperties": false
-      },
-      "Customize.TransferItem": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "enum": [
-              "instructions",
-              "agent",
-              "skill",
-              "command",
-              "memory",
-              "server",
-              "plugin",
-              "provider",
-              "setting",
-              "theme"
-            ]
-          },
-          "name": {
-            "type": "string"
-          },
-          "files": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Customize.TransferFile"
-            }
-          },
-          "value": {}
-        },
-        "required": ["kind", "name"],
-        "additionalProperties": false
-      },
-      "Customize.TransferList": {
-        "type": "object",
-        "properties": {
-          "entries": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Customize.TransferEntry"
-            }
-          },
-          "backup": {
-            "type": "string"
-          }
-        },
-        "required": ["entries"],
         "additionalProperties": false
       },
       "Customize.Trust": {
@@ -42832,7 +43010,7 @@
     },
     {
       "name": "transfer",
-      "description": "Experimental routes importing conversations from other agents."
+      "description": "Experimental routes taking work in and out of the server."
     },
     {
       "name": "devices",

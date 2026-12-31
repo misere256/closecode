@@ -1327,6 +1327,68 @@ pub fn experimental_transfer_import(input: &ExperimentalTransferImportInput) -> 
     call
 }
 
+/// `GET /api/experimental/archive` (`experimental.archive.list`)
+pub fn experimental_transfer_experimental_archive_list(
+    input: &ExperimentalTransferExperimentalArchiveListInput,
+) -> Call<ExperimentalTransferExperimentalArchiveListOutput> {
+    let mut call = Call::new("GET", "/api/experimental/archive".to_owned(), Reply::Json, 200, &[400, 401]);
+    if let Some(value) = &input.project {
+        call.query("project", value);
+    }
+    call
+}
+
+/// `POST /api/experimental/archive/export` (`experimental.archive.export`)
+pub fn experimental_transfer_experimental_archive_export(
+    input: &ExperimentalTransferExperimentalArchiveExportInput,
+) -> Call<ExperimentalTransferExperimentalArchiveExportOutput> {
+    let mut call = Call::new("POST", "/api/experimental/archive/export".to_owned(), Reply::Json, 200, &[400, 401, 409]);
+    call.object();
+    if let Some(value) = &input.project {
+        call.field("project", value);
+    }
+    call.field("entries", &input.entries);
+    call.field("files", &input.files);
+    call.field("secrets", &input.secrets);
+    if let Some(value) = &input.preferences {
+        call.field("preferences", value);
+    }
+    if let Some(value) = &input.folder {
+        call.field("folder", value);
+    }
+    call
+}
+
+/// `POST /api/experimental/archive/open` (`experimental.archive.open`)
+pub fn experimental_transfer_experimental_archive_open(
+    input: &ExperimentalTransferExperimentalArchiveOpenInput,
+) -> Call<ExperimentalTransferExperimentalArchiveOpenOutput> {
+    let mut call = Call::new("POST", "/api/experimental/archive/open".to_owned(), Reply::Json, 200, &[400, 401]);
+    call.object();
+    call.field("path", &input.path);
+    if let Some(value) = &input.targets {
+        call.field("targets", value);
+    }
+    call
+}
+
+/// `POST /api/experimental/archive/import` (`experimental.archive.import`)
+pub fn experimental_transfer_experimental_archive_import(
+    input: &ExperimentalTransferExperimentalArchiveImportInput,
+) -> Call<ExperimentalTransferExperimentalArchiveImportOutput> {
+    let mut call = Call::new("POST", "/api/experimental/archive/import".to_owned(), Reply::Json, 200, &[400, 401, 409]);
+    call.object();
+    call.field("path", &input.path);
+    call.field("entries", &input.entries);
+    call.field("projects", &input.projects);
+    call
+}
+
+/// `GET /api/experimental/archive/job` (`experimental.archive.job`)
+pub fn experimental_transfer_experimental_archive_job() -> Call<ExperimentalTransferExperimentalArchiveJobOutput> {
+    Call::new("GET", "/api/experimental/archive/job".to_owned(), Reply::Json, 200, &[400, 401])
+}
+
 /// `GET /api/experimental/devices` (`list`)
 pub fn experimental_devices_list() -> Call<ExperimentalDevicesListOutput> {
     Call::new("GET", "/api/experimental/devices".to_owned(), Reply::Data, 200, &[400, 401])
@@ -3035,55 +3097,6 @@ pub fn experimental_config_experimental_customize_provider_check(
     call
 }
 
-/// `GET /api/experimental/customize/transfer` (`experimental.customize.transfer`)
-pub fn experimental_config_experimental_customize_transfer(
-    input: &ExperimentalConfigExperimentalCustomizeTransferInput,
-) -> Call<ExperimentalConfigExperimentalCustomizeTransferOutput> {
-    let mut call =
-        Call::new("GET", "/api/experimental/customize/transfer".to_owned(), Reply::Json, 200, &[400, 401, 404, 503]);
-    if let Some(value) = &input.location {
-        call.query("location", value);
-    }
-    call.query("scope", &input.scope);
-    call
-}
-
-/// `POST /api/experimental/customize/export` (`experimental.customize.export`)
-pub fn experimental_config_experimental_customize_export(
-    input: &ExperimentalConfigExperimentalCustomizeExportInput,
-) -> Call<ExperimentalConfigExperimentalCustomizeExportOutput> {
-    let mut call =
-        Call::new("POST", "/api/experimental/customize/export".to_owned(), Reply::Json, 200, &[400, 401, 404, 503]);
-    call.object();
-    if let Some(value) = &input.location {
-        call.query("location", value);
-    }
-    call.field("scope", &input.scope);
-    if let Some(value) = &input.items {
-        call.field("items", value);
-    }
-    if let Some(value) = &input.secrets {
-        call.field("secrets", value);
-    }
-    call
-}
-
-/// `POST /api/experimental/customize/import` (`experimental.customize.import`)
-pub fn experimental_config_experimental_customize_import(
-    input: &ExperimentalConfigExperimentalCustomizeImportInput,
-) -> Call<ExperimentalConfigExperimentalCustomizeImportOutput> {
-    let mut call =
-        Call::new("POST", "/api/experimental/customize/import".to_owned(), Reply::Json, 200, &[400, 401, 404, 503]);
-    call.object();
-    if let Some(value) = &input.location {
-        call.query("location", value);
-    }
-    call.field("scope", &input.scope);
-    call.field("items", &input.items);
-    call.field("apply", &input.apply);
-    call
-}
-
 /// `GET /api/experimental/customize/trust` (`experimental.customize.trust.get`)
 pub fn experimental_config_experimental_customize_trust_get(
     input: &ExperimentalConfigExperimentalCustomizeTrustGetInput,
@@ -3808,6 +3821,41 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
             })
             .cast())
         })()),
+        "experimental.transfer.experimental.archive.list" => Some((|| {
+            Ok(experimental_transfer_experimental_archive_list(&ExperimentalTransferExperimentalArchiveListInput {
+                project: field(input, "project")?,
+            })
+            .cast())
+        })()),
+        "experimental.transfer.experimental.archive.export" => Some((|| {
+            Ok(experimental_transfer_experimental_archive_export(&ExperimentalTransferExperimentalArchiveExportInput {
+                project: field(input, "project")?,
+                entries: field(input, "entries")?,
+                files: field(input, "files")?,
+                secrets: field(input, "secrets")?,
+                preferences: field(input, "preferences")?,
+                folder: field(input, "folder")?,
+            })
+            .cast())
+        })()),
+        "experimental.transfer.experimental.archive.open" => Some((|| {
+            Ok(experimental_transfer_experimental_archive_open(&ExperimentalTransferExperimentalArchiveOpenInput {
+                path: field(input, "path")?,
+                targets: field(input, "targets")?,
+            })
+            .cast())
+        })()),
+        "experimental.transfer.experimental.archive.import" => Some((|| {
+            Ok(experimental_transfer_experimental_archive_import(&ExperimentalTransferExperimentalArchiveImportInput {
+                path: field(input, "path")?,
+                entries: field(input, "entries")?,
+                projects: field(input, "projects")?,
+            })
+            .cast())
+        })()),
+        "experimental.transfer.experimental.archive.job" => {
+            Some((|| Ok(experimental_transfer_experimental_archive_job().cast()))())
+        }
         "experimental.devices.list" => Some((|| Ok(experimental_devices_list().cast()))()),
         "experimental.devices.revoke" => Some((|| {
             Ok(experimental_devices_revoke(&ExperimentalDevicesRevokeInput { device_id: field(input, "deviceID")? })
@@ -4653,33 +4701,6 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
                     key: field(input, "key")?,
                 },
             )
-            .cast())
-        })()),
-        "experimental.config.experimental.customize.transfer" => Some((|| {
-            Ok(experimental_config_experimental_customize_transfer(
-                &ExperimentalConfigExperimentalCustomizeTransferInput {
-                    location: field(input, "location")?,
-                    scope: field(input, "scope")?,
-                },
-            )
-            .cast())
-        })()),
-        "experimental.config.experimental.customize.export" => Some((|| {
-            Ok(experimental_config_experimental_customize_export(&ExperimentalConfigExperimentalCustomizeExportInput {
-                location: field(input, "location")?,
-                scope: field(input, "scope")?,
-                items: field(input, "items")?,
-                secrets: field(input, "secrets")?,
-            })
-            .cast())
-        })()),
-        "experimental.config.experimental.customize.import" => Some((|| {
-            Ok(experimental_config_experimental_customize_import(&ExperimentalConfigExperimentalCustomizeImportInput {
-                location: field(input, "location")?,
-                scope: field(input, "scope")?,
-                items: field(input, "items")?,
-                apply: field(input, "apply")?,
-            })
             .cast())
         })()),
         "experimental.config.experimental.customize.trust.get" => Some((|| {

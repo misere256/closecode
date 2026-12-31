@@ -102,6 +102,11 @@
 "experimental.project.remove":{"projectID":"s0"},
 "experimental.transfer.list":{},
 "experimental.transfer.import":{"source":"claude-code","id":"s0","directory":"s0"},
+"experimental.transfer.experimental.archive.list":{"project":"s1"},
+"experimental.transfer.experimental.archive.export":{"project":"s0","entries":[{"kind":"instructions","name":"s2"}],"files":true,"secrets":true,"preferences":{"key":"any"},"folder":"s0"},
+"experimental.transfer.experimental.archive.open":{"path":"s0","targets":{"key":"s1"}},
+"experimental.transfer.experimental.archive.import":{"path":"s0","entries":[{"kind":"instructions","name":"s2"}],"projects":[{"key":"s2","target":"s2","entries":[{"kind":"instructions","name":"s4"}]}]},
+"experimental.transfer.experimental.archive.job":{},
 "experimental.devices.list":{},
 "experimental.devices.revoke":{"deviceID":"s0"},
 "experimental.webpush.key":{},
@@ -241,9 +246,6 @@
 "experimental.config.experimental.customize.provider.save":{"location":{"directory":"s3"},"scope":"global","id":"s0","name":"s0","url":"s0","api":"openai","models":["s1"],"discovery":"openai","key":"s0"},
 "experimental.config.experimental.customize.provider.remove":{"location":{"directory":"s3"},"scope":"global","id":"s0"},
 "experimental.config.experimental.customize.provider.check":{"location":{"directory":"s3"},"id":"s0","url":"s0","key":"s0"},
-"experimental.config.experimental.customize.transfer":{"location":{"directory":"s3"},"scope":"global"},
-"experimental.config.experimental.customize.export":{"location":{"directory":"s3"},"scope":"global","items":[{"kind":"instructions","name":"s2"}],"secrets":true},
-"experimental.config.experimental.customize.import":{"location":{"directory":"s3"},"scope":"global","items":[{"kind":"instructions","name":"s2","files":[{"path":"s4","binary":true,"content":"s4"}],"value":"any"}],"apply":true},
 "experimental.config.experimental.customize.trust.get":{"location":{"directory":"s3"}},
 "experimental.config.experimental.customize.trust.set":{"location":{"directory":"s3"},"answer":"allowed","off":["s1"]}
 }

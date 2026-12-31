@@ -47,6 +47,8 @@ export interface Interface {
   readonly import: (input: {
     data: Data
     location: Location.Ref
+    /** When it was last used, in epoch milliseconds; unset, now. */
+    updated?: number
   }) => Effect.Effect<Session.Info, ImportConflictError | MessageConflictError | Session.NotFoundError>
 }
 
@@ -179,7 +181,7 @@ const layer = Layer.effect(
                       tokens_cache_read: input.data.info.tokens.cache.read,
                       tokens_cache_write: input.data.info.tokens.cache.write,
                       time_created: DateTime.toEpochMillis(input.data.info.time.created),
-                      time_updated: importedAt,
+                      time_updated: input.updated ?? importedAt,
                       time_busy:
                         input.data.info.time.idle && input.data.info.time.busy
                           ? Math.min(

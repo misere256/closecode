@@ -7,7 +7,6 @@ import { Config } from "@opencode/core/config"
 import { Credential } from "@opencode/core/credential"
 import { Customize } from "@opencode/core/customize"
 import { CustomizeProviders } from "@opencode/core/customize/providers"
-import { CustomizeTransfer } from "@opencode/core/customize/transfer"
 import { Environment } from "@opencode/core/environment/index"
 import { Flag } from "@opencode/core/flag"
 import { Integration } from "@opencode/core/integration"
@@ -215,40 +214,6 @@ export const ConfigHandler = HttpApiBuilder.group(Api, "server.config", (handler
           ctx.payload.scope,
           edit((r) => Customize.addPlugin(r, ctx.payload)),
         ),
-      )
-      .handle(
-        "customize.transfer",
-        Effect.fnUntraced(function* (ctx) {
-          const { roots: found } = yield* roots
-          const entries = yield* Effect.tryPromise({
-            try: () => CustomizeTransfer.list(found, ctx.query.scope),
-            catch: unavailable,
-          })
-          return { entries }
-        }),
-      )
-      .handle(
-        "customize.export",
-        Effect.fnUntraced(function* (ctx) {
-          const { roots: found } = yield* roots
-          const items = yield* Effect.tryPromise({
-            try: () => CustomizeTransfer.exported(found, ctx.payload),
-            catch: unavailable,
-          })
-          return { items }
-        }),
-      )
-      .handle(
-        "customize.import",
-        Effect.fnUntraced(function* (ctx) {
-          const { roots: found, editable } = yield* roots
-          if (!editable)
-            return yield* Effect.fail(unavailable(new Error("This location's files are on another machine")))
-          return yield* Effect.tryPromise({
-            try: () => CustomizeTransfer.imported(found, ctx.payload, path.join(global.data, "backups")),
-            catch: unavailable,
-          })
-        }),
       )
       .handle(
         "customize.trust.get",

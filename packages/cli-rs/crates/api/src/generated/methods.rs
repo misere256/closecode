@@ -135,6 +135,17 @@ impl Client {
         ExperimentalTransferListOutput
     );
     endpoint!(" `POST /api/experimental/transfer/import` (`import`)", experimental_transfer_import, experimental_transfer_import_call, data, ExperimentalTransferImportOutput, input: ExperimentalTransferImportInput);
+    endpoint!(" `GET /api/experimental/archive` (`experimental.archive.list`)", experimental_transfer_experimental_archive_list, experimental_transfer_experimental_archive_list_call, json, ExperimentalTransferExperimentalArchiveListOutput, input: ExperimentalTransferExperimentalArchiveListInput);
+    endpoint!(" `POST /api/experimental/archive/export` (`experimental.archive.export`)", experimental_transfer_experimental_archive_export, experimental_transfer_experimental_archive_export_call, json, ExperimentalTransferExperimentalArchiveExportOutput, input: ExperimentalTransferExperimentalArchiveExportInput);
+    endpoint!(" `POST /api/experimental/archive/open` (`experimental.archive.open`)", experimental_transfer_experimental_archive_open, experimental_transfer_experimental_archive_open_call, json, ExperimentalTransferExperimentalArchiveOpenOutput, input: ExperimentalTransferExperimentalArchiveOpenInput);
+    endpoint!(" `POST /api/experimental/archive/import` (`experimental.archive.import`)", experimental_transfer_experimental_archive_import, experimental_transfer_experimental_archive_import_call, json, ExperimentalTransferExperimentalArchiveImportOutput, input: ExperimentalTransferExperimentalArchiveImportInput);
+    endpoint!(
+        " `GET /api/experimental/archive/job` (`experimental.archive.job`)",
+        experimental_transfer_experimental_archive_job,
+        experimental_transfer_experimental_archive_job_call,
+        json,
+        ExperimentalTransferExperimentalArchiveJobOutput
+    );
     endpoint!(
         " `GET /api/experimental/devices` (`list`)",
         experimental_devices_list,
@@ -352,9 +363,6 @@ impl Client {
     endpoint!(" `PUT /api/experimental/customize/provider` (`experimental.customize.provider.save`)", experimental_config_experimental_customize_provider_save, experimental_config_experimental_customize_provider_save_call, empty, (), input: ExperimentalConfigExperimentalCustomizeProviderSaveInput);
     endpoint!(" `POST /api/experimental/customize/provider/remove` (`experimental.customize.provider.remove`)", experimental_config_experimental_customize_provider_remove, experimental_config_experimental_customize_provider_remove_call, empty, (), input: ExperimentalConfigExperimentalCustomizeProviderRemoveInput);
     endpoint!(" `POST /api/experimental/customize/provider/check` (`experimental.customize.provider.check`)", experimental_config_experimental_customize_provider_check, experimental_config_experimental_customize_provider_check_call, json, ExperimentalConfigExperimentalCustomizeProviderCheckOutput, input: ExperimentalConfigExperimentalCustomizeProviderCheckInput);
-    endpoint!(" `GET /api/experimental/customize/transfer` (`experimental.customize.transfer`)", experimental_config_experimental_customize_transfer, experimental_config_experimental_customize_transfer_call, json, ExperimentalConfigExperimentalCustomizeTransferOutput, input: ExperimentalConfigExperimentalCustomizeTransferInput);
-    endpoint!(" `POST /api/experimental/customize/export` (`experimental.customize.export`)", experimental_config_experimental_customize_export, experimental_config_experimental_customize_export_call, json, ExperimentalConfigExperimentalCustomizeExportOutput, input: ExperimentalConfigExperimentalCustomizeExportInput);
-    endpoint!(" `POST /api/experimental/customize/import` (`experimental.customize.import`)", experimental_config_experimental_customize_import, experimental_config_experimental_customize_import_call, json, ExperimentalConfigExperimentalCustomizeImportOutput, input: ExperimentalConfigExperimentalCustomizeImportInput);
     endpoint!(" `GET /api/experimental/customize/trust` (`experimental.customize.trust.get`)", experimental_config_experimental_customize_trust_get, experimental_config_experimental_customize_trust_get_call, json, ExperimentalConfigExperimentalCustomizeTrustGetOutput, input: ExperimentalConfigExperimentalCustomizeTrustGetInput);
     endpoint!(" `PUT /api/experimental/customize/trust` (`experimental.customize.trust.set`)", experimental_config_experimental_customize_trust_set, experimental_config_experimental_customize_trust_set_call, empty, (), input: ExperimentalConfigExperimentalCustomizeTrustSetInput);
 }

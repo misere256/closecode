@@ -8461,6 +8461,187 @@ pub struct ExperimentalTransferImportInput {
 /// Output of `Client::experimental_transfer_import`.
 pub type ExperimentalTransferImportOutput = SessionInfo;
 
+/// Input of `Client::experimental_transfer_experimental_archive_list`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalTransferExperimentalArchiveListInput {
+    pub project: Option<String>,
+}
+
+literal_enum! {
+ArchiveEntryKind {
+    Instructions => "instructions",
+    Agent => "agent",
+    Skill => "skill",
+    Command => "command",
+    Memory => "memory",
+    Server => "server",
+    Plugin => "plugin",
+    Provider => "provider",
+    Setting => "setting",
+    Theme => "theme",
+    Project => "project",
+    Session => "session",
+    Automation => "automation",
+    Permission => "permission",
+    Secret => "secret",
+    Startup => "startup",
+    Files => "files",
+}
+}
+
+literal_enum! {
+ArchiveEntryStatus {
+    New => "new",
+    Same => "same",
+    Different => "different",
+    Failed => "failed",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ArchiveEntry {
+    pub kind: ArchiveEntryKind,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    pub detail: String,
+    pub runs: bool,
+    pub secrets: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<ArchiveEntryStatus>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated: Option<SessionMessageShellExit>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sessions: Option<SessionMessageShellExit>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files: Option<SessionMessageShellExit>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bytes: Option<SessionMessageShellExit>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ArchiveList {
+    pub entries: Vec<ArchiveEntry>,
+    pub folder: String,
+}
+
+/// Output of `Client::experimental_transfer_experimental_archive_list`.
+pub type ExperimentalTransferExperimentalArchiveListOutput = ArchiveList;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ArchiveRef {
+    pub kind: ArchiveEntryKind,
+    pub name: String,
+}
+
+/// Input of `Client::experimental_transfer_experimental_archive_export`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalTransferExperimentalArchiveExportInput {
+    pub project: Option<String>,
+    pub entries: Vec<ArchiveRef>,
+    pub files: bool,
+    pub secrets: bool,
+    pub preferences: Option<IndexMap<String, serde_json::Value>>,
+    pub folder: Option<String>,
+}
+
+literal_enum! {
+ArchiveJobType {
+    Export => "export",
+    Import => "import",
+}
+}
+
+literal_enum! {
+ArchiveJobStatus {
+    Running => "running",
+    Done => "done",
+    Failed => "failed",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ArchiveJobFailedItem {
+    pub name: String,
+    pub error: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ArchiveJob {
+    pub id: String,
+    pub r#type: ArchiveJobType,
+    pub status: ArchiveJobStatus,
+    pub done: SessionMessageShellExit,
+    pub total: SessionMessageShellExit,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    pub failed: Vec<ArchiveJobFailedItem>,
+    pub missing: Vec<String>,
+    pub skipped: SessionMessageShellExit,
+    pub backups: Vec<String>,
+}
+
+/// Output of `Client::experimental_transfer_experimental_archive_export`.
+pub type ExperimentalTransferExperimentalArchiveExportOutput = ArchiveJob;
+
+/// Input of `Client::experimental_transfer_experimental_archive_open`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalTransferExperimentalArchiveOpenInput {
+    pub path: String,
+    pub targets: Option<IndexMap<String, String>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ArchiveOpenedProject {
+    pub key: String,
+    pub name: String,
+    pub source: String,
+    pub target: String,
+    pub known: bool,
+    pub entries: Vec<ArchiveEntry>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ArchiveOpened {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preferences: Option<IndexMap<String, serde_json::Value>>,
+    pub entries: Vec<ArchiveEntry>,
+    pub projects: Vec<ArchiveOpenedProject>,
+}
+
+/// Output of `Client::experimental_transfer_experimental_archive_open`.
+pub type ExperimentalTransferExperimentalArchiveOpenOutput = ArchiveOpened;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ExperimentalTransferExperimentalArchiveImportInputProjectsItem {
+    pub key: String,
+    pub target: String,
+    pub entries: Vec<ArchiveRef>,
+}
+
+/// Input of `Client::experimental_transfer_experimental_archive_import`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalTransferExperimentalArchiveImportInput {
+    pub path: String,
+    pub entries: Vec<ArchiveRef>,
+    pub projects: Vec<ExperimentalTransferExperimentalArchiveImportInputProjectsItem>,
+}
+
+/// Output of `Client::experimental_transfer_experimental_archive_import`.
+pub type ExperimentalTransferExperimentalArchiveImportOutput = ArchiveJob;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ExperimentalTransferExperimentalArchiveJobOutput {
+    #[serde(default, deserialize_with = "crate::de::double_option", skip_serializing_if = "Option::is_none")]
+    pub job: Option<Option<ArchiveJob>>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct PairedDevice {
     pub id: String,
@@ -15865,112 +16046,6 @@ pub struct ExperimentalConfigExperimentalCustomizeProviderCheckOutput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub discovery: Option<ConfigProviderDiscoveryFormat>,
 }
-
-/// Input of `Client::experimental_config_experimental_customize_transfer`.
-#[derive(Debug, Clone, PartialEq)]
-pub struct ExperimentalConfigExperimentalCustomizeTransferInput {
-    pub location: Option<LocationQueryInput>,
-    pub scope: CustomizeInstructionsScope,
-}
-
-literal_enum! {
-CustomizeTransferEntryKind {
-    Instructions => "instructions",
-    Agent => "agent",
-    Skill => "skill",
-    Command => "command",
-    Memory => "memory",
-    Server => "server",
-    Plugin => "plugin",
-    Provider => "provider",
-    Setting => "setting",
-    Theme => "theme",
-}
-}
-
-literal_enum! {
-CustomizeTransferEntryStatus {
-    New => "new",
-    Same => "same",
-    Different => "different",
-    Failed => "failed",
-}
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct CustomizeTransferEntry {
-    pub kind: CustomizeTransferEntryKind,
-    pub name: String,
-    pub detail: String,
-    pub runs: bool,
-    pub secrets: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub status: Option<CustomizeTransferEntryStatus>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-pub struct CustomizeTransferList {
-    pub entries: Vec<CustomizeTransferEntry>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub backup: Option<String>,
-}
-
-/// Output of `Client::experimental_config_experimental_customize_transfer`.
-pub type ExperimentalConfigExperimentalCustomizeTransferOutput = CustomizeTransferList;
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ExperimentalConfigExperimentalCustomizeExportInputItemsItem {
-    pub kind: CustomizeTransferEntryKind,
-    pub name: String,
-}
-
-/// Input of `Client::experimental_config_experimental_customize_export`.
-#[derive(Debug, Clone, PartialEq)]
-pub struct ExperimentalConfigExperimentalCustomizeExportInput {
-    pub location: Option<LocationQueryInput>,
-    pub scope: CustomizeInstructionsScope,
-    pub items: Option<Vec<ExperimentalConfigExperimentalCustomizeExportInputItemsItem>>,
-    pub secrets: Option<bool>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-pub struct CustomizeTransferFile {
-    pub path: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub binary: Option<bool>,
-    pub content: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct CustomizeTransferItem {
-    pub kind: CustomizeTransferEntryKind,
-    pub name: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub files: Option<Vec<CustomizeTransferFile>>,
-    pub value: serde_json::Value,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-pub struct CustomizeExported {
-    pub items: Vec<CustomizeTransferItem>,
-}
-
-/// Output of `Client::experimental_config_experimental_customize_export`.
-pub type ExperimentalConfigExperimentalCustomizeExportOutput = CustomizeExported;
-
-/// Input of `Client::experimental_config_experimental_customize_import`.
-#[derive(Debug, Clone, PartialEq)]
-pub struct ExperimentalConfigExperimentalCustomizeImportInput {
-    pub location: Option<LocationQueryInput>,
-    pub scope: CustomizeInstructionsScope,
-    pub items: Vec<CustomizeTransferItem>,
-    pub apply: bool,
-}
-
-/// Output of `Client::experimental_config_experimental_customize_import`.
-pub type ExperimentalConfigExperimentalCustomizeImportOutput = CustomizeTransferList;
 
 /// Input of `Client::experimental_config_experimental_customize_trust_get`.
 #[derive(Debug, Clone, PartialEq, Default)]

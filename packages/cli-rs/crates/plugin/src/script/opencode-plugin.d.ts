@@ -1142,6 +1142,64 @@ declare module "opencode:plugin" {
     type: "busy"
   }
 
+  export type ArchiveEntry = {
+    kind: "instructions" | "agent" | "skill" | "command" | "memory" | "server" | "plugin" | "provider" | "setting" | "theme" | "project" | "session" | "automation" | "permission" | "secret" | "startup" | "files"
+    name: string
+    title?: string
+    detail: string
+    runs: boolean
+    secrets: boolean
+    status?: "new" | "same" | "different" | "failed"
+    error?: string
+    updated?: number | "Infinity" | "-Infinity" | "NaN"
+    sessions?: number | "Infinity" | "-Infinity" | "NaN"
+    files?: number | "Infinity" | "-Infinity" | "NaN"
+    bytes?: number | "Infinity" | "-Infinity" | "NaN"
+  }
+
+  export type ArchiveJob = {
+    id: string
+    type: "export" | "import"
+    status: "running" | "done" | "failed"
+    done: number | "Infinity" | "-Infinity" | "NaN"
+    total: number | "Infinity" | "-Infinity" | "NaN"
+    error?: string
+    path?: string
+    failed: Array<{
+      name: string
+      error: string
+    }>
+    missing: string[]
+    skipped: number | "Infinity" | "-Infinity" | "NaN"
+    backups: string[]
+  }
+
+  export type ArchiveList = {
+    entries: ArchiveEntry[]
+    folder: string
+  }
+
+  export type ArchiveOpened = {
+    created?: string
+    preferences?: Record<string, unknown>
+    entries: ArchiveEntry[]
+    projects: ArchiveOpenedProject[]
+  }
+
+  export type ArchiveOpenedProject = {
+    key: string
+    name: string
+    source: string
+    target: string
+    known: boolean
+    entries: ArchiveEntry[]
+  }
+
+  export type ArchiveRef = {
+    kind: "instructions" | "agent" | "skill" | "command" | "memory" | "server" | "plugin" | "provider" | "setting" | "theme" | "project" | "session" | "automation" | "permission" | "secret" | "startup" | "files"
+    name: string
+  }
+
   export type ArtifactCapability = "static" | "spa" | "server-code" | "sqlite" | "kv" | "blob" | "cron" | "durable-objects"
 
   export type ArtifactContent = {
@@ -1861,10 +1919,6 @@ declare module "opencode:plugin" {
     path: string
   }
 
-  export type CustomizeExported = {
-    items: CustomizeTransferItem[]
-  }
-
   export type CustomizeInstructionsEncoded = {
     scope: "global" | "project"
     path: string
@@ -1932,34 +1986,6 @@ declare module "opencode:plugin" {
       global: string
       project: string | null
     }
-  }
-
-  export type CustomizeTransferEntry = {
-    kind: "instructions" | "agent" | "skill" | "command" | "memory" | "server" | "plugin" | "provider" | "setting" | "theme"
-    name: string
-    detail: string
-    runs: boolean
-    secrets: boolean
-    status?: "new" | "same" | "different" | "failed"
-    error?: string
-  }
-
-  export type CustomizeTransferFile = {
-    path: string
-    binary?: boolean
-    content: string
-  }
-
-  export type CustomizeTransferItem = {
-    kind: "instructions" | "agent" | "skill" | "command" | "memory" | "server" | "plugin" | "provider" | "setting" | "theme"
-    name: string
-    files?: CustomizeTransferFile[]
-    value?: unknown
-  }
-
-  export type CustomizeTransferList = {
-    entries: CustomizeTransferEntry[]
-    backup?: string
   }
 
   export type CustomizeTrust = {
@@ -5427,24 +5453,9 @@ declare module "opencode:plugin" {
                 team?: string[]
               }) => Promise<void>
             }
-            export: (input: {
-              location?: { directory?: string }
-              scope: "global" | "project"
-              items?: Array<{
-                kind: "instructions" | "agent" | "skill" | "command" | "memory" | "server" | "plugin" | "provider" | "setting" | "theme"
-                name: string
-              }>
-              secrets?: boolean
-            }) => Promise<CustomizeExported>
             get: (input?: {
               location?: { directory?: string }
             }) => Promise<CustomizeSnapshotEncoded>
-            import: (input: {
-              location?: { directory?: string }
-              scope: "global" | "project"
-              items: CustomizeTransferItem[]
-              apply: boolean
-            }) => Promise<CustomizeTransferList>
             instructions: (input: {
               location?: { directory?: string }
               scope: "global" | "project"
@@ -5530,10 +5541,6 @@ declare module "opencode:plugin" {
                 body: string
               }) => Promise<void>
             }
-            transfer: (input: {
-              location?: { directory?: string }
-              scope: "global" | "project"
-            }) => Promise<CustomizeTransferList>
             trust: {
               get: (input?: {
                 location?: { directory?: string }
@@ -6023,6 +6030,37 @@ declare module "opencode:plugin" {
         }>
       }
       transfer: {
+        experimental: {
+          archive: {
+            export: (input: {
+              project?: string
+              entries: ArchiveRef[]
+              files: boolean
+              secrets: boolean
+              preferences?: Record<string, unknown>
+              folder?: string
+            }) => Promise<ArchiveJob>
+            import: (input: {
+              path: string
+              entries: ArchiveRef[]
+              projects: Array<{
+                key: string
+                target: string
+                entries: ArchiveRef[]
+              }>
+            }) => Promise<ArchiveJob>
+            job: (input?: {}) => Promise<{
+              job?: ArchiveJob | null
+            }>
+            list: (input?: {
+              project?: string
+            }) => Promise<ArchiveList>
+            open: (input: {
+              path: string
+              targets?: Record<string, string>
+            }) => Promise<ArchiveOpened>
+          }
+        }
         import: (input: {
           source: SessionExternalSource
           id: string

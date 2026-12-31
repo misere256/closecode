@@ -43,6 +43,7 @@ import { Machines } from "@opencode/core/machine/machines"
 import { SessionSearchBuild } from "@opencode/core/session/search-build"
 import { ModelsDev } from "@opencode/core/models-dev"
 import { SessionRestart } from "@opencode/core/session/execution/restart"
+import { Archive } from "@opencode/core/archive"
 import { Automation } from "@opencode/core/automation"
 import { PluginUpdate } from "@opencode/core/plugin/update"
 import { SdkPlugins } from "@opencode/core/plugin/sdk"
@@ -105,6 +106,7 @@ const applicationServiceNodes = [
   SessionTransfer.node,
   // Fork (see FORK.md): conversations taken over from Claude Code and Codex.
   SessionExternal.node,
+  Archive.node,
   SessionAsset.node,
   InstructionEntry.node,
   SdkPlugins.node,

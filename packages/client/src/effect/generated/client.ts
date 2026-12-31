@@ -204,6 +204,15 @@ import type {
   ExperimentalTransferListOutput,
   ExperimentalTransferImportInput,
   ExperimentalTransferImportOutput,
+  ExperimentalTransferExperimentalArchiveListInput,
+  ExperimentalTransferExperimentalArchiveListOutput,
+  ExperimentalTransferExperimentalArchiveExportInput,
+  ExperimentalTransferExperimentalArchiveExportOutput,
+  ExperimentalTransferExperimentalArchiveOpenInput,
+  ExperimentalTransferExperimentalArchiveOpenOutput,
+  ExperimentalTransferExperimentalArchiveImportInput,
+  ExperimentalTransferExperimentalArchiveImportOutput,
+  ExperimentalTransferExperimentalArchiveJobOutput,
   ExperimentalDevicesListOutput,
   ExperimentalDevicesRevokeInput,
   ExperimentalDevicesRevokeOutput,
@@ -458,12 +467,6 @@ import type {
   ExperimentalConfigExperimentalCustomizeProviderRemoveOutput,
   ExperimentalConfigExperimentalCustomizeProviderCheckInput,
   ExperimentalConfigExperimentalCustomizeProviderCheckOutput,
-  ExperimentalConfigExperimentalCustomizeTransferInput,
-  ExperimentalConfigExperimentalCustomizeTransferOutput,
-  ExperimentalConfigExperimentalCustomizeExportInput,
-  ExperimentalConfigExperimentalCustomizeExportOutput,
-  ExperimentalConfigExperimentalCustomizeImportInput,
-  ExperimentalConfigExperimentalCustomizeImportOutput,
   ExperimentalConfigExperimentalCustomizeTrustGetInput,
   ExperimentalConfigExperimentalCustomizeTrustGetOutput,
   ExperimentalConfigExperimentalCustomizeTrustSetInput,
@@ -1591,9 +1594,60 @@ const EndpointExperimentalTransferImport =
       ),
     )
 
+const EndpointExperimentalTransferExperimentalArchiveList =
+  (raw: RawClient["server.transfer"]) => (input?: ExperimentalTransferExperimentalArchiveListInput) =>
+    preserveEffect<ExperimentalTransferExperimentalArchiveListOutput>()(
+      raw["archive.list"]({ query: { project: input?.["project"] } }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const EndpointExperimentalTransferExperimentalArchiveExport =
+  (raw: RawClient["server.transfer"]) => (input: ExperimentalTransferExperimentalArchiveExportInput) =>
+    preserveEffect<ExperimentalTransferExperimentalArchiveExportOutput>()(
+      raw["archive.export"]({
+        payload: {
+          project: input["project"],
+          entries: input["entries"],
+          files: input["files"],
+          secrets: input["secrets"],
+          preferences: input["preferences"],
+          folder: input["folder"],
+        },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const EndpointExperimentalTransferExperimentalArchiveOpen =
+  (raw: RawClient["server.transfer"]) => (input: ExperimentalTransferExperimentalArchiveOpenInput) =>
+    preserveEffect<ExperimentalTransferExperimentalArchiveOpenOutput>()(
+      raw["archive.open"]({ payload: { path: input["path"], targets: input["targets"] } }).pipe(
+        Effect.mapError(mapClientError),
+      ),
+    )
+
+const EndpointExperimentalTransferExperimentalArchiveImport =
+  (raw: RawClient["server.transfer"]) => (input: ExperimentalTransferExperimentalArchiveImportInput) =>
+    preserveEffect<ExperimentalTransferExperimentalArchiveImportOutput>()(
+      raw["archive.import"]({
+        payload: { path: input["path"], entries: input["entries"], projects: input["projects"] },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const EndpointExperimentalTransferExperimentalArchiveJob = (raw: RawClient["server.transfer"]) => () =>
+  preserveEffect<ExperimentalTransferExperimentalArchiveJobOutput>()(
+    raw["archive.job"]({}).pipe(Effect.mapError(mapClientError)),
+  )
+
 const adaptGroupExperimentalTransfer = (raw: RawClient["server.transfer"]) => ({
   list: EndpointExperimentalTransferList(raw),
   import: EndpointExperimentalTransferImport(raw),
+  experimental: {
+    archive: {
+      list: EndpointExperimentalTransferExperimentalArchiveList(raw),
+      export: EndpointExperimentalTransferExperimentalArchiveExport(raw),
+      open: EndpointExperimentalTransferExperimentalArchiveOpen(raw),
+      import: EndpointExperimentalTransferExperimentalArchiveImport(raw),
+      job: EndpointExperimentalTransferExperimentalArchiveJob(raw),
+    },
+  },
 })
 
 const EndpointExperimentalDevicesList = (raw: RawClient["server.devices"]) => () =>
@@ -2914,32 +2968,6 @@ const EndpointExperimentalConfigExperimentalCustomizeProviderCheck =
       }).pipe(Effect.mapError(mapClientError)),
     )
 
-const EndpointExperimentalConfigExperimentalCustomizeTransfer =
-  (raw: RawClient["server.config"]) => (input: ExperimentalConfigExperimentalCustomizeTransferInput) =>
-    preserveEffect<ExperimentalConfigExperimentalCustomizeTransferOutput>()(
-      raw["customize.transfer"]({ query: { location: input["location"], scope: input["scope"] } }).pipe(
-        Effect.mapError(mapClientError),
-      ),
-    )
-
-const EndpointExperimentalConfigExperimentalCustomizeExport =
-  (raw: RawClient["server.config"]) => (input: ExperimentalConfigExperimentalCustomizeExportInput) =>
-    preserveEffect<ExperimentalConfigExperimentalCustomizeExportOutput>()(
-      raw["customize.export"]({
-        query: { location: input["location"] },
-        payload: { scope: input["scope"], items: input["items"], secrets: input["secrets"] },
-      }).pipe(Effect.mapError(mapClientError)),
-    )
-
-const EndpointExperimentalConfigExperimentalCustomizeImport =
-  (raw: RawClient["server.config"]) => (input: ExperimentalConfigExperimentalCustomizeImportInput) =>
-    preserveEffect<ExperimentalConfigExperimentalCustomizeImportOutput>()(
-      raw["customize.import"]({
-        query: { location: input["location"] },
-        payload: { scope: input["scope"], items: input["items"], apply: input["apply"] },
-      }).pipe(Effect.mapError(mapClientError)),
-    )
-
 const EndpointExperimentalConfigExperimentalCustomizeTrustGet =
   (raw: RawClient["server.config"]) => (input?: ExperimentalConfigExperimentalCustomizeTrustGetInput) =>
     preserveEffect<ExperimentalConfigExperimentalCustomizeTrustGetOutput>()(
@@ -2991,9 +3019,6 @@ const adaptGroupExperimentalConfig = (raw: RawClient["server.config"]) => ({
         remove: EndpointExperimentalConfigExperimentalCustomizeProviderRemove(raw),
         check: EndpointExperimentalConfigExperimentalCustomizeProviderCheck(raw),
       },
-      transfer: EndpointExperimentalConfigExperimentalCustomizeTransfer(raw),
-      export: EndpointExperimentalConfigExperimentalCustomizeExport(raw),
-      import: EndpointExperimentalConfigExperimentalCustomizeImport(raw),
       trust: {
         get: EndpointExperimentalConfigExperimentalCustomizeTrustGet(raw),
         set: EndpointExperimentalConfigExperimentalCustomizeTrustSet(raw),

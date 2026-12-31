@@ -198,6 +198,15 @@ import type {
   ExperimentalTransferListOutput,
   ExperimentalTransferImportInput,
   ExperimentalTransferImportOutput,
+  ExperimentalTransferExperimentalArchiveListInput,
+  ExperimentalTransferExperimentalArchiveListOutput,
+  ExperimentalTransferExperimentalArchiveExportInput,
+  ExperimentalTransferExperimentalArchiveExportOutput,
+  ExperimentalTransferExperimentalArchiveOpenInput,
+  ExperimentalTransferExperimentalArchiveOpenOutput,
+  ExperimentalTransferExperimentalArchiveImportInput,
+  ExperimentalTransferExperimentalArchiveImportOutput,
+  ExperimentalTransferExperimentalArchiveJobOutput,
   ExperimentalDevicesListOutput,
   ExperimentalDevicesRevokeInput,
   ExperimentalDevicesRevokeOutput,
@@ -462,12 +471,6 @@ import type {
   ExperimentalConfigExperimentalCustomizeProviderRemoveOutput,
   ExperimentalConfigExperimentalCustomizeProviderCheckInput,
   ExperimentalConfigExperimentalCustomizeProviderCheckOutput,
-  ExperimentalConfigExperimentalCustomizeTransferInput,
-  ExperimentalConfigExperimentalCustomizeTransferOutput,
-  ExperimentalConfigExperimentalCustomizeExportInput,
-  ExperimentalConfigExperimentalCustomizeExportOutput,
-  ExperimentalConfigExperimentalCustomizeImportInput,
-  ExperimentalConfigExperimentalCustomizeImportOutput,
   ExperimentalConfigExperimentalCustomizeTrustGetInput,
   ExperimentalConfigExperimentalCustomizeTrustGetOutput,
   ExperimentalConfigExperimentalCustomizeTrustSetInput,
@@ -1677,6 +1680,76 @@ export function make(options: ClientOptions) {
             },
             requestOptions,
           ).then((value) => value.data),
+        experimental: {
+          archive: {
+            list: (input?: ExperimentalTransferExperimentalArchiveListInput, requestOptions?: RequestOptions) =>
+              request<ExperimentalTransferExperimentalArchiveListOutput>(
+                {
+                  method: "GET",
+                  path: `/api/experimental/archive`,
+                  query: { project: input?.["project"] },
+                  successStatus: 200,
+                  declaredStatuses: [400, 401],
+                  empty: false,
+                },
+                requestOptions,
+              ),
+            export: (input: ExperimentalTransferExperimentalArchiveExportInput, requestOptions?: RequestOptions) =>
+              request<ExperimentalTransferExperimentalArchiveExportOutput>(
+                {
+                  method: "POST",
+                  path: `/api/experimental/archive/export`,
+                  body: {
+                    project: input["project"],
+                    entries: input["entries"],
+                    files: input["files"],
+                    secrets: input["secrets"],
+                    preferences: input["preferences"],
+                    folder: input["folder"],
+                  },
+                  successStatus: 200,
+                  declaredStatuses: [400, 401, 409],
+                  empty: false,
+                },
+                requestOptions,
+              ),
+            open: (input: ExperimentalTransferExperimentalArchiveOpenInput, requestOptions?: RequestOptions) =>
+              request<ExperimentalTransferExperimentalArchiveOpenOutput>(
+                {
+                  method: "POST",
+                  path: `/api/experimental/archive/open`,
+                  body: { path: input["path"], targets: input["targets"] },
+                  successStatus: 200,
+                  declaredStatuses: [400, 401],
+                  empty: false,
+                },
+                requestOptions,
+              ),
+            import: (input: ExperimentalTransferExperimentalArchiveImportInput, requestOptions?: RequestOptions) =>
+              request<ExperimentalTransferExperimentalArchiveImportOutput>(
+                {
+                  method: "POST",
+                  path: `/api/experimental/archive/import`,
+                  body: { path: input["path"], entries: input["entries"], projects: input["projects"] },
+                  successStatus: 200,
+                  declaredStatuses: [400, 401, 409],
+                  empty: false,
+                },
+                requestOptions,
+              ),
+            job: (requestOptions?: RequestOptions) =>
+              request<ExperimentalTransferExperimentalArchiveJobOutput>(
+                {
+                  method: "GET",
+                  path: `/api/experimental/archive/job`,
+                  successStatus: 200,
+                  declaredStatuses: [400, 401],
+                  empty: false,
+                },
+                requestOptions,
+              ),
+          },
+        },
       },
       devices: {
         list: (requestOptions?: RequestOptions) =>
@@ -2989,44 +3062,6 @@ export function make(options: ClientOptions) {
                   requestOptions,
                 ),
             },
-            transfer: (input: ExperimentalConfigExperimentalCustomizeTransferInput, requestOptions?: RequestOptions) =>
-              request<ExperimentalConfigExperimentalCustomizeTransferOutput>(
-                {
-                  method: "GET",
-                  path: `/api/experimental/customize/transfer`,
-                  query: { location: input["location"], scope: input["scope"] },
-                  successStatus: 200,
-                  declaredStatuses: [400, 401, 404, 503],
-                  empty: false,
-                },
-                requestOptions,
-              ),
-            export: (input: ExperimentalConfigExperimentalCustomizeExportInput, requestOptions?: RequestOptions) =>
-              request<ExperimentalConfigExperimentalCustomizeExportOutput>(
-                {
-                  method: "POST",
-                  path: `/api/experimental/customize/export`,
-                  query: { location: input["location"] },
-                  body: { scope: input["scope"], items: input["items"], secrets: input["secrets"] },
-                  successStatus: 200,
-                  declaredStatuses: [400, 401, 404, 503],
-                  empty: false,
-                },
-                requestOptions,
-              ),
-            import: (input: ExperimentalConfigExperimentalCustomizeImportInput, requestOptions?: RequestOptions) =>
-              request<ExperimentalConfigExperimentalCustomizeImportOutput>(
-                {
-                  method: "POST",
-                  path: `/api/experimental/customize/import`,
-                  query: { location: input["location"] },
-                  body: { scope: input["scope"], items: input["items"], apply: input["apply"] },
-                  successStatus: 200,
-                  declaredStatuses: [400, 401, 404, 503],
-                  empty: false,
-                },
-                requestOptions,
-              ),
             trust: {
               get: (input?: ExperimentalConfigExperimentalCustomizeTrustGetInput, requestOptions?: RequestOptions) =>
                 request<ExperimentalConfigExperimentalCustomizeTrustGetOutput>(
