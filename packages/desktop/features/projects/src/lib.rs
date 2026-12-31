@@ -487,7 +487,8 @@ fn project_exactly_at<'a>(host: &'a dyn ProjectsHost, dir: &str, id: &str) -> Op
     }
     // Its checkout, or one of its worktrees: a sandbox, or one the server's inventory lists.
     let at = |p: &&Project| path::same(path::trim(&p.directory), dir) || host.has_worktree_at(p, dir);
-    host.project(id).filter(at).or_else(|| host.projects().iter().find(at))
+    // Several of one folder: the one `unique_projects` lists, so Settings edits what the lists show.
+    host.project(id).filter(at).or_else(|| host.projects().iter().filter(at).min_by(|a, b| cmp_projects(a, b)))
 }
 
 fn project_containing<'a>(host: &'a dyn ProjectsHost, dir: &str) -> Option<&'a Project> {

@@ -271,9 +271,9 @@ pub trait SettingsHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback +
     fn plugin_pages(&self) -> Vec<PluginPageMeta> {
         Vec::new()
     }
-    /// CloseCode (see FORK.md): the plugin page (`project::PLUGIN_PAGE`) drawn for project `dir` in its own settings:
+    /// CloseCode (see FORK.md): the plugin page (`project::PLUGIN_PAGE` or `PERMISSIONS_PAGE`) drawn for project `dir` in its own settings:
     /// title, description and body.
-    fn project_plugin_page(&self, _p: &Pal, _dir: &str) -> Option<(String, String, El)> {
+    fn project_plugin_page(&self, _p: &Pal, _page: &str, _dir: &str) -> Option<(String, String, El)> {
         None
     }
     fn plugin_page_view(&self, _p: &Pal, _id: &str) -> Option<(String, String, El, Option<El>)> {

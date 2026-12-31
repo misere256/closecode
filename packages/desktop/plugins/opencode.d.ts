@@ -12723,6 +12723,16 @@ interface AppService {
      */
     PluginOptions(): Record<string, any>;
     /**
+     * CloseCode (see FORK.md): the app's own preferences that make sense on another computer, for the Transfer page. Built-in plugins only.
+     * @since 1.22
+     */
+    Preferences(): Record<string, any>;
+    /**
+     * CloseCode (see FORK.md): takes over preferences `Preferences` answered elsewhere. Unknown keys, and those about this computer or permissions, are left alone. Built-in plugins only.
+     * @since 1.22
+     */
+    SetPreferences(values: any): void;
+    /**
      * Per-plugin persistent data directory (`<data>/plugin-data/<id>`), strictly scoped to this plugin.
      * @since 1.15
      */
@@ -12885,6 +12895,12 @@ interface WorkspaceService {
      * @since 1.14
      */
     PickFileAsync(opts?: PickFileOptions): Promise<string[] | null>;
+    /**
+     * CloseCode (see FORK.md): opens the native file picker and reads the file the user chose as UTF-8 text (bounded to 256 MiB), or `null | undefined` if cancelled. Window half only. Async: returns a Promise (call with `await` from an async handler, task or signal callback).
+     * @platform desktop
+     * @since 1.22
+     */
+    PickTextAsync(opts?: PickFileOptions): Promise<ReadResult | null>;
     /**
      * Opens the native folder picker and returns the chosen directory path, or `null | undefined` if cancelled. Async: returns a Promise (call with `await` from an async handler, task or signal callback).
      * @since 1.14

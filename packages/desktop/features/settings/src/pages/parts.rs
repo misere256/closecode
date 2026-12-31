@@ -1,5 +1,5 @@
 //! CloseCode (see FORK.md): plugin pages, and those that are parts of another page instead of entries of the rail: the
-//! accounts' order and Privacy on Accounts, Import on Projects, Computer use on Permissions, the paired devices on Devices.
+//! accounts' order and Privacy on Accounts, the conversations of other apps on Import and export, Computer use on Permissions, the paired devices on Devices.
 
 use opencode_ui::palette::Pal;
 use opencode_ui::popup::PopupHost;

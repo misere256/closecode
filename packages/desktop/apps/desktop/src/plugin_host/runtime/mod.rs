@@ -13,6 +13,7 @@ pub(crate) mod memory;
 pub(crate) mod plugin;
 pub(crate) mod poll_state;
 pub(crate) mod precompile;
+pub(crate) mod project_wakes;
 #[cfg(target_arch = "wasm32")]
 pub(crate) mod psbc_web;
 mod redraw;

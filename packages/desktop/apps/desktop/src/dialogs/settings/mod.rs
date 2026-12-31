@@ -350,9 +350,9 @@ impl SettingsHost for App {
     fn plugin_pages(&self) -> Vec<PluginPageMeta> {
         // CloseCode (see FORK.md): each page of the app's own plugins stands with what it sets, and some are parts of
         // another page: the accounts' order and Privacy of Accounts, Computer use of Permissions (the sandbox plugin's
-        // page), Import of Projects, and the paired devices of Devices (the pairing plugin's page).
+        // page), the conversations of other apps of Import and export, and the paired devices of Devices (the pairing plugin's page).
         let key = |id: &str| crate::plugin_host::settings_page_key(self, id);
-        let (pairing, sandbox) = (key("pairing"), key("sandbox"));
+        let (pairing, sandbox, backup) = (key("pairing"), key("sandbox"), key("backup"));
         let places = [
             (key("accounts"), PluginPagePlace::Inside(Page::Providers)),
             (key("privacy"), PluginPagePlace::Inside(Page::Providers)),
@@ -360,7 +360,8 @@ impl SettingsHost for App {
             (key("computer"), PluginPagePlace::Inside(Page::Plugin(sandbox.clone()))),
             (sandbox, PluginPagePlace::Rail(RailGroup::Agent)),
             (key("browser"), PluginPagePlace::Rail(RailGroup::Agent)),
-            (key("transfer"), PluginPagePlace::Inside(Page::Projects)),
+            (key("transfer"), PluginPagePlace::Inside(Page::Plugin(backup.clone()))),
+            (backup, PluginPagePlace::Rail(RailGroup::Application)),
             (key("devices"), PluginPagePlace::Inside(Page::Plugin(pairing.clone()))),
             (pairing, PluginPagePlace::Rail(RailGroup::Connections)),
         ];
@@ -383,8 +384,8 @@ impl SettingsHost for App {
         split::plugin_page_view(self, p, id)
     }
 
-    fn project_plugin_page(&self, p: &Pal, dir: &str) -> Option<(String, String, El)> {
-        let key = crate::plugin_host::settings_page_key(self, pages::project::PLUGIN_PAGE);
+    fn project_plugin_page(&self, p: &Pal, page: &str, dir: &str) -> Option<(String, String, El)> {
+        let key = crate::plugin_host::settings_page_key(self, page);
         crate::plugin_host::settings_page(self, p, &key, Some(dir))
     }
 

@@ -61,7 +61,7 @@
   "failed.command.other": "Une erreur s’est produite dans le navigateur. Réessayez.",
   "failed.command.description": "Le problème vient de CloseCode, pas du site.",
   "artifact.missing": "Cet artefact n’est pas disponible sur le serveur de cette session.",
-  "restore.outside": "Ce fichier se trouve désormais en dehors de l’espace de travail de la session. Ouvrez plutôt un fichier dans l’espace de travail actuel.",
+  "restore.outside": "Ce fichier n’est plus dans le dossier de la session. Ouvrez plutôt un fichier du dossier actuel.",
   "restore.refused": "Cette adresse enregistrée n’est plus autorisée dans cette session.",
   "preview.source": "Afficher le code du fichier",
   "preview.workspace": "Fichier sur le serveur",

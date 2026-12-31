@@ -717,9 +717,9 @@ pub(crate) fn resolved_page(s: &dyn SettingsHost) -> Page {
 
 /// Whether `page` embeds plugin-contributed surfaces whose internal revisions live outside
 /// `SettingsHost`'s tracked cells (`General`, `Servers`, `Extensions`, `Plugin`, `Providers` and `Projects`, which hold
-/// plugin pages as parts, and a project's Personalization).
+/// plugin pages as parts, and a project's Personalization and Permissions).
 pub(crate) fn page_uses_plugin_surfaces(page: &Page) -> bool {
-    matches!(page, Page::General | Page::Servers | Page::Extensions | Page::Providers | Page::Projects | Page::Plugin(_) | Page::Project(_, project::Tab::Extensions))
+    matches!(page, Page::General | Page::Servers | Page::Extensions | Page::Providers | Page::Projects | Page::Plugin(_) | Page::Project(_, project::Tab::Extensions | project::Tab::Permissions))
 }
 
 #[inline(never)]

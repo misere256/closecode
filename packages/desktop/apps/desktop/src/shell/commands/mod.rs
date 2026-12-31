@@ -432,7 +432,9 @@ pub fn register_shell_commands(b: &mut KernelBuilder<App>) {
             order::DIAG_SAVE_CAPTURE,
             |s, _| s.save_diagnostic_capture(),
         )
-        .describe(opencode_i18n::key!("rune.command.diag.saveCapture.description")),
+        .describe(opencode_i18n::key!("rune.command.diag.saveCapture.description"))
+        // CloseCode (see FORK.md): a developer's file, nothing a user would look for.
+        .when(|_| cfg!(debug_assertions)),
     );
     #[cfg(not(target_arch = "wasm32"))]
     b.add_command(
@@ -456,7 +458,7 @@ pub fn register_shell_commands(b: &mut KernelBuilder<App>) {
             },
         )
         .describe(opencode_i18n::key!("rune.diagCapture.inspectLiveHelp"))
-        .when(|s| !s.window.is_settings()),
+        .when(|s| cfg!(debug_assertions) && !s.window.is_settings()),
     );
     #[cfg(feature = "perf-monitor")]
     b.add_command(

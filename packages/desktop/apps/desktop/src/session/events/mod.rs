@@ -394,6 +394,8 @@ impl App {
         if ty == "project.updated" && let Some(mut updated) = opencode_kit::model::parse_project(data) {
             crate::projects::preserve_project_activity(rune::Tracked::untracked(&self.projects), std::slice::from_mut(&mut updated));
             match self.projects.iter_mut().find(|p| crate::projects::same_project_entry(p, &updated)) {
+                // An archived project is in no list (`project.list`).
+                _ if data["time"]["archived"].is_number() => self.projects.retain(|p| !crate::projects::same_project_entry(p, &updated)),
                 Some(p) => *p = updated,
                 None => self.projects.push(updated),
             }

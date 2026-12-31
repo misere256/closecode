@@ -395,6 +395,8 @@ The running app. Halves: window, app.
 | `.CliCommand` | `() => CliCommand \| null` | Returns the OpenCode CLI command and prefix arguments resolved by the host, or `null \| undefined` when unavailable. Since 1.15. |
 | `.HostWindowCount` | `() => number` | Number of currently open main host windows. Since 1.15. |
 | `.PluginOptions` | `() => Record<string, any>` | This plugin's user-configured options object from `opencode.json`, or an empty object when unset. Since 1.15. |
+| `.Preferences` | `() => Record<string, any>` | CloseCode (see FORK.md): the app's own preferences that make sense on another computer, for the Transfer page. Built-in plugins only. Since 1.22. |
+| `.SetPreferences` | `(values: any) => void` | CloseCode (see FORK.md): takes over preferences `Preferences` answered elsewhere. Unknown keys, and those about this computer or permissions, are left alone. Built-in plugins only. Since 1.22. |
 | `.PluginDataDir` | `() => string` | Per-plugin persistent data directory (`<data>/plugin-data/<id>`), strictly scoped to this plugin. Since 1.15. |
 | `.TempDir` | `() => string` | Per-plugin scratch temporary directory, strictly scoped to this plugin and cleaned up on app exit. Since 1.15. |
 | `.ReadDataFileAsync` | `(relPath: string, options?: DataFileOptions) => Promise<string \| null>` | Reads a UTF-8 file confined strictly inside this plugin's `PluginDataDir` (or `TempDir` when `options.temp` is true). Async (`Promise`). Since 1.22. Desktop only. |
@@ -453,6 +455,7 @@ Files in the workspace and the apps that open them. Halves: window, app.
 | `.StatAsync` | `(path: string) => Promise<StatResult>` | Returns file metadata for a path confined within the active workspace. Async (`Promise`). Since 1.14. |
 | `.SearchFilesAsync` | `(query: string, opts?: SearchFilesOptions) => Promise<string[]>` | Searches files in the active workspace using the host file index. Async (`Promise`). Since 1.14. |
 | `.PickFileAsync` | `(opts?: PickFileOptions) => Promise<string[] \| null>` | Opens the native file picker and returns chosen path(s), or `null \| undefined` if cancelled. Async (`Promise`). Since 1.14. |
+| `.PickTextAsync` | `(opts?: PickFileOptions) => Promise<ReadResult \| null>` | CloseCode (see FORK.md): opens the native file picker and reads the file the user chose as UTF-8 text (bounded to 256 MiB), or `null \| undefined` if cancelled. Window half only. Async (`Promise`). Since 1.22. Desktop only. |
 | `.PickDirectoryAsync` | `(opts?: PickDirectoryOptions) => Promise<string \| null>` | Opens the native folder picker and returns the chosen directory path, or `null \| undefined` if cancelled. Async (`Promise`). Since 1.14. |
 | `.WatchPath` | `(path: string) => WatchHandle` | Watches a file or directory confined within the active workspace for on-disk changes. Since 1.14. |
 | `.CreateDirAsync` | `(path: string, opts?: CreateDirOptions) => Promise<WriteFileResult>` | Creates a directory strictly confined within the active local workspace. Async (`Promise`). Since 1.15. Requires capability: `"workspace-write"`. |

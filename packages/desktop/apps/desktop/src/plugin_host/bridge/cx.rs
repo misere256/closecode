@@ -112,6 +112,13 @@ pub enum Request {
     Menu { anchor: crate::popup::PopupAnchor, menu: crate::popup::Menu, done: rune_psychoscript::Completer },
     /// Native file picker (`Workspace:PickFileAsync`).
     PickFile { options: rune::FileDialogOptions, multiple: bool, done: rune_psychoscript::Completer },
+    /// Native file picker, answering with the text of the file picked (`Workspace:PickTextAsync`).
+    PickText {
+        options: rune::FileDialogOptions,
+        done: opencode_plugin_runtime::bindings::TypedCompleter<Option<opencode_plugin_spec::ReadResult>>,
+    },
+    /// The app's preferences, from another computer (`App:SetPreferences`).
+    SetPreferences(serde_json::Map<String, serde_json::Value>),
     /// Native folder picker (`Workspace:PickDirectoryAsync`).
     PickDirectory { options: rune::FileDialogOptions, done: rune_psychoscript::Completer },
     /// Native Save-As file dialog (`Workspace:SaveFileAsAsync`).
@@ -206,6 +213,7 @@ pub fn cancel_plugin_requests(app: &mut App, plugin: &str, only_prompts: bool) {
             if drop_it {
                 match req {
                     Request::PromptDialog(dialog_req) => dialog_req.cancel(),
+                    Request::PickText { done, .. } => done.resolve(None),
                     Request::SaveFileAs { done, .. } => done.complete(rune_psychoscript::Data::Bool(false)),
                     Request::ReadClipboardImage { done } | Request::ReadClipboardText { done }
                     | Request::Menu { done, .. }

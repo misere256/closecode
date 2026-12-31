@@ -18,6 +18,7 @@ pub mod jobs;
 pub mod pages;
 mod rows;
 pub use rows::*;
+mod portable;
 pub mod preferences;
 pub mod prefs;
 pub mod search;

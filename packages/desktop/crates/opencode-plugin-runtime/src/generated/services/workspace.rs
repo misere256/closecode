@@ -39,6 +39,8 @@ pub const KEY_LIST_DIR_ASYNC: Key = Key::new("ListDirAsync");
 pub const KEY_STAT_ASYNC: Key = Key::new("StatAsync");
 pub const KEY_SEARCH_FILES_ASYNC: Key = Key::new("SearchFilesAsync");
 pub const KEY_PICK_FILE_ASYNC: Key = Key::new("PickFileAsync");
+pub const KEY_PICK_TEXT_ASYNC: Key = Key::new("PickTextAsync");
+pub const HALVES_PICK_TEXT_ASYNC: &[spec::Half] = &[spec::Half::Window];
 pub const KEY_PICK_DIRECTORY_ASYNC: Key = Key::new("PickDirectoryAsync");
 pub const KEY_WATCH_PATH: Key = Key::new("WatchPath");
 pub const KEY_CREATE_DIR_ASYNC: Key = Key::new("CreateDirAsync");
@@ -76,6 +78,8 @@ pub trait Service: 'static {
     fn search_files_async(&self, ctx: &mut HostCtx<'_>, query: String, opts: Option<spec::SearchFilesOptions>, done: TypedCompleter<Vec<String>>) -> JsResult<()>;
     /// Opens the native file picker and returns chosen path(s), or `null | undefined` if cancelled.
     fn pick_file_async(&self, ctx: &mut HostCtx<'_>, opts: Option<spec::PickFileOptions>, done: TypedCompleter<Option<Vec<String>>>) -> JsResult<()>;
+    /// CloseCode (see FORK.md): opens the native file picker and reads the file the user chose as UTF-8 text (bounded to 256 MiB), or `null | undefined` if cancelled. Window half only.
+    fn pick_text_async(&self, ctx: &mut HostCtx<'_>, opts: Option<spec::PickFileOptions>, done: TypedCompleter<Option<spec::ReadResult>>) -> JsResult<()>;
     /// Opens the native folder picker and returns the chosen directory path, or `null | undefined` if cancelled.
     fn pick_directory_async(&self, ctx: &mut HostCtx<'_>, opts: Option<spec::PickDirectoryOptions>, done: TypedCompleter<Option<String>>) -> JsResult<()>;
     /// Watches a file or directory confined within the active workspace for on-disk changes.
@@ -168,38 +172,44 @@ pub fn register<S: Service>(ctx: &mut HostCtx<'_>, obj: Val, half: spec::Half, s
         svc_12.pick_file_async(ctx, p0, TypedCompleter::new(done))
     })?;
     let svc_13 = Rc::clone(&svc);
-    async_method(ctx, obj, KEY_PICK_DIRECTORY_ASYNC.as_str(), move |ctx, args, done| {
-        let p0 = arg_opt_record::<spec::PickDirectoryOptions>(ctx, args, 0, "PickDirectoryOptions")?;
-        svc_13.pick_directory_async(ctx, p0, TypedCompleter::new(done))
+    async_method(ctx, obj, KEY_PICK_TEXT_ASYNC.as_str(), move |ctx, args, done| {
+        check_method_half(SERVICE, KEY_PICK_TEXT_ASYNC.as_str(), HALVES, HALVES_PICK_TEXT_ASYNC, half)?;
+        let p0 = arg_opt_record::<spec::PickFileOptions>(ctx, args, 0, "PickFileOptions")?;
+        svc_13.pick_text_async(ctx, p0, TypedCompleter::new(done))
     })?;
     let svc_14 = Rc::clone(&svc);
+    async_method(ctx, obj, KEY_PICK_DIRECTORY_ASYNC.as_str(), move |ctx, args, done| {
+        let p0 = arg_opt_record::<spec::PickDirectoryOptions>(ctx, args, 0, "PickDirectoryOptions")?;
+        svc_14.pick_directory_async(ctx, p0, TypedCompleter::new(done))
+    })?;
+    let svc_15 = Rc::clone(&svc);
     method(ctx, obj, KEY_WATCH_PATH.as_str(), move |ctx, args| {
         let p0 = arg_str(ctx, args, 0)?;
-        Ok(svc_14.watch_path(ctx, p0)?.encode_val(ctx))
+        Ok(svc_15.watch_path(ctx, p0)?.encode_val(ctx))
     });
-    let svc_15 = Rc::clone(&svc);
+    let svc_16 = Rc::clone(&svc);
     async_method(ctx, obj, KEY_CREATE_DIR_ASYNC.as_str(), move |ctx, args, done| {
         let p0 = arg_str(ctx, args, 0)?;
         let p1 = arg_opt_val(args, 1).map(|v| records::create_dir_options::decode_fields(ctx, v)).transpose()?;
-        svc_15.create_dir_async(ctx, p0, p1, TypedCompleter::new(done))
+        svc_16.create_dir_async(ctx, p0, p1, TypedCompleter::new(done))
     })?;
-    let svc_16 = Rc::clone(&svc);
+    let svc_17 = Rc::clone(&svc);
     async_method(ctx, obj, KEY_DELETE_FILE_ASYNC.as_str(), move |ctx, args, done| {
         let p0 = arg_str(ctx, args, 0)?;
         let p1 = arg_opt_val(args, 1).map(|v| records::delete_file_options::decode_fields(ctx, v)).transpose()?;
-        svc_16.delete_file_async(ctx, p0, p1, TypedCompleter::new(done))
+        svc_17.delete_file_async(ctx, p0, p1, TypedCompleter::new(done))
     })?;
-    let svc_17 = Rc::clone(&svc);
+    let svc_18 = Rc::clone(&svc);
     async_method(ctx, obj, KEY_RENAME_FILE_ASYNC.as_str(), move |ctx, args, done| {
         let p0 = arg_str(ctx, args, 0)?;
         let p1 = arg_str(ctx, args, 1)?;
         let p2 = arg_opt_val(args, 2).map(|v| records::rename_file_options::decode_fields(ctx, v)).transpose()?;
-        svc_17.rename_file_async(ctx, p0, p1, p2, TypedCompleter::new(done))
+        svc_18.rename_file_async(ctx, p0, p1, p2, TypedCompleter::new(done))
     })?;
-    let svc_18 = Rc::clone(&svc);
+    let svc_19 = Rc::clone(&svc);
     async_method(ctx, obj, KEY_READ_BYTES_ASYNC.as_str(), move |ctx, args, done| {
         let p0 = arg_str(ctx, args, 0)?;
-        svc_18.read_bytes_async(ctx, p0, TypedCompleter::new(done))
+        svc_19.read_bytes_async(ctx, p0, TypedCompleter::new(done))
     })?;
     async_method(ctx, obj, KEY_SAVE_FILE_AS_ASYNC.as_str(), move |ctx, args, done| {
         check_method_half(SERVICE, KEY_SAVE_FILE_AS_ASYNC.as_str(), HALVES, HALVES_SAVE_FILE_AS_ASYNC, half)?;

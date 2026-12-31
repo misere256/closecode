@@ -228,6 +228,22 @@ impl app_binding::Service for AppHost {
         Ok(Encoded::Value(map))
     }
 
+    fn preferences(&self, _ctx: &mut HostCtx<'_>) -> JsResult<Encoded<BTreeMap<String, serde_json::Value>>> {
+        self.vmx.half.require_builtin_tier("App.Preferences")?;
+        super::with_app("App.Preferences", |app| {
+            Ok(Encoded::Value(app.settings.portable().into_iter().collect()))
+        })
+    }
+
+    fn set_preferences(&self, ctx: &mut HostCtx<'_>, values: Val) -> JsResult<()> {
+        self.vmx.half.require_builtin_tier("App.SetPreferences")?;
+        let serde_json::Value::Object(values) = Data::from_val(ctx, values).to_json() else {
+            return Err(JsError::type_error("App.SetPreferences expects an object"));
+        };
+        cx::ask(&self.vmx.half.id, Request::SetPreferences(values));
+        Ok(())
+    }
+
     fn plugin_data_dir(&self, _ctx: &mut HostCtx<'_>) -> JsResult<Encoded<String>> {
         Ok(app_meta::plugin_data_dir(&self.vmx.half.id).unwrap_or_default().into())
     }

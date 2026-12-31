@@ -1,7 +1,9 @@
 use std::cell::RefCell;
 
 use opencode_kernel::AppFeedback;
+use opencode_plugin_runtime::bindings::TypedCompleter;
 use opencode_plugin_runtime::js::{Completer, Data, map};
+use opencode_plugin_spec::ReadResult;
 use rune::Tx;
 
 use super::panels::{
@@ -42,6 +44,27 @@ fn finish_once(done: &RefCell<Option<Completer>>, data: Data) {
 
 fn path_data(p: impl AsRef<std::path::Path>) -> Data {
     Data::String(p.as_ref().to_string_lossy().into_owned())
+}
+
+/// Reads the file the user picked. It can be anywhere: choosing it in the system's own window is what allows it.
+fn read_picked(path: std::path::PathBuf, done: TypedCompleter<Option<ReadResult>>) {
+    let answer = |text: Result<String, String>| match text {
+        Ok(text) => ReadResult { text: Some(text), error: None },
+        Err(error) => ReadResult { text: None, error: Some(error) },
+    };
+    #[cfg(not(target_arch = "wasm32"))]
+    crate::plugin_host::tasks::run(move || {
+        const MAX_BYTES: u64 = 256 << 20;
+        done.resolve(Some(answer(match std::fs::metadata(&path) {
+            Ok(meta) if meta.len() > MAX_BYTES => Err("the file is too large".to_owned()),
+            _ => std::fs::read_to_string(&path).map_err(|e| e.to_string()),
+        })));
+    });
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = path;
+        done.resolve(Some(answer(Err("not available in a browser".to_owned()))));
+    }
 }
 
 pub(super) fn apply(app: &mut App, plugin: &std::rc::Rc<str>, request: Request, tx: &mut Tx) {
@@ -296,10 +319,15 @@ pub(super) fn apply(app: &mut App, plugin: &std::rc::Rc<str>, request: Request, 
         Request::OpenSettings(page) => {
             tx.instant();
             app.open_settings();
-            // CloseCode (see FORK.md): `project-extensions#<folder>` is the Personalization tab of that folder's project.
-            let project = page.as_deref().and_then(|s| s.strip_prefix("project-extensions#")).and_then(|dir| app.project_at(dir)).map(|x| x.directory.clone());
-            if let Some(dir) = project {
-                app.open_settings_page(crate::settings::pages::Page::Project(dir, crate::settings::pages::project::Tab::Extensions), tx);
+            // CloseCode (see FORK.md): `project-extensions#<folder>` is the Personalization tab of that folder's project,
+            // `project-permissions#<folder>` its Permissions tab.
+            use crate::settings::pages::project::Tab;
+            let project = page.as_deref().and_then(|s| s.split_once('#')).and_then(|(page, dir)| {
+                let tab = [Tab::Extensions, Tab::Permissions].into_iter().find(|t| t.id() == page)?;
+                Some((app.project_at(dir)?.directory.clone(), tab))
+            });
+            if let Some((dir, tab)) = project {
+                app.open_settings_page(crate::settings::pages::Page::Project(dir, tab), tx);
             } else if let Some((page, target)) = page.as_deref().map(|s| s.split_once('#').unwrap_or((s, ""))).filter(|(p, _)| !p.is_empty()) {
                 let page = match crate::settings::pages::Page::parse(page) {
                     crate::settings::pages::Page::Plugin(other) if !other.contains('.') => {
@@ -467,6 +495,22 @@ pub(super) fn apply(app: &mut App, plugin: &std::rc::Rc<str>, request: Request, 
                     finish_once(&done, out);
                 });
             }
+        }
+        Request::PickText { options, done } => {
+            let done = RefCell::new(Some(done));
+            tx.open_file(options, move |_: &mut App, res, _: &mut Tx| {
+                let Some(done) = done.borrow_mut().take() else { return };
+                match res {
+                    Ok(Some(path)) => read_picked(path, done),
+                    _ => done.resolve(None),
+                }
+            });
+        }
+        Request::SetPreferences(values) => {
+            let before = (*app.settings).clone();
+            let after = before.with_portable(&values);
+            app.change_settings(|live| *live = after);
+            app.apply_settings_diff(&before, tx);
         }
         Request::PickDirectory { options, done } => {
             let done = RefCell::new(Some(done));

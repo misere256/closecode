@@ -1,5 +1,5 @@
-// CloseCode (see FORK.md): Settings › Permissions. Chooses how the agent's actions are approved (experimental.approvals),
-// and turns on the Windows sandbox for the agent's shell commands
+// CloseCode (see FORK.md): Settings › Permissions, and the programs on the Permissions tab of a project's own settings
+// (trust.js). Chooses whether an AI checks the agent's actions (experimental.approvals), and turns on the Windows sandbox for the agent's shell commands
 // (closecode-sandbox.exe, packages/desktop/apps/sandbox), set as Codex's: where commands may write, whether they keep
 // the network, and which other folders they may write in. Read from GET /api/config (the latest
 // experimental.sandbox, as the server reads it) and saved with PATCH /api/experimental/config.
@@ -48,7 +48,7 @@ module.exports = plugin.defineWindow((ctx) => {
         return (json && (json.message || (json.error && json.error.message))) || res.error || `HTTP ${res.status}`;
     }
 
-    const trustRow = installTrust({ ctx, I18n, Server, Toast, failure, changed });
+    const trust = installTrust({ ctx, I18n, Server, Toast, failure, changed });
 
     async function load() {
         store.phase = "loading";
@@ -165,24 +165,19 @@ module.exports = plugin.defineWindow((ctx) => {
         }
         const mode = MODES.includes(store.settings.mode) ? store.settings.mode : "off";
         return ui.col({ key: "sandbox-body", w: "full", gap: 32 }, [
-            trustRow(),
             ui.settingsList({ key: "approvals-settings" }, [
                 ui.settingsRow(
-                    { id: "approvals-mode", title: I18n.T("approvals"), description: I18n.T(store.auto ? "approvals.auto.description" : "approvals.rules.description") },
-                    ui.select({
-                        key: "approvals-mode-select",
+                    { id: "approvals-mode", title: I18n.T("approvals"), description: I18n.T("approvals.description") },
+                    ui.switch({
+                        key: "approvals-mode-switch",
                         label: I18n.T("approvals"),
-                        value: store.auto ? "auto" : "rules",
-                        options: ["rules", "auto"].map((value) => ({ value, label: I18n.T(`approvals.${value}`) })),
+                        checked: store.auto,
                         disabled: store.saving,
-                        onChange: (event) => {
-                            if (event && typeof event.value === "string" && (event.value === "auto") !== store.auto) {
-                                task.spawn(() => saveApprovals(event.value === "auto"));
-                            }
-                        },
+                        onChange: (event) => task.spawn(() => saveApprovals(event != null && event.checked === true)),
                     }),
                 ),
             ]),
+            trust.link(),
             !sandboxed ? null : ui.col({ key: "sandbox-commands", w: "full", gap: 16 }, [
                 ui.col({ w: "full", gap: 8 }, [ui.text(I18n.T("commands"), TITLE), ui.text(I18n.T("intro"), MUTED)]),
                 ui.settingsList({ key: "sandbox-settings" }, [
@@ -226,7 +221,12 @@ module.exports = plugin.defineWindow((ctx) => {
             {
                 id: "approvals-mode",
                 title: I18n.T("approvals"),
-                keywords: "auto approve approval review permissions ask risky automatic approbation automatique vérifier demander risque",
+                keywords: "auto approve approval review permissions ask risky automatic approbation automatique vérifier demander risque ia ai",
+            },
+            {
+                id: "project-trust",
+                title: I18n.T("trust.link"),
+                keywords: "project programs plugins mcp servers commands trust allow projet programmes serveurs commandes confiance autoriser bloquer",
             },
             sandboxed && {
                 id: "sandbox-mode",
@@ -234,7 +234,11 @@ module.exports = plugin.defineWindow((ctx) => {
                 keywords: "sandbox codex security restricted write network isolation bac à sable sécurité écriture réseau isoler",
             },
         ].filter(Boolean),
-        render: (view) => {
+        render: (view, props) => {
+            const project = props && props.directory;
+            if (project) {
+                return view.Memo(`trust-page-${project}`, `${changed.Version()}:${I18n.Locale().id}`, () => trust.page(project));
+            }
             if (store.phase === "idle") {
                 task.spawn(load);
             }

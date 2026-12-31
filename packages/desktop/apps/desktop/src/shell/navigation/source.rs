@@ -2,6 +2,7 @@
 //! (`packages/app/src/shell/navigation/source.ts`, `opencode#67793`).
 
 mod branches;
+mod twins;
 
 use std::collections::{BTreeSet, HashMap};
 #[cfg(feature = "perf-monitor")]
@@ -14,6 +15,7 @@ use opencode_kit::servers::ServerKey;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 pub(crate) use branches::branch_dirs;
+use twins::{shown_for_folder, twins_stamp};
 
 use super::nav_key;
 use super::view_model::{NavProject, NavServer, NavSession, SharedSlice, Status, SubagentView, UserSection, ViewInput};
@@ -461,7 +463,8 @@ fn collect_server<'a>(
         }
 
         let by_id = proj_by_id.get_or_insert_with(|| snap.projects.iter().map(|p| (p.id.as_str(), p)).collect());
-        let project = resolve_project_in(snap.projects, info, snap.new_worktree, by_id, &mut dir_cache);
+        let project = resolve_project_in(snap.projects, info, snap.new_worktree, by_id, &mut dir_cache)
+            .map(|p| shown_for_folder(snap.projects, p));
         let nav_proj = project.and_then(|p| {
             let list = sc_projects.as_deref()?;
             let map = nav_proj_by_id.get_or_insert_with(|| {
@@ -657,7 +660,7 @@ pub fn collect_input(s: &App) -> ViewInput {
                     s.kernel.slots.cell_id(&crate::new_worktree::NEW_WORKTREE),
                     s.kernel.slots.version(&crate::new_worktree::NEW_WORKTREE),
                 ),
-                sandboxes_ver,
+                sandboxes_ver.wrapping_add(twins_stamp(rune::Tracked::untracked(&s.projects))),
             );
             let snap = ServerSnapshot {
                 server: &here, projects: rune::Tracked::untracked(&s.projects),
@@ -681,7 +684,7 @@ pub fn collect_input(s: &App) -> ViewInput {
                 let projects_stamp: ProjectStamp = (
                     crate::session_cost::projects_structural_version_cell(projects_ver.0, projects_ver.1),
                     nw_ver,
-                    sandboxes_ver,
+                    sandboxes_ver.wrapping_add(twins_stamp(projects)),
                 );
                 let snap = ServerSnapshot {
                     server: key, projects, sessions: raw_sessions, archived_extra, recent_page,

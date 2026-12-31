@@ -323,6 +323,21 @@ impl binding::Service for WorkspaceHost {
         Ok(())
     }
 
+    fn pick_text_async(
+        &self,
+        _ctx: &mut HostCtx<'_>,
+        opts: Option<spec::PickFileOptions>,
+        done: TypedCompleter<Option<spec::ReadResult>>,
+    ) -> JsResult<()> {
+        if !self.is_window() {
+            done.resolve(None);
+            return Ok(());
+        }
+        let options = super::workspace::pick_file_options(opts.unwrap_or_default());
+        cx::ask(&self.vmx.half.id, cx::Request::PickText { options, done });
+        Ok(())
+    }
+
     fn pick_directory_async(
         &self,
         _ctx: &mut HostCtx<'_>,

@@ -47,6 +47,8 @@ pub const KEY_ANNOUNCE: Key = Key::new("Announce");
 pub const KEY_CLI_COMMAND: Key = Key::new("CliCommand");
 pub const KEY_HOST_WINDOW_COUNT: Key = Key::new("HostWindowCount");
 pub const KEY_PLUGIN_OPTIONS: Key = Key::new("PluginOptions");
+pub const KEY_PREFERENCES: Key = Key::new("Preferences");
+pub const KEY_SET_PREFERENCES: Key = Key::new("SetPreferences");
 pub const KEY_PLUGIN_DATA_DIR: Key = Key::new("PluginDataDir");
 pub const KEY_TEMP_DIR: Key = Key::new("TempDir");
 pub const KEY_READ_DATA_FILE_ASYNC: Key = Key::new("ReadDataFileAsync");
@@ -76,6 +78,10 @@ pub trait Service: 'static {
     fn host_window_count(&self, ctx: &mut HostCtx<'_>) -> JsResult<i64>;
     /// This plugin's user-configured options object from `opencode.json`, or an empty object when unset.
     fn plugin_options(&self, ctx: &mut HostCtx<'_>) -> JsResult<Encoded<BTreeMap<String, serde_json::Value>>>;
+    /// CloseCode (see FORK.md): the app's own preferences that make sense on another computer, for the Transfer page. Built-in plugins only.
+    fn preferences(&self, ctx: &mut HostCtx<'_>) -> JsResult<Encoded<BTreeMap<String, serde_json::Value>>>;
+    /// CloseCode (see FORK.md): takes over preferences `Preferences` answered elsewhere. Unknown keys, and those about this computer or permissions, are left alone. Built-in plugins only.
+    fn set_preferences(&self, ctx: &mut HostCtx<'_>, values: Val) -> JsResult<()>;
     /// Per-plugin persistent data directory (`<data>/plugin-data/<id>`), strictly scoped to this plugin.
     fn plugin_data_dir(&self, ctx: &mut HostCtx<'_>) -> JsResult<Encoded<String>>;
     /// Per-plugin scratch temporary directory, strictly scoped to this plugin and cleaned up on app exit.
@@ -134,48 +140,57 @@ pub fn register<S: Service>(ctx: &mut HostCtx<'_>, obj: Val, half: spec::Half, s
         Ok(svc_7.plugin_options(ctx)?.into_val(ctx))
     });
     let svc_8 = Rc::clone(&svc);
-    method(ctx, obj, KEY_PLUGIN_DATA_DIR.as_str(), move |ctx, _args| {
-        Ok(svc_8.plugin_data_dir(ctx)?.into_val(ctx))
+    method(ctx, obj, KEY_PREFERENCES.as_str(), move |ctx, _args| {
+        Ok(svc_8.preferences(ctx)?.into_val(ctx))
     });
     let svc_9 = Rc::clone(&svc);
-    method(ctx, obj, KEY_TEMP_DIR.as_str(), move |ctx, _args| {
-        Ok(svc_9.temp_dir(ctx)?.into_val(ctx))
+    method(ctx, obj, KEY_SET_PREFERENCES.as_str(), move |ctx, args| {
+        let p0 = arg_val(args, 0);
+        Ok(svc_9.set_preferences(ctx, p0)?.encode_val(ctx))
     });
     let svc_10 = Rc::clone(&svc);
+    method(ctx, obj, KEY_PLUGIN_DATA_DIR.as_str(), move |ctx, _args| {
+        Ok(svc_10.plugin_data_dir(ctx)?.into_val(ctx))
+    });
+    let svc_11 = Rc::clone(&svc);
+    method(ctx, obj, KEY_TEMP_DIR.as_str(), move |ctx, _args| {
+        Ok(svc_11.temp_dir(ctx)?.into_val(ctx))
+    });
+    let svc_12 = Rc::clone(&svc);
     async_method(ctx, obj, KEY_READ_DATA_FILE_ASYNC.as_str(), move |ctx, args, done| {
         let p0 = arg_str(ctx, args, 0)?;
         let p1 = arg_opt_record::<spec::DataFileOptions>(ctx, args, 1, "DataFileOptions")?;
-        svc_10.read_data_file_async(ctx, p0, p1, TypedCompleter::new(done))
+        svc_12.read_data_file_async(ctx, p0, p1, TypedCompleter::new(done))
     })?;
-    let svc_11 = Rc::clone(&svc);
+    let svc_13 = Rc::clone(&svc);
     async_method(ctx, obj, KEY_READ_DATA_BYTES_ASYNC.as_str(), move |ctx, args, done| {
         let p0 = arg_str(ctx, args, 0)?;
         let p1 = arg_opt_record::<spec::DataFileOptions>(ctx, args, 1, "DataFileOptions")?;
-        svc_11.read_data_bytes_async(ctx, p0, p1, TypedCompleter::new(done))
+        svc_13.read_data_bytes_async(ctx, p0, p1, TypedCompleter::new(done))
     })?;
-    let svc_12 = Rc::clone(&svc);
+    let svc_14 = Rc::clone(&svc);
     async_method(ctx, obj, KEY_WRITE_DATA_FILE_ASYNC.as_str(), move |ctx, args, done| {
         let p0 = arg_str(ctx, args, 0)?;
         let p1 = arg_bytes(ctx, args, 1)?;
         let p2 = arg_opt_record::<spec::DataFileOptions>(ctx, args, 2, "DataFileOptions")?;
-        svc_12.write_data_file_async(ctx, p0, p1, p2, TypedCompleter::new(done))
+        svc_14.write_data_file_async(ctx, p0, p1, p2, TypedCompleter::new(done))
     })?;
-    let svc_13 = Rc::clone(&svc);
+    let svc_15 = Rc::clone(&svc);
     async_method(ctx, obj, KEY_LIST_DATA_DIR_ASYNC.as_str(), move |ctx, args, done| {
         let p0 = arg_opt_str(ctx, args, 0)?;
         let p1 = arg_opt_record::<spec::DataFileOptions>(ctx, args, 1, "DataFileOptions")?;
-        svc_13.list_data_dir_async(ctx, p0, p1, TypedCompleter::new(done))
+        svc_15.list_data_dir_async(ctx, p0, p1, TypedCompleter::new(done))
     })?;
-    let svc_14 = Rc::clone(&svc);
+    let svc_16 = Rc::clone(&svc);
     async_method(ctx, obj, KEY_DELETE_DATA_FILE_ASYNC.as_str(), move |ctx, args, done| {
         let p0 = arg_str(ctx, args, 0)?;
         let p1 = arg_opt_record::<spec::DataFileOptions>(ctx, args, 1, "DataFileOptions")?;
-        svc_14.delete_data_file_async(ctx, p0, p1, TypedCompleter::new(done))
+        svc_16.delete_data_file_async(ctx, p0, p1, TypedCompleter::new(done))
     })?;
-    let svc_15 = Rc::clone(&svc);
+    let svc_17 = Rc::clone(&svc);
     method(ctx, obj, KEY_SET_BADGE.as_str(), move |ctx, args| {
         let p0 = arg_opt_i64(args, 0)?;
-        Ok(svc_15.set_badge(ctx, p0)?.encode_val(ctx))
+        Ok(svc_17.set_badge(ctx, p0)?.encode_val(ctx))
     });
     method(ctx, obj, KEY_ROUTE.as_str(), move |ctx, _args| {
         check_method_half(SERVICE, KEY_ROUTE.as_str(), HALVES, HALVES_ROUTE, half)?;

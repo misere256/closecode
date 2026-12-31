@@ -25,6 +25,7 @@ module.exports = plugin.defineWindow((ctx) => {
     const Commands = ctx.GetService("Commands");
     const System = ctx.GetService("System");
     const Theme = ctx.GetService("Theme");
+    const Layout = ctx.GetService("Layout");
 
     const changed = ctx.CreateSignal();
     const cache = {};
@@ -478,7 +479,13 @@ module.exports = plugin.defineWindow((ctx) => {
             slash: { name: "usage" },
             enabled: () => Composer.Active() || Server.IsLive(),
             run: () => {
-                openDialog();
+                // CloseCode (see FORK.md): this dialog is about OpenCode's own plans. Every other account's use is on Accounts.
+                const paid = Models.List().some((m) => (m.providerId === "opencode-go" || m.integration === "opencode") && !m.free);
+                if (paid) {
+                    openDialog();
+                } else {
+                    Layout.OpenSettings("providers");
+                }
             },
         });
 

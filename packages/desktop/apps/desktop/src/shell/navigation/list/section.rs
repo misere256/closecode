@@ -18,7 +18,7 @@ use crate::view::sidebar::section_head;
 
 fn section_title(heading: &SectionHeading) -> String {
     match heading {
-        SectionHeading::Status(StatusBucket::NeedsYou) => t!("navigation.status.unread").to_owned(),
+        SectionHeading::Status(StatusBucket::NeedsYou) => t!("closecode.navigation.section.unread").to_owned(),
         SectionHeading::Status(StatusBucket::Running) => t!("navigation.section.running").to_owned(),
         SectionHeading::Status(StatusBucket::Idle) => t!("navigation.section.recent").to_owned(),
         SectionHeading::Date(date) => date_title(*date).to_owned(),
@@ -365,11 +365,13 @@ fn project_buttons(
     vec![menu, add(Box::new(start))]
 }
 
-/// A project's menu, from its header's button or a right-click: New session, Edit, Mark all read, Remove.
+/// A project's menu, from its header's button or a right-click: New session, Settings, Reveal, Mark all read, Remove.
 fn open_project_menu(s: &mut App, server: &ServerKey, id: &str, unread: &Rc<[(ServerKey, SharedStr)]>, at: PopupAnchor, tx: &mut Tx) {
+    let folder = s.project(id).and_then(|x| crate::view::location_card::reveal_target(s, &x.directory).ok());
     let menu = Menu::new(t!("common.moreOptions"))
         .item(Item::new("new", t!("command.session.new")))
-        .item(Item::new("edit", t!("dialog.project.edit.title")))
+        .item(Item::new("edit", t!("closecode.project.settings")))
+        .items(folder.is_some().then(|| Item::new("reveal", crate::view::location_card::reveal_label())))
         .items((!unread.is_empty()).then(|| Item::new("read", t!("navigation.section.markAllRead"))))
         .separator()
         .item(Item::new("remove", t!("closecode.project.remove")).danger(true));
@@ -383,6 +385,12 @@ fn open_project_menu(s: &mut App, server: &ServerKey, id: &str, unread: &Rc<[(Se
         }
         if picked == "edit" {
             s.open_project_settings(&server, &id, tx);
+            return;
+        }
+        if picked == "reveal" {
+            if let Some(Err(e)) = folder.as_deref().map(crate::view::location_card::reveal) {
+                crate::status_toast::fail(s, t!("common.requestFailed"), e);
+            }
             return;
         }
         crate::servers::runtime::switch(s, &server);

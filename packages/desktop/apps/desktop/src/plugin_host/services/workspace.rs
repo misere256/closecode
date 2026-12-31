@@ -627,16 +627,8 @@ fn picker_dialog_options(title: Option<String>) -> rune::FileDialogOptions {
     }
 }
 
-pub(super) fn pick_file(
-    opts: spec::PickFileOptions,
-    done: TypedCompleter<Option<Vec<String>>>,
-    plugin: &Rc<str>,
-    is_window: bool,
-) {
-    if !is_window {
-        done.resolve(None);
-        return;
-    }
+/// What the native file picker offers for `opts`.
+pub(super) fn pick_file_options(opts: spec::PickFileOptions) -> rune::FileDialogOptions {
     let mut dialog = picker_dialog_options(opts.title);
     if let Some(exts) = opts.extensions {
         let clean: Vec<String> = exts
@@ -648,11 +640,25 @@ pub(super) fn pick_file(
             dialog.filters.push(("Files".into(), clean));
         }
     }
+    dialog
+}
+
+pub(super) fn pick_file(
+    opts: spec::PickFileOptions,
+    done: TypedCompleter<Option<Vec<String>>>,
+    plugin: &Rc<str>,
+    is_window: bool,
+) {
+    if !is_window {
+        done.resolve(None);
+        return;
+    }
+    let multiple = opts.multiple == Some(true);
     (fs_net_env().ask)(
         plugin,
         FsNetRequest::PickFile {
-            options: dialog,
-            multiple: opts.multiple == Some(true),
+            options: pick_file_options(opts),
+            multiple,
             done: done.into_raw(),
         },
     );

@@ -1,4 +1,4 @@
-// CloseCode (see FORK.md): Settings › Transfer. Lists the conversations Claude Code and Codex keep on the server's
+// CloseCode (see FORK.md): the end of Settings › Import and export. Lists the conversations Claude Code and Codex keep on the server's
 // computer (GET /api/experimental/transfer) and imports them, one or all, as sessions (POST
 // /api/experimental/transfer/import): in the folder each worked in, or in the project or folder picked above the list.
 // An imported one shows in the sidebar like any other session.

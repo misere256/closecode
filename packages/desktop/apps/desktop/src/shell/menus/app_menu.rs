@@ -21,7 +21,7 @@ const W: f32 = 160.0;
 
 /// The documentation the Help entries open. Fork (see FORK.md): OpenCode's feedback form and bug
 /// reports are gone, as its authors know nothing of this app.
-pub(crate) const DOCS_URL: &str = "https://opencode.ai/docs";
+pub(crate) const DOCS_URL: &str = "https://github.com/misere256/closecode#readme";
 
 /// What an item does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

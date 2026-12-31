@@ -1,9 +1,9 @@
 //! A project's own settings (`settings/shell.tsx`'s `ProjectSettings`, `workspaces/project.tsx`):
-//! the rail's Back to projects over General, Worktrees and Extensions. General reads the
+//! the rail's Back to projects over General, Personalization, Permissions and Worktrees. General reads the
 //! project's avatar and name over its menu, then Project name (saved when the field loses
 //! focus), Icon (an image chosen or dropped, or the custom one taken off), Color (while no image
-//! is set), Auto-accept permissions (the default, On or Off for this project) and the Worktree
-//! startup script; a save that fails says so under its field with Retry.
+//! is set) and the Worktree startup script; Permissions (CloseCode) Auto-accept permissions (the default, On or Off
+//! for this project) over the programs the project starts by itself; a save that fails says so under its field with Retry.
 
 mod avatar;
 mod menu;
@@ -29,6 +29,8 @@ pub use menu::{options, options_with};
 /// CloseCode (see FORK.md): the plugin page a project's settings show for that project alone, in place of OpenCode's
 /// read-only Extensions tab: Personalization (its instructions, skills, MCP servers and plugins).
 pub const PLUGIN_PAGE: &str = "personalize";
+/// The one its Permissions tab shows: the programs the project starts by itself, allowed one by one.
+pub const PERMISSIONS_PAGE: &str = "sandbox";
 
 /// A project page's tab (`SettingsProjectTab`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -37,23 +39,25 @@ pub enum Tab {
     General,
     Worktrees,
     Extensions,
+    Permissions,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 3] = [Tab::General, Tab::Extensions, Tab::Worktrees];
+    pub const ALL: [Tab; 4] = [Tab::General, Tab::Extensions, Tab::Permissions, Tab::Worktrees];
 
     pub fn id(self) -> &'static str {
-        match self { Tab::General => "project-general", Tab::Worktrees => "project-workspaces", Tab::Extensions => "project-extensions" }
+        match self { Tab::General => "project-general", Tab::Worktrees => "project-workspaces", Tab::Extensions => "project-extensions", Tab::Permissions => "project-permissions" }
     }
     pub fn label(self) -> &'static str {
         match self {
             Tab::General => t!("settings.general.section.general"),
             Tab::Worktrees => t!("settings.tab.workspaces"),
             Tab::Extensions => t!("closecode.settings.project.personalize"),
+            Tab::Permissions => t!("closecode.settings.project.permissions"),
         }
     }
     pub fn icon(self) -> &'static Icon {
-        match self { Tab::General => &ic::FOLDER, Tab::Worktrees => &ic::OUTLINE_WORKTREE, Tab::Extensions => &ic::EXTENSIONS }
+        match self { Tab::General => &ic::FOLDER, Tab::Worktrees => &ic::OUTLINE_WORKTREE, Tab::Extensions => &ic::EXTENSIONS, Tab::Permissions => &ic::LOCK }
     }
 }
 
@@ -145,7 +149,7 @@ pub fn load(s: &mut dyn SettingsHost, dir: &str, tab: Tab) {
             }
         }
         // The plugin's page reads what it shows.
-        Tab::General | Tab::Extensions => {}
+        Tab::General | Tab::Extensions | Tab::Permissions => {}
     }
 }
 
@@ -158,9 +162,17 @@ pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, dir: &str, ta
         Tab::General => general(s, p, &x),
         Tab::Worktrees => super::worktrees::view_for(s, p, Some(&x.id)),
         Tab::Extensions => {
-            let body = s.project_plugin_page(p, &x.directory).map_or_else(el, |(_, _, body)| body);
+            let body = s.project_plugin_page(p, PLUGIN_PAGE, &x.directory).map_or_else(el, |(_, _, body)| body);
             let head = header(p, t!("closecode.settings.project.personalize"), &t!("closecode.settings.project.personalize.description", project = super::projects::name(&x)));
             page(p, "settings-project-extensions-page", head, body)
+        }
+        Tab::Permissions => {
+            let programs = s.project_plugin_page(p, PERMISSIONS_PAGE, &x.directory).map_or_else(el, |(_, _, body)| body);
+            let control = auto_accept(s, p, &x);
+            let requests = setting(p, "settings-project-auto-accept-permissions", t!("command.permissions.autoaccept.enable"), t!("project.settings.autoAccept.description"), control);
+            let requests = list(p, "settings-project-permissions-list", super::rows(s, p, 20.0, vec![("settings-project-auto-accept-permissions", requests)]));
+            let head = header(p, t!("closecode.settings.project.permissions"), &t!("closecode.settings.project.permissions.description", project = super::projects::name(&x)));
+            page(p, "settings-project-permissions-page", head, col().w_full().gap(32.0).child(requests).child(programs))
         }
     }
 }
@@ -221,7 +233,6 @@ struct ProjectPageSlots {
     name_field: El,
     icon_btn: El,
     color_picker: Option<El>,
-    auto_accept: El,
     startup: El,
 }
 
@@ -240,7 +251,6 @@ fn build_project_page(s: &dyn SettingsHost, p: &Pal, x: &Project, slots: Project
     if let Some(colors) = slots.color_picker {
         rows.push(("settings-project-color", setting(p, "settings-project-color", t!("dialog.project.edit.color"), t!("project.settings.color.description"), colors)));
     }
-    rows.push(("settings-project-auto-accept-permissions", setting(p, "settings-project-auto-accept-permissions", t!("command.permissions.autoaccept.enable"), t!("project.settings.autoAccept.description"), slots.auto_accept)));
     rows.push(("settings-project-startup", slots.startup));
     let card = list(p, "settings-project-list", super::rows(s, p, 20.0, rows));
     let body = col().w_full().gap(16.0).children(s.settings_pages().project.missing.then(|| folder_missing(p, &x.directory))).child(card);
@@ -288,7 +298,6 @@ fn general<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, x: &Project) -
             name_field,
             icon_btn: avatar::icon_button(s, p, x),
             color_picker: x.icon.override_url.is_empty().then(|| avatar::colors::<H>(p, x)),
-            auto_accept: auto_accept(s, p, x),
             startup: startup(s, p),
         },
     )

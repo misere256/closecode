@@ -220,7 +220,8 @@ impl crate::Settings {
     /// Experimental › Model roles (`general.modelRoles`, `opencode#69420`): dedicated Settings ›
     /// Roles page for subagent and background task models (CloseCode: on by default).
     pub fn model_roles(&self) -> bool {
-        self.model_roles.unwrap_or(true)
+        // CloseCode (see FORK.md): a page of its own for everyone, no longer an experiment to switch on.
+        true
     }
 
     /// Experimental › Timeline icon tiles (`timelineTiles`): unified 22 pt whisper-outline tiles

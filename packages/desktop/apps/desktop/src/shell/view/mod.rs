@@ -551,6 +551,7 @@ fn shell(s: &App, cx: &mut Cx<App>, zoom: f32) -> El {
     if s.settings_open() || !matches!(*s.route, Route::Session { .. }) {
         clear_rendered_dock(s);
     }
+    crate::plugin_host::runtime::project_wakes::project_shown(s);
     let panel_body = draft_handoff(s, panel_body)
         .child(if s.settings_open() { settings_region(s, p, settings_sz) } else { match &*s.route {
             Route::Home if home_needs_panel => home_region(

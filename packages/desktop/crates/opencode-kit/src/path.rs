@@ -23,14 +23,15 @@ pub fn basename(path: &str) -> &str {
 }
 
 /// Draft tabs persist only their directory. Recognize the managed scratch layout on
-/// either server OS, including on restore before the session and project lists load.
+/// either server OS, including on restore before the session and project lists load. The data folder above
+/// isn't always named `opencode` (CloseCode keeps its own, a portable copy another).
 pub fn is_scratch(path: &str) -> bool {
     let name = basename(path);
     name.len() == 36 && name.bytes().enumerate().all(|(i, b)| match i {
         8 | 13 | 18 | 23 => b == b'-',
         14 => b == b'4',
         _ => b.is_ascii_hexdigit(),
-    }) && basename(parent(path)) == "scratch" && basename(parent(parent(path))) == "opencode"
+    }) && basename(parent(path)) == "scratch"
 }
 
 /// Movie types the desktop file viewer and chat recognize (util/src/artifact.ts).

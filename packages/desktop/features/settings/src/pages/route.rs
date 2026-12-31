@@ -74,7 +74,7 @@ impl Page {
             "experimental" => Page::Experimental,
             "about" => Page::About,
             // A project's page names no project; its list stands in.
-            "project-general" | "project-workspaces" | "project-extensions" => Page::Projects,
+            "project-general" | "project-workspaces" | "project-extensions" | "project-permissions" => Page::Projects,
             other => Page::Plugin(other.to_owned()),
         }
     }

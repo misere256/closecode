@@ -6,8 +6,6 @@
 //! `retry-after` on purpose, so it is no reset time: the panel names none, persists nothing and
 //! never locks the composer.
 
-use opencode_ui::focus::FocusExt;
-
 use opencode_i18n::t;
 use opencode_kernel::{Feature, KernelBuilder, Slot};
 use opencode_kit::servers::ServerKey;
@@ -20,7 +18,6 @@ use session_view::composer::{RADIUS, composer_fill, submit_surface};
 use crate::servers::runtime::same_peer_key;
 use crate::{App, Route};
 
-const GO_URL: &str = "https://opencode.ai/go";
 /// `MAX_RETRY_AFTER_MS` (`usage-exceeded-dialogs.tsx:21`): 45 days.
 const MAX_RETRY_AFTER_MS: i64 = 45 * 86_400_000;
 
@@ -91,27 +88,9 @@ pub(crate) fn shown(s: &App) -> bool {
 }
 
 /// `SessionFreeLimitPanel` (`free-limit-panel.tsx:93-132`), shown over the composer while
-/// `shown`.
+/// `shown`. CloseCode (see FORK.md): it leads to any account, not to OpenCode's own subscription.
 pub(crate) fn panel(p: &Pal) -> El {
-    let subscribe_label = t!("session.freeLimit.subscribe");
     let connect_label = t!("session.freeLimit.connect");
-
-    let subscribe = row()
-        .key("session-free-limit-subscribe")
-        .role("button")
-        .label_static(subscribe_label)
-        .h(28.0)
-        .px(11.0)
-        .center()
-        .radius(6.0)
-        .hover(p.hover)
-        .press(p.pressed)
-        .focus_inset(p)
-        .on_press(|s: &mut App, tx: &mut Tx| {
-            crate::open_in::open_external(tx, GO_URL);
-            s.open_connect(Some("opencode"), false, tx);
-        })
-        .child(text(subscribe_label).font(UI_MED.features("\"tnum\"")).color(p.text));
 
     let connect = submit_surface(
         row()
@@ -149,7 +128,7 @@ pub(crate) fn panel(p: &Pal) -> El {
                 .child(text(t!("session.freeLimit.title")).font(UI_MED).color(p.text))
                 .child(text(t!("session.freeLimit.noReset")).font(UI.features("\"tnum\"")).color(p.muted).wrap()),
         )
-        .child(row().w_full().justify_end().center_y().gap(6.0).child(subscribe).child(connect))
+        .child(row().w_full().justify_end().center_y().gap(6.0).child(connect))
 }
 
 /// Kernel feature registration for the Free Limit Reached panel.

@@ -1,5 +1,5 @@
 {
-  "title": "Importer",
+  "title": "Conversations de Claude Code et Codex",
   "description": "Reprendre ici les conversations de Claude Code et de Codex trouvées sur cet ordinateur",
   "intro": "Chaque conversation est importée avec tout son historique (messages, raisonnement et appels d’outils) et continue avec n’importe quel modèle et compte. Elle va dans le dossier où elle travaillait, ou dans le projet choisi ci-dessous. L’originale reste intacte dans son application.",
   "where": "Recherchées dans {{claude}} (Claude Code) et {{codex}} (Codex), sur l'ordinateur du serveur.",
