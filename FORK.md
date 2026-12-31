@@ -471,6 +471,9 @@ Ce que Claude Code et Codex règlent depuis leur interface, sans éditer `openco
 - Un dossier, un projet. OpenCode crée un second projet quand un dossier devient un dépôt ou reçoit un remote : le nouveau
   reprend le nom, l'icône, la couleur et les commandes de l'ancien, archivé s'il n'a pas de session (`replaceTwins`,
   `packages/core/src/project.ts`). La barre latérale réunit ceux qui restent (`shell/navigation/source/twins.rs`).
+- Choisir « Aucun projet » ne crée plus un dossier à chaque fois : les brouillons attendent dans un seul dossier commun, et la
+  session reçoit le sien à sa création, au premier envoi (`Project.claimScratch`, `packages/core/src/project.ts`). OpenCode laisse un
+  dossier vide derrière chaque brouillon jamais envoyé.
 - Une session « Aucun projet » garde son dossier à elle, même quand le dossier personnel est ouvert comme projet. Le dossier de
   config, où le serveur s'occupe des comptes, n'est plus ajouté aux projets (`packages/core/src/location.ts`).
 

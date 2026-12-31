@@ -71,9 +71,9 @@ export const ScratchEndpoint = HttpApiEndpoint.post("location.scratch", "/api/ex
 }).annotateMerge(
   OpenApi.annotations({
     identifier: "experimental.location.scratch",
-    summary: "Create a scratch location",
+    summary: "Get the scratch location",
     description:
-      "Experimental: may change without compatibility guarantees. Create a persistent working directory for a session without a project.",
+      "Experimental: may change without compatibility guarantees. Get the directory to create a session without a project in. The session gets a persistent working directory of its own, which its location reports.",
     transform: (operation) => ({ ...operation, tags: ["experimental"] }),
   }),
 )

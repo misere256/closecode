@@ -76,10 +76,27 @@ export const root = Effect.fn("Project.root")(
 
 // An independent Project key keeps each scratch folder's permissions and working root separate.
 const uuid = Schema.is(Schema.String.check(Schema.isUUID(4)))
-export const scratch = Effect.fn("Project.scratch")(function* (fs: FSUtil.Interface, global: Global.Interface) {
-  const directory = path.join(global.data, "scratch", crypto.randomUUID())
+const makeScratch = Effect.fnUntraced(function* (fs: FSUtil.Interface, global: Global.Interface, name: string) {
+  const directory = path.join(global.data, "scratch", name)
   yield* fs.makeDirectory(directory, { recursive: true, mode: 0o700 })
-  return { directory: AbsolutePath.make(yield* fs.resolve(directory)) }
+  return AbsolutePath.make(yield* fs.resolve(directory))
+})
+// Fork (see FORK.md): where every session without a project waits for its first message. A folder each would stay behind,
+// with its Location running, whenever nothing is sent. Clients know a scratch folder by its version 4 UUID.
+const WAITING = "00000000-0000-4000-8000-000000000000"
+export const scratch = Effect.fn("Project.scratch")(function* (fs: FSUtil.Interface, global: Global.Interface) {
+  return { directory: yield* makeScratch(fs, global, WAITING) }
+})
+/** The folder a Session created in `directory` works in: one of its own instead of the one new sessions wait in. */
+export const claimScratch = Effect.fn("Project.claimScratch")(function* (
+  fs: FSUtil.Interface,
+  global: Global.Interface,
+  directory: AbsolutePath,
+) {
+  if (path.basename(directory) !== WAITING) return directory
+  const waiting = yield* fs.resolve(path.join(global.data, "scratch", WAITING))
+  if ((yield* fs.resolve(directory)) !== waiting) return directory
+  return yield* makeScratch(fs, global, crypto.randomUUID())
 })
 
 export const ACTIVATE_INTERVAL = 60_000

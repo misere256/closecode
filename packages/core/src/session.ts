@@ -67,6 +67,7 @@ import { Session } from "./session/session.js"
 import { SessionDiff, TurnRangeError } from "./session/diff.js"
 import { LocationServiceMap } from "./location-service-map.js"
 import { FSUtil } from "@opencode/util/fs-util"
+import { Global } from "@opencode/util/global"
 import type { EventLog } from "@opencode/schema/event-log"
 import type { FileDiff } from "@opencode/schema/file-diff"
 import type { RestoredFiles, RestoreTarget } from "@opencode/schema/session-revert"
@@ -301,6 +302,7 @@ const layer = Layer.effect(
     const app = yield* App.Service
     const database = yield* Database.Service
     const fs = yield* FSUtil.Service
+    const global = yield* Global.Service
     const db = database.db
     const bus = yield* Bus.Service
     const projects = yield* Project.Service
@@ -337,9 +339,16 @@ const layer = Layer.effect(
         if (input.parentID && parent === undefined) return yield* new NotFoundError({ sessionID: input.parentID })
         if (parent && (yield* folderMissing(parent.location)))
           return yield* new FolderNotFoundError({ directory: parent.location.directory })
-        const location = parent?.location ?? (input.location && LocationServiceMap.canonical(input.location))
-        if (location === undefined)
+        const requested = parent?.location ?? (input.location && LocationServiceMap.canonical(input.location))
+        if (requested === undefined)
           return yield* Effect.die(new Error("Session.create requires either location or an existing parentID"))
+        const location =
+          requested.workspaceID === undefined
+            ? Location.Ref.make({
+                ...requested,
+                directory: yield* Project.claimScratch(fs, global, requested.directory).pipe(Effect.orDie),
+              })
+            : requested
         const project = yield* projects.resolve(location.directory)
         const projected = yield* bus
           .publish(
@@ -653,6 +662,7 @@ export const node: LayerNode.Provider<Service, never, typeof Node.tags.values.gl
     LocationServiceMap.node,
     Environments.node,
     FSUtil.node,
+    Global.node,
     App.node,
   ],
 })

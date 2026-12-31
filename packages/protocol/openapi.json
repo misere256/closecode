@@ -18361,8 +18361,8 @@
             }
           }
         },
-        "description": "Experimental: may change without compatibility guarantees. Create a persistent working directory for a session without a project.",
-        "summary": "Create a scratch location"
+        "description": "Experimental: may change without compatibility guarantees. Get the directory to create a session without a project in. The session gets a persistent working directory of its own, which its location reports.",
+        "summary": "Get the scratch location"
       }
     },
     "/api/shell": {
