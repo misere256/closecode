@@ -458,6 +458,12 @@ import type {
   ExperimentalConfigExperimentalCustomizeProviderRemoveOutput,
   ExperimentalConfigExperimentalCustomizeProviderCheckInput,
   ExperimentalConfigExperimentalCustomizeProviderCheckOutput,
+  ExperimentalConfigExperimentalCustomizeTransferInput,
+  ExperimentalConfigExperimentalCustomizeTransferOutput,
+  ExperimentalConfigExperimentalCustomizeExportInput,
+  ExperimentalConfigExperimentalCustomizeExportOutput,
+  ExperimentalConfigExperimentalCustomizeImportInput,
+  ExperimentalConfigExperimentalCustomizeImportOutput,
   ExperimentalConfigExperimentalCustomizeTrustGetInput,
   ExperimentalConfigExperimentalCustomizeTrustGetOutput,
   ExperimentalConfigExperimentalCustomizeTrustSetInput,
@@ -2908,6 +2914,32 @@ const EndpointExperimentalConfigExperimentalCustomizeProviderCheck =
       }).pipe(Effect.mapError(mapClientError)),
     )
 
+const EndpointExperimentalConfigExperimentalCustomizeTransfer =
+  (raw: RawClient["server.config"]) => (input: ExperimentalConfigExperimentalCustomizeTransferInput) =>
+    preserveEffect<ExperimentalConfigExperimentalCustomizeTransferOutput>()(
+      raw["customize.transfer"]({ query: { location: input["location"], scope: input["scope"] } }).pipe(
+        Effect.mapError(mapClientError),
+      ),
+    )
+
+const EndpointExperimentalConfigExperimentalCustomizeExport =
+  (raw: RawClient["server.config"]) => (input: ExperimentalConfigExperimentalCustomizeExportInput) =>
+    preserveEffect<ExperimentalConfigExperimentalCustomizeExportOutput>()(
+      raw["customize.export"]({
+        query: { location: input["location"] },
+        payload: { scope: input["scope"], items: input["items"], secrets: input["secrets"] },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const EndpointExperimentalConfigExperimentalCustomizeImport =
+  (raw: RawClient["server.config"]) => (input: ExperimentalConfigExperimentalCustomizeImportInput) =>
+    preserveEffect<ExperimentalConfigExperimentalCustomizeImportOutput>()(
+      raw["customize.import"]({
+        query: { location: input["location"] },
+        payload: { scope: input["scope"], items: input["items"], apply: input["apply"] },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
 const EndpointExperimentalConfigExperimentalCustomizeTrustGet =
   (raw: RawClient["server.config"]) => (input?: ExperimentalConfigExperimentalCustomizeTrustGetInput) =>
     preserveEffect<ExperimentalConfigExperimentalCustomizeTrustGetOutput>()(
@@ -2917,9 +2949,10 @@ const EndpointExperimentalConfigExperimentalCustomizeTrustGet =
 const EndpointExperimentalConfigExperimentalCustomizeTrustSet =
   (raw: RawClient["server.config"]) => (input: ExperimentalConfigExperimentalCustomizeTrustSetInput) =>
     preserveEffect<ExperimentalConfigExperimentalCustomizeTrustSetOutput>()(
-      raw["customize.trust.set"]({ query: { location: input["location"] }, payload: { answer: input["answer"] } }).pipe(
-        Effect.mapError(mapClientError),
-      ),
+      raw["customize.trust.set"]({
+        query: { location: input["location"] },
+        payload: { answer: input["answer"], off: input["off"] },
+      }).pipe(Effect.mapError(mapClientError)),
     )
 
 const adaptGroupExperimentalConfig = (raw: RawClient["server.config"]) => ({
@@ -2958,6 +2991,9 @@ const adaptGroupExperimentalConfig = (raw: RawClient["server.config"]) => ({
         remove: EndpointExperimentalConfigExperimentalCustomizeProviderRemove(raw),
         check: EndpointExperimentalConfigExperimentalCustomizeProviderCheck(raw),
       },
+      transfer: EndpointExperimentalConfigExperimentalCustomizeTransfer(raw),
+      export: EndpointExperimentalConfigExperimentalCustomizeExport(raw),
+      import: EndpointExperimentalConfigExperimentalCustomizeImport(raw),
       trust: {
         get: EndpointExperimentalConfigExperimentalCustomizeTrustGet(raw),
         set: EndpointExperimentalConfigExperimentalCustomizeTrustSet(raw),

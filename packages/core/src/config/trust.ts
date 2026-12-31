@@ -15,13 +15,21 @@ import { Context, Effect, Layer, Option, PubSub, Schema, Semaphore, Stream } fro
 import path from "path"
 import { PluginSourceDirectory } from "../plugin/source-directory.js"
 
-const Answers = Schema.Record(Schema.String, Customize.TrustAnswer)
+const Kept = Schema.Struct({ answer: Customize.TrustAnswer, off: Schema.optional(Schema.Array(Schema.String)) })
+export type Kept = typeof Kept.Type
+// Just the answer while nothing is kept off, as every answer was written before single programs could be.
+const Answers = Schema.Record(Schema.String, Schema.Union([Customize.TrustAnswer, Kept]))
 const decode = Schema.decodeUnknownOption(Schema.fromJsonString(Answers))
 
 export interface Interface {
   /** The user's answer for a project's folder, or none yet. */
-  readonly get: (project: string) => Effect.Effect<Customize.TrustAnswer | undefined>
-  readonly set: (project: string, answer: Customize.TrustAnswer) => Effect.Effect<void, FSUtil.Error>
+  readonly get: (project: string) => Effect.Effect<Kept | undefined>
+  /** Leaving `off` out keeps the programs the user turned off one by one. */
+  readonly set: (
+    project: string,
+    answer: Customize.TrustAnswer,
+    off?: readonly string[],
+  ) => Effect.Effect<void, FSUtil.Error>
   readonly changes: () => Stream.Stream<void>
 }
 
@@ -50,14 +58,15 @@ const layer = (options?: Options) =>
       )
       return Service.of({
         get: Effect.fn("ConfigTrust.get")(function* (project) {
-          const answers = yield* read
-          return answers[key(project)]
+          return kept((yield* read)[key(project)])
         }),
-        set: Effect.fn("ConfigTrust.set")(function* (project, answer) {
+        set: Effect.fn("ConfigTrust.set")(function* (project, answer, off) {
           yield* lock.withPermit(
             Effect.gen(function* () {
               const answers = yield* read
-              yield* fs.writeWithDirs(file, JSON.stringify({ ...answers, [key(project)]: answer }, null, 2))
+              const list = [...new Set(off ?? kept(answers[key(project)])?.off ?? [])]
+              const value = list.length > 0 ? { answer, off: list } : answer
+              yield* fs.writeWithDirs(file, JSON.stringify({ ...answers, [key(project)]: value }, null, 2))
             }),
           )
           yield* PubSub.publish(changed, undefined)
@@ -71,6 +80,17 @@ export const configured = (options?: Options) =>
   makeGlobalNode({ service: Service, layer: layer(options), deps: [FSUtil.node, Global.node] })
 
 export const node = configured()
+
+function kept(value: Customize.TrustAnswer | Kept | undefined): Kept | undefined {
+  return typeof value === "string" ? { answer: value } : value
+}
+
+/** How a program kept off is named. */
+export const programKey = (kind: "plugin" | "server" | "command", name: string) => `${kind}:${name}`
+
+const packageOf = (plugin: ConfigPlugin.Plugin) => (typeof plugin === "string" ? plugin : plugin.package)
+
+const folderPlugin = (project: string, target: string) => path.relative(project, target).replaceAll("\\", "/")
 
 /** Turns the app's own plugins on or off, or names one to load. */
 const loads = (plugin: ConfigPlugin.Plugin) =>
@@ -97,10 +117,8 @@ export const programs = Effect.fn("ConfigTrust.programs")(function* (
   )
   return {
     plugins: [
-      ...folders.flat().map((target) => path.relative(project, target).replaceAll("\\", "/")),
-      ...infos.flatMap((info) =>
-        (info.plugins ?? []).filter(loads).map((plugin) => (typeof plugin === "string" ? plugin : plugin.package)),
-      ),
+      ...folders.flat().map((target) => folderPlugin(project, target)),
+      ...infos.flatMap((info) => (info.plugins ?? []).filter(loads).map(packageOf)),
     ],
     servers: infos.flatMap((info) =>
       Object.entries(info.mcp?.servers ?? {}).map(([name, server]) => ({
@@ -116,18 +134,37 @@ export const programs = Effect.fn("ConfigTrust.programs")(function* (
   }
 })
 
-/** The same document without what it would run by itself. */
-export function withhold(document: Document) {
+/** The plugins of a project's own folders the user keeps off. */
+export const folderPluginsOff = Effect.fn("ConfigTrust.folderPluginsOff")(function* (
+  fs: FSUtil.Interface,
+  project: string,
+  folders: readonly string[],
+  off: readonly string[],
+) {
+  if (off.length === 0) return []
+  const found = yield* Effect.forEach(folders, (folder) => PluginSourceDirectory.discover(fs, folder))
+  return found.flat().filter((target) => off.includes(programKey("plugin", folderPlugin(project, target))))
+})
+
+/** The same document without what it would run by itself, or without the programs in `off` when given. */
+export function withhold(document: Document, off?: readonly string[]) {
   const info = document.info
-  const running = new Set([...formatters(info).map(([name]) => name)])
-  const commands = new Set(signIns(info).map((item) => item.name))
+  const held = (kind: "plugin" | "server" | "command", name: string) => !off || off.includes(programKey(kind, name))
+  const running = new Set(formatters(info).flatMap(([name]) => (held("command", name) ? [name] : [])))
+  const commands = new Set(signIns(info).flatMap((item) => (held("command", item.name) ? [item.name] : [])))
+  const servers = Object.entries(info.mcp?.servers ?? {}).filter(([name]) => !held("server", name))
   return new Document({
     ...document,
     info: new Info({
       ...info,
-      shell: undefined,
-      plugins: info.plugins?.filter((plugin) => !loads(plugin)),
-      mcp: info.mcp ? new ConfigMCP.Info({ timeout: info.mcp.timeout }) : undefined,
+      shell: held("command", "shell") ? undefined : info.shell,
+      plugins: info.plugins?.filter((plugin) => !loads(plugin) || !held("plugin", packageOf(plugin))),
+      mcp: info.mcp
+        ? new ConfigMCP.Info({
+            ...info.mcp,
+            servers: servers.length > 0 ? Object.fromEntries(servers) : undefined,
+          })
+        : undefined,
       formatter:
         typeof info.formatter === "object"
           ? Object.fromEntries(Object.entries(info.formatter).filter(([name]) => !running.has(name)))

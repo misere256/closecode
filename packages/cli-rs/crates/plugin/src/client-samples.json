@@ -241,6 +241,9 @@
 "experimental.config.experimental.customize.provider.save":{"location":{"directory":"s3"},"scope":"global","id":"s0","name":"s0","url":"s0","api":"openai","models":["s1"],"discovery":"openai","key":"s0"},
 "experimental.config.experimental.customize.provider.remove":{"location":{"directory":"s3"},"scope":"global","id":"s0"},
 "experimental.config.experimental.customize.provider.check":{"location":{"directory":"s3"},"id":"s0","url":"s0","key":"s0"},
+"experimental.config.experimental.customize.transfer":{"location":{"directory":"s3"},"scope":"global"},
+"experimental.config.experimental.customize.export":{"location":{"directory":"s3"},"scope":"global","items":[{"kind":"instructions","name":"s2"}],"secrets":true},
+"experimental.config.experimental.customize.import":{"location":{"directory":"s3"},"scope":"global","items":[{"kind":"instructions","name":"s2","files":[{"path":"s4","binary":true,"content":"s4"}],"value":"any"}],"apply":true},
 "experimental.config.experimental.customize.trust.get":{"location":{"directory":"s3"}},
-"experimental.config.experimental.customize.trust.set":{"location":{"directory":"s3"},"answer":"allowed"}
+"experimental.config.experimental.customize.trust.set":{"location":{"directory":"s3"},"answer":"allowed","off":["s1"]}
 }

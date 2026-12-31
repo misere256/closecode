@@ -3885,12 +3885,137 @@ export type ExperimentalConfigExperimentalCustomizeProviderCheckOperation<E = ne
   input: ExperimentalConfigExperimentalCustomizeProviderCheckInput,
 ) => Effect.Effect<ExperimentalConfigExperimentalCustomizeProviderCheckOutput, E>
 
+export type ExperimentalConfigExperimentalCustomizeTransferInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly scope: "global" | "project"
+}
+export type ExperimentalConfigExperimentalCustomizeTransferOutput = {
+  readonly entries: ReadonlyArray<{
+    readonly kind:
+      | "instructions"
+      | "agent"
+      | "skill"
+      | "command"
+      | "memory"
+      | "server"
+      | "plugin"
+      | "provider"
+      | "setting"
+      | "theme"
+    readonly name: string
+    readonly detail: string
+    readonly runs: boolean
+    readonly secrets: boolean
+    readonly status?: "new" | "same" | "different" | "failed" | undefined
+    readonly error?: string | undefined
+  }>
+  readonly backup?: string | undefined
+}
+export type ExperimentalConfigExperimentalCustomizeTransferOperation<E = never> = (
+  input: ExperimentalConfigExperimentalCustomizeTransferInput,
+) => Effect.Effect<ExperimentalConfigExperimentalCustomizeTransferOutput, E>
+
+export type ExperimentalConfigExperimentalCustomizeExportInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly scope: "global" | "project"
+  readonly items?:
+    | ReadonlyArray<{
+        readonly kind:
+          | "instructions"
+          | "agent"
+          | "skill"
+          | "command"
+          | "memory"
+          | "server"
+          | "plugin"
+          | "provider"
+          | "setting"
+          | "theme"
+        readonly name: string
+      }>
+    | undefined
+  readonly secrets?: boolean | undefined
+}
+export type ExperimentalConfigExperimentalCustomizeExportOutput = {
+  readonly items: ReadonlyArray<{
+    readonly kind:
+      | "instructions"
+      | "agent"
+      | "skill"
+      | "command"
+      | "memory"
+      | "server"
+      | "plugin"
+      | "provider"
+      | "setting"
+      | "theme"
+    readonly name: string
+    readonly files?:
+      | ReadonlyArray<{ readonly path: string; readonly binary?: boolean | undefined; readonly content: string }>
+      | undefined
+    readonly value?: unknown | undefined
+  }>
+}
+export type ExperimentalConfigExperimentalCustomizeExportOperation<E = never> = (
+  input: ExperimentalConfigExperimentalCustomizeExportInput,
+) => Effect.Effect<ExperimentalConfigExperimentalCustomizeExportOutput, E>
+
+export type ExperimentalConfigExperimentalCustomizeImportInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly scope: "global" | "project"
+  readonly items: ReadonlyArray<{
+    readonly kind:
+      | "instructions"
+      | "agent"
+      | "skill"
+      | "command"
+      | "memory"
+      | "server"
+      | "plugin"
+      | "provider"
+      | "setting"
+      | "theme"
+    readonly name: string
+    readonly files?:
+      | ReadonlyArray<{ readonly path: string; readonly binary?: boolean | undefined; readonly content: string }>
+      | undefined
+    readonly value?: unknown | undefined
+  }>
+  readonly apply: boolean
+}
+export type ExperimentalConfigExperimentalCustomizeImportOutput = {
+  readonly entries: ReadonlyArray<{
+    readonly kind:
+      | "instructions"
+      | "agent"
+      | "skill"
+      | "command"
+      | "memory"
+      | "server"
+      | "plugin"
+      | "provider"
+      | "setting"
+      | "theme"
+    readonly name: string
+    readonly detail: string
+    readonly runs: boolean
+    readonly secrets: boolean
+    readonly status?: "new" | "same" | "different" | "failed" | undefined
+    readonly error?: string | undefined
+  }>
+  readonly backup?: string | undefined
+}
+export type ExperimentalConfigExperimentalCustomizeImportOperation<E = never> = (
+  input: ExperimentalConfigExperimentalCustomizeImportInput,
+) => Effect.Effect<ExperimentalConfigExperimentalCustomizeImportOutput, E>
+
 export type ExperimentalConfigExperimentalCustomizeTrustGetInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
 }
 export type ExperimentalConfigExperimentalCustomizeTrustGetOutput = {
   readonly project: string
   readonly answer?: "allowed" | "refused" | undefined
+  readonly off?: ReadonlyArray<string> | undefined
   readonly plugins: ReadonlyArray<string>
   readonly servers: ReadonlyArray<{ readonly name: string; readonly runs: string }>
   readonly commands: ReadonlyArray<{ readonly name: string; readonly runs: string }>
@@ -3902,6 +4027,7 @@ export type ExperimentalConfigExperimentalCustomizeTrustGetOperation<E = never> 
 export type ExperimentalConfigExperimentalCustomizeTrustSetInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
   readonly answer: "allowed" | "refused"
+  readonly off?: ReadonlyArray<string> | undefined
 }
 export type ExperimentalConfigExperimentalCustomizeTrustSetOutput = void
 export type ExperimentalConfigExperimentalCustomizeTrustSetOperation<E = never> = (
@@ -3944,6 +4070,9 @@ export interface ExperimentalConfigApi<E = never> {
         readonly remove: ExperimentalConfigExperimentalCustomizeProviderRemoveOperation<E>
         readonly check: ExperimentalConfigExperimentalCustomizeProviderCheckOperation<E>
       }
+      readonly transfer: ExperimentalConfigExperimentalCustomizeTransferOperation<E>
+      readonly export: ExperimentalConfigExperimentalCustomizeExportOperation<E>
+      readonly import: ExperimentalConfigExperimentalCustomizeImportOperation<E>
       readonly trust: {
         readonly get: ExperimentalConfigExperimentalCustomizeTrustGetOperation<E>
         readonly set: ExperimentalConfigExperimentalCustomizeTrustSetOperation<E>

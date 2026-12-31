@@ -58,6 +58,7 @@ test("exposes every standard HTTP API group", () => {
     "voice",
     "integration",
     "mcp",
+    "project",
     "transfer",
     "devices",
     "webpush",

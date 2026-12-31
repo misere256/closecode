@@ -81,6 +81,31 @@ export async function save(directory: string, input: Omit<typeof Customize.NoteI
   await writeFile(path.join(directory, INDEX), `${updated}\n`)
 }
 
+/** Every note as it is on disk, with its line of the index: what another computer needs to list it the same way. */
+export async function copies(directory: string, skipProjects: boolean) {
+  const index = await text(path.join(directory, INDEX))
+  return Promise.all(
+    (await list(directory, skipProjects)).map(async (name) => {
+      const content = await text(path.join(directory, name))
+      const line = index.split(/\r?\n/).find((item) => linked(item, name))
+      return { name, title: title(name, index, content), text: content, line }
+    }),
+  )
+}
+
+/** Writes a note from elsewhere under its own name. Its line joins the index, unless the note is listed already. */
+export async function put(directory: string, input: { name: string; text: string; line: string | undefined }) {
+  const file = resolve(directory, input.name)
+  await mkdir(path.dirname(file), { recursive: true })
+  await writeFile(file, input.text)
+  const index = await text(path.join(directory, INDEX))
+  if (index.split(/\r?\n/).some((line) => linked(line, input.name))) return
+  const given = input.line?.replace(/\s+/g, " ").trim()
+  const line =
+    given && linked(given, input.name) ? given : entry(title(input.name, "", input.text), input.name, input.text)
+  await writeFile(path.join(directory, INDEX), `${index.trimEnd()}${index.trim() === "" ? "" : "\n"}${line}\n`)
+}
+
 export async function remove(directory: string, name: string) {
   await rm(resolve(directory, name), { force: true })
   const index = await text(path.join(directory, INDEX))

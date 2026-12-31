@@ -607,9 +607,32 @@ export type CustomizeProvider = {
   fileKey: boolean
 }
 
+export type CustomizeTransferEntry = {
+  kind:
+    | "instructions"
+    | "agent"
+    | "skill"
+    | "command"
+    | "memory"
+    | "server"
+    | "plugin"
+    | "provider"
+    | "setting"
+    | "theme"
+  name: string
+  detail: string
+  runs: boolean
+  secrets: boolean
+  status?: "new" | "same" | "different" | "failed"
+  error?: string
+}
+
+export type CustomizeTransferFile = { path: string; binary?: boolean; content: string }
+
 export type CustomizeTrust = {
   project: string
   answer?: "allowed" | "refused"
+  off?: Array<string>
   plugins: Array<string>
   servers: Array<{ name: string; runs: string }>
   commands: Array<{ name: string; runs: string }>
@@ -1473,6 +1496,25 @@ export type ConfigExperimentalComputerLevels = {
 export type ComputerApp = { id: string; name: string; level: ConfigExperimentalComputerLevel }
 
 export type CustomizeMemory = { scope: "global" | "project"; directory: string; notes: Array<CustomizeNote> }
+
+export type CustomizeTransferList = { entries: Array<CustomizeTransferEntry>; backup?: string }
+
+export type CustomizeTransferItem = {
+  kind:
+    | "instructions"
+    | "agent"
+    | "skill"
+    | "command"
+    | "memory"
+    | "server"
+    | "plugin"
+    | "provider"
+    | "setting"
+    | "theme"
+  name: string
+  files?: Array<CustomizeTransferFile>
+  value: JsonValue
+}
 
 export type SessionMessageLocationSwitched = {
   id: SessionMessageID
@@ -2943,6 +2985,8 @@ export type PushDevice = {
   sessions: { [x: string]: PushBell }
   time: { created: number; updated: number }
 }
+
+export type CustomizeExported = { items: Array<CustomizeTransferItem> }
 
 export type SessionInboxMove = {
   id: SessionMessageID
@@ -6410,6 +6454,61 @@ export type ExperimentalConfigExperimentalCustomizeProviderCheckOutput = {
   discovery?: ConfigProviderDiscoveryFormat
 }
 
+export type ExperimentalConfigExperimentalCustomizeTransferInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly scope: "global" | "project"
+}
+
+export type ExperimentalConfigExperimentalCustomizeTransferOutput = CustomizeTransferList
+
+export type ExperimentalConfigExperimentalCustomizeExportInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly scope: "global" | "project"
+  readonly items?:
+    | ReadonlyArray<{
+        readonly kind:
+          | "instructions"
+          | "agent"
+          | "skill"
+          | "command"
+          | "memory"
+          | "server"
+          | "plugin"
+          | "provider"
+          | "setting"
+          | "theme"
+        readonly name: string
+      }>
+    | undefined
+  readonly secrets?: boolean | undefined
+}
+
+export type ExperimentalConfigExperimentalCustomizeExportOutput = CustomizeExported
+
+export type ExperimentalConfigExperimentalCustomizeImportInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly scope: "global" | "project"
+  readonly items: ReadonlyArray<{
+    readonly kind:
+      | "instructions"
+      | "agent"
+      | "skill"
+      | "command"
+      | "memory"
+      | "server"
+      | "plugin"
+      | "provider"
+      | "setting"
+      | "theme"
+    readonly name: string
+    readonly files?: ReadonlyArray<{ readonly path: string; readonly binary?: boolean; readonly content: string }>
+    readonly value: JsonValue
+  }>
+  readonly apply: boolean
+}
+
+export type ExperimentalConfigExperimentalCustomizeImportOutput = CustomizeTransferList
+
 export type ExperimentalConfigExperimentalCustomizeTrustGetInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
 }
@@ -6419,6 +6518,7 @@ export type ExperimentalConfigExperimentalCustomizeTrustGetOutput = CustomizeTru
 export type ExperimentalConfigExperimentalCustomizeTrustSetInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
   readonly answer: "allowed" | "refused"
+  readonly off?: ReadonlyArray<string> | undefined
 }
 
 export type ExperimentalConfigExperimentalCustomizeTrustSetOutput = void

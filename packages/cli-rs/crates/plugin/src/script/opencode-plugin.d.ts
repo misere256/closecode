@@ -1861,6 +1861,10 @@ declare module "opencode:plugin" {
     path: string
   }
 
+  export type CustomizeExported = {
+    items: CustomizeTransferItem[]
+  }
+
   export type CustomizeInstructionsEncoded = {
     scope: "global" | "project"
     path: string
@@ -1930,9 +1934,38 @@ declare module "opencode:plugin" {
     }
   }
 
+  export type CustomizeTransferEntry = {
+    kind: "instructions" | "agent" | "skill" | "command" | "memory" | "server" | "plugin" | "provider" | "setting" | "theme"
+    name: string
+    detail: string
+    runs: boolean
+    secrets: boolean
+    status?: "new" | "same" | "different" | "failed"
+    error?: string
+  }
+
+  export type CustomizeTransferFile = {
+    path: string
+    binary?: boolean
+    content: string
+  }
+
+  export type CustomizeTransferItem = {
+    kind: "instructions" | "agent" | "skill" | "command" | "memory" | "server" | "plugin" | "provider" | "setting" | "theme"
+    name: string
+    files?: CustomizeTransferFile[]
+    value?: unknown
+  }
+
+  export type CustomizeTransferList = {
+    entries: CustomizeTransferEntry[]
+    backup?: string
+  }
+
   export type CustomizeTrust = {
     project: string
     answer?: "allowed" | "refused"
+    off?: string[]
     plugins: string[]
     servers: Array<{
       name: string
@@ -5394,9 +5427,24 @@ declare module "opencode:plugin" {
                 team?: string[]
               }) => Promise<void>
             }
+            export: (input: {
+              location?: { directory?: string }
+              scope: "global" | "project"
+              items?: Array<{
+                kind: "instructions" | "agent" | "skill" | "command" | "memory" | "server" | "plugin" | "provider" | "setting" | "theme"
+                name: string
+              }>
+              secrets?: boolean
+            }) => Promise<CustomizeExported>
             get: (input?: {
               location?: { directory?: string }
             }) => Promise<CustomizeSnapshotEncoded>
+            import: (input: {
+              location?: { directory?: string }
+              scope: "global" | "project"
+              items: CustomizeTransferItem[]
+              apply: boolean
+            }) => Promise<CustomizeTransferList>
             instructions: (input: {
               location?: { directory?: string }
               scope: "global" | "project"
@@ -5482,6 +5530,10 @@ declare module "opencode:plugin" {
                 body: string
               }) => Promise<void>
             }
+            transfer: (input: {
+              location?: { directory?: string }
+              scope: "global" | "project"
+            }) => Promise<CustomizeTransferList>
             trust: {
               get: (input?: {
                 location?: { directory?: string }
@@ -5489,6 +5541,7 @@ declare module "opencode:plugin" {
               set: (input: {
                 location?: { directory?: string }
                 answer: "allowed" | "refused"
+                off?: string[]
               }) => Promise<void>
             }
           }

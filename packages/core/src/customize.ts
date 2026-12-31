@@ -40,7 +40,7 @@ async function isFile(file: string) {
   )
 }
 
-async function readText(file: string) {
+export async function readText(file: string) {
   return readFile(file, "utf8").catch((error: unknown) => {
     if (isRecord(error) && error.code === "ENOENT") return undefined
     throw error
@@ -64,17 +64,17 @@ export async function configPath(roots: Roots, scope: Schema.Scope) {
 }
 
 /** The directory OpenCode reads a scope's skills and agents from. */
-function configDirectory(roots: Roots, scope: Schema.Scope) {
+export function configDirectory(roots: Roots, scope: Schema.Scope) {
   return scope === "global" ? roots.global : path.join(root(roots, scope), ".opencode")
 }
 
-function memoryDirectory(roots: Roots, scope: Schema.Scope) {
+export function memoryDirectory(roots: Roots, scope: Schema.Scope) {
   const directory = roots.memory?.[scope]
   if (!directory) throw new Error("No memory is kept here")
   return directory
 }
 
-function instructionsPath(roots: Roots, scope: Schema.Scope) {
+export function instructionsPath(roots: Roots, scope: Schema.Scope) {
   return path.join(root(roots, scope), "AGENTS.md")
 }
 
@@ -82,13 +82,17 @@ function skillsDir(roots: Roots, scope: Schema.Scope) {
   return path.join(configDirectory(roots, scope), "skills")
 }
 
-async function readConfig(file: string) {
+export async function readConfig(file: string) {
   const text = (await readText(file)) ?? "{}\n"
-  const value: unknown = parse(text, [], { allowTrailingComma: true })
-  return { text, value: isRecord(value) ? value : {} }
+  return { text, value: parseConfig(text) }
 }
 
-function editConfig(file: string, edit: (text: string, value: Record<string, unknown>) => string) {
+export function parseConfig(text: string) {
+  const value: unknown = parse(text, [], { allowTrailingComma: true })
+  return isRecord(value) ? value : {}
+}
+
+export function editConfig(file: string, edit: (text: string, value: Record<string, unknown>) => string) {
   const write = async () => {
     const { text, value } = await readConfig(file)
     const updated = edit(text, value)
@@ -98,7 +102,7 @@ function editConfig(file: string, edit: (text: string, value: Record<string, unk
   return Effect.runPromise(Config.writing.withLock(path.dirname(file))(Effect.promise(write)))
 }
 
-const pluginName = (entry: unknown) =>
+export const pluginName = (entry: unknown) =>
   typeof entry === "string" ? entry : isRecord(entry) && typeof entry.package === "string" ? entry.package : undefined
 
 async function readSkills(roots: Roots, scope: Schema.Scope) {

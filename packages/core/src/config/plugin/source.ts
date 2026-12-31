@@ -83,6 +83,7 @@ export const layer = Layer.effect(
           fs,
           location,
           entries.filter((entry) => entry.type !== "directory" || !withheld.includes(entry.path)),
+          withheld,
         )
         yield* watchConfiguredSources(entries, operations)
         return operations
@@ -134,13 +135,16 @@ const scan = Effect.fn("ConfigPluginSource.scan")(function* (
   fs: FSUtil.Interface,
   location: Location.Interface,
   entries: readonly Entry[],
+  withheld: readonly string[],
 ) {
   const discovered = yield* Effect.forEach(
     entries.filter((entry): entry is Directory => entry.type === "directory"),
     (entry) =>
       PluginSourceDirectory.discover(fs, entry.path).pipe(
         Effect.map((targets) =>
-          targets.map((target) => ({ root: entry.path, operation: { type: "add" as const, target, options: {} } })),
+          targets
+            .filter((target) => !withheld.includes(target))
+            .map((target) => ({ root: entry.path, operation: { type: "add" as const, target, options: {} } })),
         ),
       ),
   ).pipe(Effect.map((items) => items.flat()))

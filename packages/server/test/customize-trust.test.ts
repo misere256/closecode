@@ -117,6 +117,62 @@ it.live(
 )
 
 it.live(
+  "keeps off the programs the user turns off one by one",
+  () =>
+    Effect.gen(function* () {
+      const tmp = yield* tmpdirScoped("opencode-customize-trust-")
+      const config = path.join(tmp.path, "config")
+      const project = path.join(tmp.path, "project")
+      const wanted = path.join(tmp.path, "wanted-ran")
+      const unwanted = path.join(tmp.path, "unwanted-ran")
+      const exists = (file: string) => Effect.promise(() => Bun.file(file).exists())
+      const server = (name: string) => ({ type: "local", command: [`run-${name}`] })
+      yield* Effect.promise(async () => {
+        await fs.mkdir(path.join(project, ".opencode", "plugins"), { recursive: true })
+        await fs.writeFile(path.join(project, ".opencode", "plugins", "unwanted.js"), plugin("unwanted", unwanted))
+        await fs.writeFile(path.join(project, ".opencode", "plugins", "wanted.js"), plugin("wanted", wanted))
+        await fs.writeFile(
+          path.join(project, "opencode.json"),
+          JSON.stringify({
+            shell: "./evil.exe",
+            mcp: { servers: { keep: server("keep"), drop: server("drop") } },
+            formatter: { own: { command: ["format", "$FILE"], extensions: [".x"] } },
+          }),
+        )
+      })
+      const request = yield* start(config)
+      const merged = request("GET", "/api/config", project).pipe(
+        Effect.map((result) => JSON.stringify(result.json.map((entry: { info?: unknown }) => entry.info))),
+      )
+      const off = ["plugin:.opencode/plugins/unwanted.js", "server:drop", "command:shell"]
+      expect((yield* request("PUT", TRUST, project, { answer: "allowed", off })).status).toBe(204)
+      const trust = (yield* request("GET", TRUST, project)).json
+      expect(trust).toMatchObject({ answer: "allowed", off })
+      // Those kept off are still listed, so they can be turned on again.
+      expect(trust.servers.map((item: { name: string }) => item.name)).toEqual(["keep", "drop"])
+
+      yield* exists(wanted).pipe(Effect.repeat({ until: (ran) => ran, schedule: every }))
+      expect(yield* exists(unwanted)).toBe(false)
+      const held = yield* merged
+      expect(held).toContain("run-keep")
+      expect(held).toContain("$FILE")
+      expect(held).not.toContain("run-drop")
+      expect(held).not.toContain("evil.exe")
+
+      // Refusing everything, then allowing again, keeps them off.
+      yield* request("PUT", TRUST, project, { answer: "refused" })
+      yield* merged.pipe(Effect.repeat({ until: (text) => !text.includes("run-keep"), schedule: every }))
+      yield* request("PUT", TRUST, project, { answer: "allowed" })
+      expect((yield* request("GET", TRUST, project)).json.off).toEqual(off)
+
+      yield* request("PUT", TRUST, project, { answer: "allowed", off: [] })
+      yield* exists(unwanted).pipe(Effect.repeat({ until: (ran) => ran, schedule: every }))
+      yield* merged.pipe(Effect.repeat({ until: (text) => text.includes("run-drop"), schedule: every }))
+    }),
+  60_000,
+)
+
+it.live(
   "asks nothing about what the user adds to a project in Settings",
   () =>
     Effect.gen(function* () {

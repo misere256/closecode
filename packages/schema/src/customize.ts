@@ -193,16 +193,94 @@ export const Trust = Schema.Struct({
   project: Schema.String,
   /** Unset until the user answers; nothing in the project runs before. */
   answer: optional(TrustAnswer),
+  /** Among those of an allowed project, the ones kept off, by key: `plugin:<name>`, `server:<name>` or `command:<name>`. */
+  off: optional(Schema.Array(Schema.String)),
   plugins: Schema.Array(Schema.String),
   servers: Schema.Array(TrustProgram),
   commands: Schema.Array(TrustProgram),
 }).annotate({ identifier: "Customize.Trust" })
 export interface Trust extends Schema.Schema.Type<typeof Trust> {}
-export const TrustInput = Schema.Struct({ answer: TrustAnswer })
+export const TrustInput = Schema.Struct({
+  answer: TrustAnswer,
+  /** Replaces the list of those kept off; unset, it stays. */
+  off: optional(Schema.Array(Schema.String)),
+})
 export const ProviderRef = Schema.Struct({ scope: Scope, id: Schema.String })
 export const ProviderCheckInput = Schema.Struct({
   /** A saved provider, whose stored key is used when none is given. */
   id: optional(Schema.String),
   url: Schema.String,
   key: optional(Schema.String),
+})
+
+/** What a config file can hold: one item for each thing the user can pick on its own. */
+export const TransferKind = Schema.Literals([
+  "instructions",
+  "agent",
+  "skill",
+  "command",
+  "memory",
+  "server",
+  "plugin",
+  "provider",
+  "setting",
+  "theme",
+])
+export type TransferKind = typeof TransferKind.Type
+
+export const TransferFile = Schema.Struct({
+  /** Its path inside the item, with `/` between folders. */
+  path: Schema.String,
+  /** Whether `content` is Base64, for a file that isn't text. */
+  binary: optional(Schema.Boolean),
+  content: Schema.String,
+}).annotate({ identifier: "Customize.TransferFile" })
+export interface TransferFile extends Schema.Schema.Type<typeof TransferFile> {}
+
+/** One item of an exported config: its files, or its entry of the config file. */
+export const TransferItem = Schema.Struct({
+  kind: TransferKind,
+  name: Schema.String,
+  files: optional(Schema.Array(TransferFile)),
+  value: optional(Schema.Unknown),
+}).annotate({ identifier: "Customize.TransferItem" })
+export interface TransferItem extends Schema.Schema.Type<typeof TransferItem> {}
+
+/** How an item reads in the list the user picks from. */
+export const TransferEntry = Schema.Struct({
+  kind: TransferKind,
+  name: Schema.String,
+  /** What it is: a description, the command it starts or its value. */
+  detail: Schema.String,
+  /** Whether it starts a program, or loads code, by itself. */
+  runs: Schema.Boolean,
+  /** Whether it has keys or passwords; in a file to import, whether some are missing and have to be filled in. */
+  secrets: Schema.Boolean,
+  /** On import, against what is here: `failed` when it can't be read or written, for `error`. */
+  status: optional(Schema.Literals(["new", "same", "different", "failed"])),
+  error: optional(Schema.String),
+}).annotate({ identifier: "Customize.TransferEntry" })
+export interface TransferEntry extends Schema.Schema.Type<typeof TransferEntry> {}
+
+const TransferRef = Schema.Struct({ kind: TransferKind, name: Schema.String })
+export const ExportInput = Schema.Struct({
+  scope: Scope,
+  /** The items to export; unset, all of them. */
+  items: optional(Schema.Array(TransferRef)),
+  /** Keep the keys and passwords the config file holds; otherwise `<SECRET>` takes their place. */
+  secrets: optional(Schema.Boolean),
+})
+export const Exported = Schema.Struct({
+  items: Schema.Array(TransferItem),
+}).annotate({ identifier: "Customize.Exported" })
+export const TransferList = Schema.Struct({
+  entries: Schema.Array(TransferEntry),
+  /** On import, the file that keeps what was replaced. */
+  backup: optional(Schema.String),
+}).annotate({ identifier: "Customize.TransferList" })
+export const ImportInput = Schema.Struct({
+  scope: Scope,
+  items: Schema.Array(TransferItem),
+  /** Write the items; otherwise only say what each would change. */
+  apply: Schema.Boolean,
 })

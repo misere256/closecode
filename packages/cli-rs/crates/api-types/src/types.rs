@@ -15866,6 +15866,112 @@ pub struct ExperimentalConfigExperimentalCustomizeProviderCheckOutput {
     pub discovery: Option<ConfigProviderDiscoveryFormat>,
 }
 
+/// Input of `Client::experimental_config_experimental_customize_transfer`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExperimentalConfigExperimentalCustomizeTransferInput {
+    pub location: Option<LocationQueryInput>,
+    pub scope: CustomizeInstructionsScope,
+}
+
+literal_enum! {
+CustomizeTransferEntryKind {
+    Instructions => "instructions",
+    Agent => "agent",
+    Skill => "skill",
+    Command => "command",
+    Memory => "memory",
+    Server => "server",
+    Plugin => "plugin",
+    Provider => "provider",
+    Setting => "setting",
+    Theme => "theme",
+}
+}
+
+literal_enum! {
+CustomizeTransferEntryStatus {
+    New => "new",
+    Same => "same",
+    Different => "different",
+    Failed => "failed",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CustomizeTransferEntry {
+    pub kind: CustomizeTransferEntryKind,
+    pub name: String,
+    pub detail: String,
+    pub runs: bool,
+    pub secrets: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<CustomizeTransferEntryStatus>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct CustomizeTransferList {
+    pub entries: Vec<CustomizeTransferEntry>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backup: Option<String>,
+}
+
+/// Output of `Client::experimental_config_experimental_customize_transfer`.
+pub type ExperimentalConfigExperimentalCustomizeTransferOutput = CustomizeTransferList;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ExperimentalConfigExperimentalCustomizeExportInputItemsItem {
+    pub kind: CustomizeTransferEntryKind,
+    pub name: String,
+}
+
+/// Input of `Client::experimental_config_experimental_customize_export`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExperimentalConfigExperimentalCustomizeExportInput {
+    pub location: Option<LocationQueryInput>,
+    pub scope: CustomizeInstructionsScope,
+    pub items: Option<Vec<ExperimentalConfigExperimentalCustomizeExportInputItemsItem>>,
+    pub secrets: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct CustomizeTransferFile {
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub binary: Option<bool>,
+    pub content: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CustomizeTransferItem {
+    pub kind: CustomizeTransferEntryKind,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files: Option<Vec<CustomizeTransferFile>>,
+    pub value: serde_json::Value,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct CustomizeExported {
+    pub items: Vec<CustomizeTransferItem>,
+}
+
+/// Output of `Client::experimental_config_experimental_customize_export`.
+pub type ExperimentalConfigExperimentalCustomizeExportOutput = CustomizeExported;
+
+/// Input of `Client::experimental_config_experimental_customize_import`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExperimentalConfigExperimentalCustomizeImportInput {
+    pub location: Option<LocationQueryInput>,
+    pub scope: CustomizeInstructionsScope,
+    pub items: Vec<CustomizeTransferItem>,
+    pub apply: bool,
+}
+
+/// Output of `Client::experimental_config_experimental_customize_import`.
+pub type ExperimentalConfigExperimentalCustomizeImportOutput = CustomizeTransferList;
+
 /// Input of `Client::experimental_config_experimental_customize_trust_get`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ExperimentalConfigExperimentalCustomizeTrustGetInput {
@@ -15890,6 +15996,8 @@ pub struct CustomizeTrust {
     pub project: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answer: Option<CustomizeTrustAnswer>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub off: Option<Vec<String>>,
     pub plugins: Vec<String>,
     pub servers: Vec<CustomizeTrustServersItem>,
     pub commands: Vec<CustomizeTrustServersItem>,
@@ -15903,6 +16011,7 @@ pub type ExperimentalConfigExperimentalCustomizeTrustGetOutput = CustomizeTrust;
 pub struct ExperimentalConfigExperimentalCustomizeTrustSetInput {
     pub location: Option<LocationQueryInput>,
     pub answer: CustomizeTrustAnswer,
+    pub off: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]

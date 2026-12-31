@@ -462,6 +462,12 @@ import type {
   ExperimentalConfigExperimentalCustomizeProviderRemoveOutput,
   ExperimentalConfigExperimentalCustomizeProviderCheckInput,
   ExperimentalConfigExperimentalCustomizeProviderCheckOutput,
+  ExperimentalConfigExperimentalCustomizeTransferInput,
+  ExperimentalConfigExperimentalCustomizeTransferOutput,
+  ExperimentalConfigExperimentalCustomizeExportInput,
+  ExperimentalConfigExperimentalCustomizeExportOutput,
+  ExperimentalConfigExperimentalCustomizeImportInput,
+  ExperimentalConfigExperimentalCustomizeImportOutput,
   ExperimentalConfigExperimentalCustomizeTrustGetInput,
   ExperimentalConfigExperimentalCustomizeTrustGetOutput,
   ExperimentalConfigExperimentalCustomizeTrustSetInput,
@@ -2983,6 +2989,44 @@ export function make(options: ClientOptions) {
                   requestOptions,
                 ),
             },
+            transfer: (input: ExperimentalConfigExperimentalCustomizeTransferInput, requestOptions?: RequestOptions) =>
+              request<ExperimentalConfigExperimentalCustomizeTransferOutput>(
+                {
+                  method: "GET",
+                  path: `/api/experimental/customize/transfer`,
+                  query: { location: input["location"], scope: input["scope"] },
+                  successStatus: 200,
+                  declaredStatuses: [400, 401, 404, 503],
+                  empty: false,
+                },
+                requestOptions,
+              ),
+            export: (input: ExperimentalConfigExperimentalCustomizeExportInput, requestOptions?: RequestOptions) =>
+              request<ExperimentalConfigExperimentalCustomizeExportOutput>(
+                {
+                  method: "POST",
+                  path: `/api/experimental/customize/export`,
+                  query: { location: input["location"] },
+                  body: { scope: input["scope"], items: input["items"], secrets: input["secrets"] },
+                  successStatus: 200,
+                  declaredStatuses: [400, 401, 404, 503],
+                  empty: false,
+                },
+                requestOptions,
+              ),
+            import: (input: ExperimentalConfigExperimentalCustomizeImportInput, requestOptions?: RequestOptions) =>
+              request<ExperimentalConfigExperimentalCustomizeImportOutput>(
+                {
+                  method: "POST",
+                  path: `/api/experimental/customize/import`,
+                  query: { location: input["location"] },
+                  body: { scope: input["scope"], items: input["items"], apply: input["apply"] },
+                  successStatus: 200,
+                  declaredStatuses: [400, 401, 404, 503],
+                  empty: false,
+                },
+                requestOptions,
+              ),
             trust: {
               get: (input?: ExperimentalConfigExperimentalCustomizeTrustGetInput, requestOptions?: RequestOptions) =>
                 request<ExperimentalConfigExperimentalCustomizeTrustGetOutput>(
@@ -3002,7 +3046,7 @@ export function make(options: ClientOptions) {
                     method: "PUT",
                     path: `/api/experimental/customize/trust`,
                     query: { location: input["location"] },
-                    body: { answer: input["answer"] },
+                    body: { answer: input["answer"], off: input["off"] },
                     successStatus: 204,
                     declaredStatuses: [400, 401, 404, 503],
                     empty: true,

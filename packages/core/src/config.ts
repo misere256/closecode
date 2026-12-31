@@ -81,9 +81,9 @@ export interface Interface {
   /** CloseCode (see FORK.md): what the project would run by itself, and the user's answer about it. */
   readonly trust?: {
     readonly get: () => Effect.Effect<Customize.Trust>
-    readonly set: (answer: Customize.TrustAnswer) => Effect.Effect<void, FSUtil.Error>
-    /** The project's config folders whose plugins stay off for now. */
-    readonly withheld: () => Effect.Effect<readonly AbsolutePath[]>
+    readonly set: (answer: Customize.TrustAnswer, off?: readonly string[]) => Effect.Effect<void, FSUtil.Error>
+    /** The project's config folders whose plugins stay off for now, and the plugins of the others the user keeps off. */
+    readonly withheld: () => Effect.Effect<readonly string[]>
   }
 }
 
@@ -441,8 +441,14 @@ export const layer = (options?: Options) =>
         const project = [...direct, ...projectSupplementary].filter(
           (entry) => !ConfigTrust.isPersonal(entry, globalService.home),
         )
-        const trusted = !options?.trust || (yield* trust.get(location.project.canonical)) === "allowed"
+        const kept = options?.trust ? yield* trust.get(location.project.canonical) : { answer: "allowed" as const }
+        const trusted = kept?.answer === "allowed"
+        const off = (trusted && kept.off) || []
         const held = (entry: Document | Directory) => !trusted && project.includes(entry)
+        const withhold = (entry: Document) => {
+          if (held(entry)) return ConfigTrust.withhold(entry)
+          return off.length > 0 && project.includes(entry) ? ConfigTrust.withhold(entry, off) : entry
+        }
         const own = [
           ...managedPolicies,
           ...integrated.map((result) => result.document),
@@ -453,9 +459,7 @@ export const layer = (options?: Options) =>
         const below = [
           ...own,
           ...(yield* ConfigProjectProviders.keep(
-            [...direct, ...projectSupplementary].map((entry) =>
-              entry.type === "document" && held(entry) ? ConfigTrust.withhold(entry) : entry,
-            ),
+            [...direct, ...projectSupplementary].map((entry) => (entry.type === "document" ? withhold(entry) : entry)),
             [...own, ...content, ...managedSettings],
           )),
         ]
@@ -475,7 +479,15 @@ export const layer = (options?: Options) =>
             ...above,
           ],
           project,
-          withheld: project.flatMap((entry) => (entry.type === "directory" && held(entry) ? [entry.path] : [])),
+          withheld: [
+            ...project.flatMap((entry) => (entry.type === "directory" && held(entry) ? [entry.path] : [])),
+            ...(yield* ConfigTrust.folderPluginsOff(
+              fs,
+              location.project.directory,
+              project.flatMap((entry) => (entry.type === "directory" ? [entry.path] : [])),
+              off,
+            )),
+          ],
           sources: effective,
           isInput: yield* ConfigWatch.inputs(effective, references),
         }
@@ -636,14 +648,14 @@ export const layer = (options?: Options) =>
         update,
         trust: {
           get: Effect.fn("Config.trust.get")(function* () {
-            const answer = options?.trust ? yield* trust.get(location.project.canonical) : "allowed"
+            const kept = options?.trust ? yield* trust.get(location.project.canonical) : { answer: "allowed" as const }
             return {
               project: location.project.canonical,
-              ...(answer ? { answer } : {}),
+              ...(kept ?? {}),
               ...(yield* ConfigTrust.programs(fs, location.project.directory, project)),
             }
           }),
-          set: (answer) => trust.set(location.project.canonical, answer),
+          set: (answer, off) => trust.set(location.project.canonical, answer, off),
           withheld: () => Effect.sync(() => withheld),
         },
         integration: Effect.fn("Config.integration")(

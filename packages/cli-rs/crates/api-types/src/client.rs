@@ -3035,6 +3035,55 @@ pub fn experimental_config_experimental_customize_provider_check(
     call
 }
 
+/// `GET /api/experimental/customize/transfer` (`experimental.customize.transfer`)
+pub fn experimental_config_experimental_customize_transfer(
+    input: &ExperimentalConfigExperimentalCustomizeTransferInput,
+) -> Call<ExperimentalConfigExperimentalCustomizeTransferOutput> {
+    let mut call =
+        Call::new("GET", "/api/experimental/customize/transfer".to_owned(), Reply::Json, 200, &[400, 401, 404, 503]);
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call.query("scope", &input.scope);
+    call
+}
+
+/// `POST /api/experimental/customize/export` (`experimental.customize.export`)
+pub fn experimental_config_experimental_customize_export(
+    input: &ExperimentalConfigExperimentalCustomizeExportInput,
+) -> Call<ExperimentalConfigExperimentalCustomizeExportOutput> {
+    let mut call =
+        Call::new("POST", "/api/experimental/customize/export".to_owned(), Reply::Json, 200, &[400, 401, 404, 503]);
+    call.object();
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call.field("scope", &input.scope);
+    if let Some(value) = &input.items {
+        call.field("items", value);
+    }
+    if let Some(value) = &input.secrets {
+        call.field("secrets", value);
+    }
+    call
+}
+
+/// `POST /api/experimental/customize/import` (`experimental.customize.import`)
+pub fn experimental_config_experimental_customize_import(
+    input: &ExperimentalConfigExperimentalCustomizeImportInput,
+) -> Call<ExperimentalConfigExperimentalCustomizeImportOutput> {
+    let mut call =
+        Call::new("POST", "/api/experimental/customize/import".to_owned(), Reply::Json, 200, &[400, 401, 404, 503]);
+    call.object();
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call.field("scope", &input.scope);
+    call.field("items", &input.items);
+    call.field("apply", &input.apply);
+    call
+}
+
 /// `GET /api/experimental/customize/trust` (`experimental.customize.trust.get`)
 pub fn experimental_config_experimental_customize_trust_get(
     input: &ExperimentalConfigExperimentalCustomizeTrustGetInput,
@@ -3058,6 +3107,9 @@ pub fn experimental_config_experimental_customize_trust_set(
         call.query("location", value);
     }
     call.field("answer", &input.answer);
+    if let Some(value) = &input.off {
+        call.field("off", value);
+    }
     call
 }
 
@@ -4603,6 +4655,33 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
             )
             .cast())
         })()),
+        "experimental.config.experimental.customize.transfer" => Some((|| {
+            Ok(experimental_config_experimental_customize_transfer(
+                &ExperimentalConfigExperimentalCustomizeTransferInput {
+                    location: field(input, "location")?,
+                    scope: field(input, "scope")?,
+                },
+            )
+            .cast())
+        })()),
+        "experimental.config.experimental.customize.export" => Some((|| {
+            Ok(experimental_config_experimental_customize_export(&ExperimentalConfigExperimentalCustomizeExportInput {
+                location: field(input, "location")?,
+                scope: field(input, "scope")?,
+                items: field(input, "items")?,
+                secrets: field(input, "secrets")?,
+            })
+            .cast())
+        })()),
+        "experimental.config.experimental.customize.import" => Some((|| {
+            Ok(experimental_config_experimental_customize_import(&ExperimentalConfigExperimentalCustomizeImportInput {
+                location: field(input, "location")?,
+                scope: field(input, "scope")?,
+                items: field(input, "items")?,
+                apply: field(input, "apply")?,
+            })
+            .cast())
+        })()),
         "experimental.config.experimental.customize.trust.get" => Some((|| {
             Ok(experimental_config_experimental_customize_trust_get(
                 &ExperimentalConfigExperimentalCustomizeTrustGetInput { location: field(input, "location")? },
@@ -4614,6 +4693,7 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
                 &ExperimentalConfigExperimentalCustomizeTrustSetInput {
                     location: field(input, "location")?,
                     answer: field(input, "answer")?,
+                    off: field(input, "off")?,
                 },
             )
             .cast())

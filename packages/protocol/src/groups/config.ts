@@ -350,6 +350,56 @@ export const ConfigGroup = HttpApiGroup.make("server.config")
       ),
   )
   .add(
+    HttpApiEndpoint.get("customize.transfer", "/api/experimental/customize/transfer", {
+      query: Schema.Struct({ ...LocationQuery.fields, scope: Customize.Scope }),
+      success: Customize.TransferList,
+      error: ServiceUnavailableError,
+    })
+      .annotateMerge(locationQueryOpenApi)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "experimental.customize.transfer",
+          summary: "List what can be exported",
+          description:
+            "List each instruction file, agent, skill, command, note, MCP server, plugin, provider and setting of the global or project config. Experimental: may change without compatibility guarantees.",
+        }),
+      ),
+  )
+  .add(
+    HttpApiEndpoint.post("customize.export", "/api/experimental/customize/export", {
+      query: LocationQuery,
+      payload: Customize.ExportInput,
+      success: Customize.Exported,
+      error: ServiceUnavailableError,
+    })
+      .annotateMerge(locationQueryOpenApi)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "experimental.customize.export",
+          summary: "Export the config",
+          description:
+            "Return items of the global or project config with their files. Accounts are never part of them, and keys only when asked. Experimental: may change without compatibility guarantees.",
+        }),
+      ),
+  )
+  .add(
+    HttpApiEndpoint.post("customize.import", "/api/experimental/customize/import", {
+      query: LocationQuery,
+      payload: Customize.ImportInput,
+      success: Customize.TransferList,
+      error: ServiceUnavailableError,
+    })
+      .annotateMerge(locationQueryOpenApi)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "experimental.customize.import",
+          summary: "Import a config",
+          description:
+            "Say what exported items would change in the global or project config, or write them after saving a copy of what they replace. Experimental: may change without compatibility guarantees.",
+        }),
+      ),
+  )
+  .add(
     HttpApiEndpoint.get("customize.trust.get", "/api/experimental/customize/trust", {
       query: LocationQuery,
       success: Customize.Trust,
