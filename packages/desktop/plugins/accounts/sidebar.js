@@ -268,8 +268,9 @@ module.exports = function install(env) {
         });
     }
 
-    // What the account has left: its meters or its balance, or why there is nothing to show.
-    function usageFigures(usage, now, key) {
+    // What the account has left: its meters or its balance, or why there is nothing to show. `under` goes right below
+    // the balance's name, with the amount centered beside the two lines.
+    function usageFigures(usage, now, key, under) {
         const amount = balanceText(usage);
         const windows = usage ? usage.windows : [];
         if (amount == null && windows.length === 0) {
@@ -278,8 +279,10 @@ module.exports = function install(env) {
         return ui.col({ key, w: "full", gap: 10 }, [
             amount != null
                 ? ui.row({ key: `${key}-balance`, w: "full", gap: 6, align: "center" }, [
-                    ui.text(I18n.T("balanceTitle"), Object.assign({}, MUTED, { color: "text-muted" })),
-                    ui.spacer({ grow: 1 }),
+                    ui.col({ grow: 1, shrink: true, minW: 0, gap: 2 }, [
+                        ui.text(I18n.T("balanceTitle"), Object.assign({}, MUTED, { color: "text-muted" })),
+                        under ? ui.text(under, SMALL) : null,
+                    ]),
                     ui.text(amount, Object.assign({}, LINE, { color: "text-strong", tabular: true })),
                 ])
                 : null,
@@ -305,6 +308,8 @@ module.exports = function install(env) {
         const problem = problemText(target.integration, account.problem);
         const about = [entry.name, usage && usage.plan, index === 0 ? I18n.T("defaultAccount") : null].filter((part) => part);
         const note = [ageText(usage, now, "usageReadAge"), usage && usage.source === "observed" ? I18n.T("usageObserved") : null].filter((part) => part);
+        // Beside a balance alone, the note sits under its name rather than on a line of its own.
+        const beside = problem == null && note.length > 0 && balanceText(usage) != null && usage.windows.length === 0;
         return ui.col(Object.assign({ key: "account-details", role: "group", label: account.label }, FLOATING), [
             ui.col({ key: "account-details-body", w: "full", gap: 12, px: 12, pt: 10, pb: 12 }, [
                 ui.row({ w: "full", gap: 8, align: "start" }, [
@@ -334,8 +339,8 @@ module.exports = function install(env) {
                             },
                         }),
                     ])
-                    : usageFigures(usage, now, "account-details-usage"),
-                note.length > 0 ? ui.text(note.join(" · "), Object.assign({}, SMALL, { truncate: false, wrap: true, w: "full" })) : null,
+                    : usageFigures(usage, now, "account-details-usage", beside ? note.join(" · ") : null),
+                note.length > 0 && !beside ? ui.text(note.join(" · "), Object.assign({}, SMALL, { truncate: false, wrap: true, w: "full" })) : null,
             ]),
             ui.box({ w: "full", h: 1, fill: "border-weak" }),
             ui.row({
