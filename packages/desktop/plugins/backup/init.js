@@ -1,19 +1,20 @@
-// CloseCode (see FORK.md): Settings › Import and export. Saves the config, or the parts of it the user ticks, to one
-// file, and takes such a file back, here or on another computer: what every project shares, or one project's own.
-// The server reads and writes the config (/api/experimental/customize/transfer, /export and /import); the app adds its
-// own preferences. Accounts never leave, and the keys the config file holds only do when asked.
+// CloseCode (see FORK.md): Settings › Import and export. Saves the config, whole projects and sessions, or the ones the
+// user ticks, to one file, and takes such a file back, here or on another computer. The server reads and writes the file
+// (/api/experimental/archive); the app adds its own preferences. Accounts never leave, and keys only do when asked.
 
 const plugin = require("@opencode/plugin");
-const { build, itemKey } = require("./picker");
+const { build } = require("./picker");
 const ui = require("@opencode/ui");
 
-const BASE = "/api/experimental/customize";
-const FORMAT = "closecode-config";
-const VERSION = 1;
+const BASE = "/api/experimental/archive";
+// What the server says of a file it can't use, which the page has words for.
+const REASONS = ["invalid", "newer", "incomplete", "no-folder", "no-file", "too-many-files", "interrupted"];
 
 // The app's preferences, in the parts the user can pick. What isn't named here goes with the last one.
 const APPEARANCE = ["appearance", "theme", "uiFont", "codeFont", "terminalFont", "terminalFontName", "fontSize", "reduceMotion", "readability", "smoothTimelineV2", "styledMenus", "timelineTiles", "timelineWidth", "newNavigation", "mobileTitlebarPosition"];
 const SHORTCUTS = ["keybinds"];
+// What a file holds outside its projects, whose keys are IDs.
+const SHARED = "shared";
 
 const MUTED = Object.freeze({ size: 13, weight: "regular", lineHeight: 18, tracking: -0.04, color: "text-muted", w: "full", wrap: true });
 const NOTE = Object.freeze({ size: 12, weight: "regular", lineHeight: 16, color: "text-faint", w: "full", wrap: true });
@@ -22,18 +23,19 @@ const TITLE = Object.freeze({ size: 13, weight: "medium", lineHeight: 16, color:
 module.exports = plugin.defineWindow((ctx) => {
     const I18n = ctx.GetService("I18n");
     const Server = ctx.GetService("Server");
+    const System = ctx.GetService("System");
     const Toast = ctx.GetService("Toast");
     const Layout = ctx.GetService("Layout");
     const Dialog = ctx.GetService("Dialog");
     const Workspace = ctx.GetService("Workspace");
     const App = ctx.GetService("App");
     const changed = ctx.CreateSignal();
+    const address = ctx.CreateEditor("");
 
-    // `directory`: the project exported, "" for what every project shares. `file`: the file being imported, with where
-    // it goes (`target`: a project's folder, "" for every project, null while the user has to choose).
-    const store = { phase: "idle", error: null, projects: [], directory: "", entries: [], secrets: false, busy: false, file: null };
-    const out = build({ ui, I18n, redraw, id: "export" });
-    const back = build({ ui, I18n, redraw, id: "import" });
+    // `project`: the ID of the project exported, "" for everything. `file`: the file being imported. `job`: the export or
+    // import under way, then what it did, until the user closes it.
+    const store = { phase: "idle", error: null, projects: [], project: "", entries: [], folder: "", files: true, secrets: false, busy: false, file: null, job: null };
+    const out = build({ ui, I18n, redraw, id: "export", importing: false, allowed: (entry) => entry.kind !== "secret" || store.secrets, loose: () => !store.project });
     let disposed = false;
     // The read in flight: an older one that ends later is dropped.
     let reading = 0;
@@ -47,17 +49,19 @@ module.exports = plugin.defineWindow((ctx) => {
         }
     }
 
+    const reasonText = (reason) => (REASONS.includes(reason) ? I18n.T(`reason.${reason}`) : reason);
+
     function failure(res) {
         if (!res) {
             return I18n.T("offline");
         }
         const json = res.json && typeof res.json === "object" ? res.json : null;
-        return (json && (json.message || (json.error && json.error.message))) || res.error || `HTTP ${res.status}`;
+        return reasonText((json && (json.message || (json.error && json.error.message))) || res.error || `HTTP ${res.status}`);
     }
 
-    const query = (directory) => (directory ? `?location%5Bdirectory%5D=${Server.EncodeUri(directory)}` : "");
-    const scopeOf = (directory) => (directory ? "project" : "global");
-    const folderName = (directory) => directory.split(/[\\/]/).filter(Boolean).pop() || directory;
+    // The files are on the server's computer: this window's own pickers only know them when it is this one.
+    const native = () => App.Platform !== "web" && Server.IsLocal();
+    const refs = (entries) => entries.map(({ kind, name }) => ({ kind, name }));
     const same = (a, b) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
 
     function sorted(value) {
@@ -83,25 +87,86 @@ module.exports = plugin.defineWindow((ctx) => {
         return { kind: "preferences", name, detail: I18n.T(`preferences.${name}.detail`), runs: false, secrets: false, status };
     }
 
+    function preferencesOf(preferences) {
+        const current = preferenceParts();
+        return Object.keys(current)
+            .filter((name) => preferences[name] && typeof preferences[name] === "object")
+            .map((name) => preferenceEntry(name, same(preferences[name], current[name]) ? "same" : "different"));
+    }
+
+    // ---- The job under way ----
+
+    // Follows the job until it ends: the server does the work, whatever this window does.
+    async function follow(job, ended) {
+        store.job = job;
+        redraw();
+        let missed = 0;
+        while (store.job.status === "running") {
+            await task.wait(0.4);
+            if (disposed) {
+                return;
+            }
+            const res = await Server.RequestAsync("GET", `${BASE}/job`);
+            if (disposed) {
+                return;
+            }
+            const next = res && res.ok && res.json ? res.json.job : null;
+            if (next && next.id === job.id) {
+                missed = 0;
+                store.job = next;
+                redraw();
+            } else if (res && res.ok) {
+                // The server restarted, or went on to something else.
+                store.job = Object.assign({}, store.job, { status: "failed", error: "interrupted" });
+            } else {
+                missed += 1;
+                if (missed > 30) {
+                    store.job = Object.assign({}, store.job, { status: "failed", error: failure(res) });
+                }
+            }
+        }
+        if (ended) {
+            ended(store.job);
+        }
+        redraw();
+    }
+
+    async function begin(path, body, failed, ended) {
+        store.busy = true;
+        redraw();
+        const res = await Server.RequestAsync("POST", `${BASE}/${path}`, body);
+        if (disposed) {
+            return;
+        }
+        store.busy = false;
+        if (!res || !res.ok || !res.json || !res.json.id) {
+            Toast.Error(I18n.T(failed), failure(res));
+            redraw();
+            return;
+        }
+        await follow(res.json, ended);
+    }
+
     // ---- Export ----
 
     async function load() {
         const turn = ++reading;
-        const directory = store.directory;
+        const project = store.project;
         store.phase = "loading";
         redraw();
-        const [res, projects] = await Promise.all([
-            Server.RequestAsync("GET", `${BASE}/transfer${query(directory) || "?"}${directory ? "&" : ""}scope=${scopeOf(directory)}`),
-            Server.RequestAsync("GET", "/api/project"),
+        const [res, running] = await Promise.all([
+            Server.RequestAsync("GET", project ? `${BASE}?project=${Server.EncodeUri(project)}` : BASE),
+            Server.RequestAsync("GET", `${BASE}/job`),
         ]);
         if (disposed || turn !== reading) {
             return;
         }
-        if (projects && projects.ok && Array.isArray(projects.json)) {
-            store.projects = projects.json.filter((p) => p && typeof p.canonical === "string").map((p) => ({ dir: p.canonical, name: p.name || folderName(p.canonical) }));
-        }
         if (res && res.ok && res.json && Array.isArray(res.json.entries)) {
-            store.entries = res.json.entries.concat(directory ? [] : Object.keys(preferenceParts()).map((name) => preferenceEntry(name)));
+            store.folder = res.json.folder;
+            store.entries = res.json.entries.concat(project ? [] : Object.keys(preferenceParts()).map((name) => preferenceEntry(name)));
+            if (!project) {
+                store.projects = store.entries.filter((entry) => entry.kind === "project");
+            }
             store.phase = "ready";
             store.error = null;
             out.fill(store.entries);
@@ -110,227 +175,188 @@ module.exports = plugin.defineWindow((ctx) => {
             store.error = failure(res);
         }
         redraw();
-    }
-
-    function fileName(directory) {
-        const now = new Date(Date.now());
-        const two = (n) => String(n).padStart(2, "0");
-        const part = directory ? `-${folderName(directory).replace(/[^\w.-]+/g, "-")}` : "";
-        return `closecode${part}-${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}.json`;
+        // Started before this window opened.
+        const job = running && running.ok && running.json ? running.json.job : null;
+        if (job && job.status === "running" && !store.job) {
+            await follow(job);
+        }
     }
 
     async function exportPicked() {
-        const directory = store.directory;
         const picked = out.picked();
-        const wanted = picked.filter((entry) => entry.kind !== "preferences");
-        store.busy = true;
-        redraw();
-        const res = wanted.length > 0
-            ? await Server.RequestAsync("POST", `${BASE}/export${query(directory)}`, { scope: scopeOf(directory), items: wanted.map(({ kind, name }) => ({ kind, name })), secrets: store.secrets })
-            : { ok: true, json: { items: [] } };
-        if (disposed) {
-            return;
-        }
-        if (!res || !res.ok || !res.json || !Array.isArray(res.json.items)) {
-            store.busy = false;
-            Toast.Error(I18n.T("exportFailed"), failure(res));
-            redraw();
+        const folder = native() ? await Workspace.PickDirectoryAsync({ title: I18n.T("chooseFolder") }) : store.folder;
+        if (disposed || !folder) {
             return;
         }
         const parts = preferenceParts();
-        const preferences = Object.fromEntries(picked.filter((entry) => entry.kind === "preferences").map((entry) => [entry.name, parts[entry.name]]));
-        const content = JSON.stringify({
-            format: FORMAT,
-            version: VERSION,
-            created: new Date(Date.now()).toISOString(),
-            scope: scopeOf(directory),
-            project: directory ? folderName(directory) : undefined,
-            items: res.json.items,
-            preferences: Object.keys(preferences).length > 0 ? preferences : undefined,
-        }, null, 2);
-        // A browser has no window to choose where to save: its downloads take the file.
-        const saved = App.Platform === "web" ? !!(await Workspace.SaveDownloadAsync(fileName(directory), content)).path : await Workspace.SaveFileAsAsync(fileName(directory), content);
-        if (disposed) {
-            return;
-        }
-        store.busy = false;
-        if (saved) {
-            Toast.Success(I18n.T("exported"), I18n.T("exportedHint", { count: picked.length }));
-        }
-        redraw();
+        const preferences = picked.filter((entry) => entry.kind === "preferences");
+        await begin("export", {
+            project: store.project || undefined,
+            entries: refs(picked.filter((entry) => entry.kind !== "preferences")),
+            files: store.files,
+            secrets: store.secrets,
+            preferences: preferences.length > 0 ? Object.fromEntries(preferences.map((entry) => [entry.name, parts[entry.name]])) : undefined,
+            folder,
+        }, "exportFailed");
     }
 
     // ---- Import ----
 
     async function choose() {
-        const answer = await Workspace.PickTextAsync({ title: I18n.T("choose"), extensions: ["json"] });
-        if (disposed || !answer) {
-            return;
+        const picked = await Workspace.PickFileAsync({ title: I18n.T("choose"), extensions: ["closecode", "json"] });
+        if (!disposed && picked && picked[0]) {
+            await openFile(picked[0]);
         }
-        if (answer.error) {
-            Toast.Error(I18n.T("importFailed"), answer.error);
-            return;
-        }
-        const file = parse(answer.text || "");
-        if (!file) {
-            Toast.Error(I18n.T("importFailed"), I18n.T("notAConfig"));
-            return;
-        }
-        const project = file.scope === "project" ? store.projects.filter((p) => folderName(p.dir) === file.project) : [];
-        store.file = Object.assign(file, { target: file.scope === "global" ? "" : project.length === 1 ? project[0].dir : null, entries: null, error: null, done: null });
+    }
+
+    async function openFile(path) {
+        store.busy = true;
         redraw();
-        await preview();
+        const res = await Server.RequestAsync("POST", `${BASE}/open`, { path });
+        if (disposed) {
+            return;
+        }
+        store.busy = false;
+        if (!res || !res.ok || !res.json || !Array.isArray(res.json.projects)) {
+            Toast.Error(I18n.T("cantOpen"), failure(res));
+            redraw();
+            return;
+        }
+        const preferences = res.json.preferences || {};
+        const shared = res.json.entries.concat(preferencesOf(preferences));
+        store.file = {
+            path,
+            created: res.json.created,
+            preferences,
+            shared: shared.length > 0 ? filled(SHARED, shared) : null,
+            projects: res.json.projects.map((project) => Object.assign({}, project, { list: filled(project.key, project.entries) })),
+        };
+        redraw();
     }
 
-    function parse(text) {
-        let json = null;
-        try {
-            json = JSON.parse(text.replace(/^\uFEFF/, ""));
-        } catch (_) {
-            return null;
-        }
-        if (!json || json.format !== FORMAT || !Array.isArray(json.items)) {
-            return null;
-        }
-        if (typeof json.version !== "number" || json.version > VERSION) {
-            return null;
-        }
-        const items = json.items.filter((item) => item && typeof item.kind === "string" && typeof item.name === "string");
-        const preferences = json.preferences && typeof json.preferences === "object" ? json.preferences : {};
-        return { scope: json.scope === "project" ? "project" : "global", project: json.project, created: json.created, items, preferences };
+    function filled(key, entries) {
+        // Nothing to do for what is here already, and nothing to try for what can't be read.
+        const list = build({ ui, I18n, redraw, id: `import-${key}`, importing: true, allowed: (entry) => entry.status === "new" || entry.status === "different", loose: () => key === SHARED });
+        list.fill(entries);
+        return list;
     }
 
-    // What the file would change where it goes.
-    async function preview() {
+    // Another folder for a project of the file: what it would change there is something else.
+    async function move(key) {
         const file = store.file;
-        if (!file || file.target === null) {
+        const target = await Workspace.PickDirectoryAsync({ title: I18n.T("chooseTarget") });
+        if (disposed || !target || store.file !== file) {
             return;
         }
-        const target = file.target;
-        file.entries = null;
-        file.error = null;
+        store.busy = true;
         redraw();
-        const res = await Server.RequestAsync("POST", `${BASE}/import${query(target)}`, { scope: scopeOf(target), items: file.items, apply: false });
-        if (disposed || store.file !== file || file.target !== target) {
+        const targets = Object.fromEntries(file.projects.map((project) => [project.key, project.key === key ? target : project.target]));
+        const res = await Server.RequestAsync("POST", `${BASE}/open`, { path: file.path, targets });
+        if (disposed) {
             return;
         }
-        if (res && res.ok && res.json && Array.isArray(res.json.entries)) {
-            file.entries = res.json.entries.concat(preferencesOf(file));
-            // Nothing to do for what is here already, and nothing to try for what can't be read.
-            back.fill(file.entries, (entry) => entry.status === "new" || entry.status === "different");
+        store.busy = false;
+        const next = res && res.ok && res.json && Array.isArray(res.json.projects) ? res.json.projects.find((project) => project.key === key) : null;
+        if (next) {
+            file.projects = file.projects.map((project) => (project.key === key ? Object.assign({}, next, { list: filled(key, next.entries) }) : project));
         } else {
-            file.error = failure(res);
+            Toast.Error(I18n.T("cantOpen"), failure(res));
         }
         redraw();
     }
 
-    // The app's preferences are for every project: a project's import has none.
-    function preferencesOf(file) {
-        if (file.target) {
-            return [];
-        }
-        const current = preferenceParts();
-        return Object.keys(current)
-            .filter((name) => file.preferences[name] && typeof file.preferences[name] === "object")
-            .map((name) => preferenceEntry(name, same(file.preferences[name], current[name]) ? "same" : "different"));
+    function pickedOf(file) {
+        const shared = file.shared ? file.shared.picked() : [];
+        const projects = file.projects.map((project) => ({ project, entries: project.list.picked() })).filter((item) => item.entries.length > 0);
+        return { shared, projects, all: shared.concat(...projects.map((item) => item.entries)) };
     }
 
     async function importPicked() {
         const file = store.file;
-        const picked = back.picked();
-        const replaced = picked.filter((entry) => entry.status === "different").length;
-        const programs = picked.filter((entry) => entry.runs);
+        const { shared, projects, all } = pickedOf(file);
+        const replaced = all.filter((entry) => entry.status === "different").length;
+        const programs = all.filter((entry) => entry.runs);
         const body = [
             replaced > 0 ? I18n.T("confirmReplaced", { count: replaced }) : null,
-            programs.length > 0 ? I18n.T("confirmPrograms", { list: programs.slice(0, 8).map((entry) => entry.name).join(", ") + (programs.length > 8 ? "…" : "") }) : null,
+            programs.length > 0 ? I18n.T("confirmPrograms", { list: listed(programs.map((entry) => entry.title || (entry.kind === "startup" ? I18n.T("kind.startup") : entry.name))) }) : null,
         ].filter(Boolean).join("\n\n");
-        if (body && !(await Dialog.ConfirmAsync({ title: I18n.T("confirmTitle", { count: picked.length }), body, confirmLabel: I18n.T("import") }))) {
+        if (body && !(await Dialog.ConfirmAsync({ title: I18n.T("confirmTitle", { count: all.length }), body, confirmLabel: I18n.T("import") }))) {
             return;
         }
         if (disposed || store.file !== file) {
             return;
         }
-        store.busy = true;
-        redraw();
-        const wanted = new Set(picked.map(itemKey));
-        const items = file.items.filter((item) => wanted.has(itemKey(item)));
-        const res = items.length > 0
-            ? await Server.RequestAsync("POST", `${BASE}/import${query(file.target)}`, { scope: scopeOf(file.target), items, apply: true })
-            : { ok: true, json: { entries: [] } };
-        if (disposed) {
-            return;
-        }
-        store.busy = false;
-        if (!res || !res.ok || !res.json || !Array.isArray(res.json.entries)) {
-            Toast.Error(I18n.T("importFailed"), failure(res));
-            redraw();
-            return;
-        }
-        const preferences = picked.filter((entry) => entry.kind === "preferences");
-        if (preferences.length > 0) {
-            App.SetPreferences(Object.assign({}, ...preferences.map((entry) => file.preferences[entry.name])));
-        }
-        const failed = res.json.entries.filter((entry) => entry.status === "failed");
-        file.done = {
-            count: picked.length - failed.length,
-            failed,
-            // Those with a key left out, which has to be typed here.
-            missing: res.json.entries.filter((entry) => entry.secrets && entry.status !== "failed"),
-            backup: res.json.backup || null,
-        };
-        redraw();
-        await load();
+        await begin("import", {
+            path: file.path,
+            entries: refs(shared.filter((entry) => entry.kind !== "preferences")),
+            projects: projects.map(({ project, entries }) => ({ key: project.key, target: project.target, entries: refs(entries) })),
+        }, "importFailed", (job) => {
+            if (job.status !== "done") {
+                return;
+            }
+            store.file = null;
+            const preferences = shared.filter((entry) => entry.kind === "preferences");
+            if (preferences.length > 0) {
+                App.SetPreferences(Object.assign({}, ...preferences.map((entry) => file.preferences[entry.name])));
+            }
+        });
     }
+
+    const listed = (names) => names.slice(0, 8).join(", ") + (names.length > 8 ? "…" : "");
 
     // ---- The page ----
 
-    function whereOptions() {
-        return [{ value: "", label: I18n.T("everyProject") }].concat(store.projects.map((p) => ({ value: p.dir, label: `${p.name} — ${p.dir}` })));
-    }
-
     const plainRow = (key, children) => ui.row({ key, w: "full", minH: 48, py: 14, gap: 16, align: "center" }, children);
+    const beside = (style) => Object.assign({}, style, { w: undefined, grow: 1, shrink: true, minW: 0 });
 
     function section(key, title, description, children) {
-        return ui.col({ key, w: "full", gap: 16 }, [ui.col({ w: "full", gap: 8 }, [ui.text(title, TITLE), ui.text(description, MUTED)])].concat(children));
+        return ui.col({ key, w: "full", gap: 16 }, [ui.col({ w: "full", gap: 8 }, [ui.text(title, TITLE), description ? ui.text(description, MUTED) : null])].concat(children));
+    }
+
+    // Its folder only shows when another project has the same name.
+    function projectLabel(entry) {
+        return store.projects.some((other) => other !== entry && other.title === entry.title) ? `${entry.title} — ${entry.detail}` : entry.title;
+    }
+
+    function switchRow(name) {
+        return ui.settingsRow(
+            { id: `backup-${name}`, title: I18n.T(name), description: I18n.T(`${name}Desc`) },
+            ui.switch({
+                key: `backup-${name}-switch`,
+                label: I18n.T(name),
+                checked: store[name],
+                disabled: store.busy,
+                onChange: (ev) => {
+                    store[name] = ev != null && ev.checked === true;
+                    redraw();
+                },
+            }),
+        );
     }
 
     function exportSection() {
         const ready = store.phase === "ready";
-        const count = ready ? out.picked().length : 0;
-        const hasKeys = ready && out.picked().some((entry) => entry.secrets);
+        const picked = ready ? out.picked() : [];
         const options = [
             ui.settingsRow(
                 { id: "backup-what", title: I18n.T("what"), description: I18n.T("whatDesc") },
                 ui.select({
                     key: "backup-what-select",
-                    value: store.directory,
-                    options: whereOptions(),
+                    value: store.project,
+                    options: [{ value: "", label: I18n.T("everything") }].concat(store.projects.map((entry) => ({ value: entry.name, label: projectLabel(entry) }))),
                     disabled: store.busy,
                     onChange: (ev) => {
-                        store.directory = ev.value;
+                        store.project = ev.value;
                         task.spawn(load);
                     },
                 }),
             ),
-        ];
-        if (hasKeys) {
-            options.push(ui.settingsRow(
-                { id: "backup-secrets", title: I18n.T("secrets"), description: I18n.T("secretsDesc") },
-                ui.switch({
-                    key: "backup-secrets-switch",
-                    label: I18n.T("secrets"),
-                    checked: store.secrets,
-                    disabled: store.busy,
-                    onChange: (ev) => {
-                        store.secrets = ev != null && ev.checked === true;
-                        redraw();
-                    },
-                }),
-            ));
-        }
+            picked.some((entry) => entry.kind === "project") ? switchRow("files") : null,
+            ready ? switchRow("secrets") : null,
+        ].filter(Boolean);
         const list = store.phase === "failed"
             ? ui.settingsList({ key: "backup-failed" }, [plainRow("backup-failed-row", [
-                ui.text(I18n.T("loadFailed", { error: store.error }), Object.assign({}, MUTED, { color: "status-danger", w: undefined, grow: 1, shrink: true, minW: 0 })),
+                ui.text(I18n.T("loadFailed", { error: store.error }), Object.assign(beside(MUTED), { color: "status-danger" })),
                 ui.button({ key: "backup-retry", text: I18n.T("retry"), variant: "neutral", onPress: () => task.spawn(load) }),
             ])])
             : store.entries.length > 0
@@ -340,86 +366,110 @@ module.exports = plugin.defineWindow((ctx) => {
             ui.settingsList({ key: "backup-options" }, options),
             list,
             ui.row({ key: "backup-export-actions", w: "full", align: "center", gap: 16 }, [
-                ui.text(I18n.T("exportNote"), Object.assign({}, NOTE, { w: undefined, grow: 1, shrink: true, minW: 0 })),
-                ui.button({ key: "backup-export-button", text: I18n.T("exportCount", { count }), variant: "contrast", disabled: store.busy || count === 0, onPress: () => task.spawn(exportPicked) }),
+                ui.text([I18n.T("exportNote"), ready && !native() ? I18n.T("exportFolder", { path: store.folder }) : null].filter(Boolean).join(" "), beside(NOTE)),
+                ui.button({ key: "backup-export-button", text: I18n.T("exportCount", { count: picked.length }), variant: "contrast", disabled: store.busy || picked.length === 0, onPress: () => task.spawn(exportPicked) }),
             ]),
         ]);
     }
 
-    function close() {
-        store.file = null;
-        redraw();
-    }
-
-    function doneSection(done) {
-        const named = (entries) => entries.map((entry) => entry.name).join(", ");
-        const lines = [
-            I18n.T("doneCount", { count: done.count }),
-            done.missing.length > 0 ? I18n.T("doneMissing", { list: named(done.missing) }) : null,
-            done.failed.length > 0 ? I18n.T("doneFailed", { list: named(done.failed) }) : null,
-            done.backup ? I18n.T("doneBackup", { path: done.backup }) : null,
-        ].filter(Boolean);
-        return section("backup-done", I18n.T("doneTitle"), lines[0], [
-            lines.length > 1 ? ui.settingsList({ key: "backup-done-list" }, lines.slice(1).map((line, i) => plainRow(`backup-done-${i}`, [ui.text(line, MUTED)]))) : null,
-            ui.row({ key: "backup-done-actions", w: "full", justify: "end" }, [ui.button({ key: "backup-done-close", text: I18n.T("close"), variant: "neutral", onPress: close })]),
+    function chooseSection() {
+        const here = native();
+        const submit = () => {
+            const path = address.Text().trim();
+            if (path && !store.busy) {
+                task.spawn(() => openFile(path));
+            }
+        };
+        const control = here
+            ? ui.button({ key: "backup-choose-button", text: I18n.T("choose"), variant: "neutral", disabled: store.busy, onPress: () => task.spawn(choose) })
+            : ui.row({ gap: 8, align: "center" }, [
+                ui.field({ key: "backup-path", editor: address, placeholder: "/…/closecode.closecode", label: I18n.T("path"), size: "small", w: 240, dir: "ltr", disabled: store.busy, onSubmit: submit }),
+                ui.button({ key: "backup-path-open", text: I18n.T("open"), variant: "neutral", disabled: store.busy, onPress: submit }),
+            ]);
+        return section("backup-import", I18n.T("importTitle"), I18n.T("importDesc"), [
+            ui.settingsList({ key: "backup-import-list" }, [
+                ui.settingsRow({ id: "backup-choose", title: I18n.T("chooseTitle"), description: here ? I18n.T("chooseDesc") : `${I18n.T("chooseDesc")}. ${I18n.T("chooseRemote")}` }, control),
+            ]),
         ]);
     }
 
-    function importSection() {
-        const file = store.file;
-        if (!file) {
-            // A browser gives a page no file to read here.
-            const web = App.Platform === "web";
-            return section("backup-import", I18n.T("importTitle"), I18n.T("importDesc"), [
-                ui.settingsList({ key: "backup-import-list" }, [
-                    ui.settingsRow(
-                        { id: "backup-choose", title: I18n.T("chooseTitle"), description: I18n.T(web ? "chooseWeb" : "chooseDesc") },
-                        ui.button({ key: "backup-choose-button", text: I18n.T("choose"), variant: "neutral", disabled: web || store.busy, onPress: () => task.spawn(choose) }),
-                    ),
-                ]),
-            ]);
-        }
-        const count = file.entries ? back.picked().length : 0;
-        const created = typeof file.created === "string" && !Number.isNaN(Date.parse(file.created)) ? I18n.Date(Date.parse(file.created), "dateTime") : null;
-        const from = file.scope === "project" ? I18n.T("fileProject", { project: String(file.project || "?") }) : I18n.T("fileGlobal");
-        const nowhere = file.target === null ? [{ value: "", label: I18n.T("targetNone") }] : [];
+    function projectSection(project) {
         const target = ui.settingsRow(
-            { id: "backup-target", title: I18n.T("target"), description: I18n.T("targetDesc") },
-            ui.select({
-                key: "backup-target-select",
-                // While nothing is chosen, "every project" has a value of its own, so it can be.
-                value: file.target === null ? "" : file.target || "\u0000all",
-                options: nowhere.concat(whereOptions().map((option) => (option.value === "" ? { value: "\u0000all", label: option.label } : option))),
-                disabled: store.busy,
-                onChange: (ev) => {
-                    if (ev.value === "") {
-                        return;
-                    }
-                    file.target = ev.value === "\u0000all" ? "" : ev.value;
-                    task.spawn(preview);
-                },
-            }),
+            { id: `backup-target-${project.key}`, title: I18n.T(project.known ? "targetKnown" : "targetNew"), description: project.target },
+            native() ? ui.button({ key: `backup-target-${project.key}-button`, text: I18n.T("changeFolder"), variant: "neutral", disabled: store.busy, onPress: () => task.spawn(() => move(project.key)) }) : null,
         );
-        const waiting = file.error ? I18n.T("loadFailed", { error: file.error }) : file.target === null ? I18n.T("targetFirst") : I18n.T("comparing");
-        const left = file.scope === "global" && file.target && Object.keys(file.preferences).length > 0;
-        return section("backup-import", I18n.T("importTitle"), created ? `${from} · ${created}` : from, [
-            ui.settingsList({ key: "backup-target-list" }, [target]),
-            file.entries ? back.view(store.busy) : ui.settingsList({ key: "backup-waiting" }, [plainRow("backup-waiting-row", [ui.text(waiting, Object.assign({}, MUTED, file.error ? { color: "status-danger" } : {}))])]),
-            left ? ui.text(I18n.T("preferencesLeft"), NOTE) : null,
+        return section(`backup-project-${project.key}`, I18n.T("fileProject", { project: project.name }), I18n.T("source", { path: project.source }), [
+            ui.settingsList({ key: `backup-target-list-${project.key}` }, [target]),
+            project.list.view(store.busy),
+        ]);
+    }
+
+    function fileSection(file) {
+        const count = pickedOf(file).all.length;
+        const created = typeof file.created === "string" && !Number.isNaN(Date.parse(file.created)) ? I18n.T("fileCreated", { date: I18n.Date(Date.parse(file.created), "dateTime") }) : null;
+        return ui.col({ key: "backup-file", w: "full", gap: 32 }, [
+            section("backup-import", I18n.T("importTitle"), [file.path, created].filter(Boolean).join(" · "), []),
+            file.shared ? section("backup-shared", I18n.T("fileShared"), I18n.T("fileSharedDesc"), [file.shared.view(store.busy)]) : null,
+        ].concat(file.projects.map(projectSection), [
             ui.row({ key: "backup-import-actions", w: "full", align: "center", gap: 8 }, [
-                ui.text(I18n.T("importNote"), Object.assign({}, NOTE, { w: undefined, grow: 1, shrink: true, minW: 0 })),
-                ui.button({ key: "backup-import-cancel", text: I18n.T("cancel"), variant: "neutral", disabled: store.busy, onPress: close }),
+                ui.text(I18n.T("importNote"), beside(NOTE)),
+                ui.button({
+                    key: "backup-import-cancel",
+                    text: I18n.T("cancel"),
+                    variant: "neutral",
+                    disabled: store.busy,
+                    onPress: () => {
+                        store.file = null;
+                        redraw();
+                    },
+                }),
                 ui.button({ key: "backup-import-button", text: I18n.T("importCount", { count }), variant: "contrast", disabled: store.busy || count === 0, onPress: () => task.spawn(importPicked) }),
             ]),
+        ]));
+    }
+
+    function runningSection(job) {
+        const known = job.total > 0;
+        return section("backup-running", I18n.T(`${job.type}Running`), I18n.T("runningDesc"), [
+            ui.settingsList({ key: "backup-running-list" }, [plainRow("backup-running-row", [
+                ui.progressBar({ key: "backup-progress", label: I18n.T(`${job.type}Running`), grow: 1, value: known ? job.done : undefined, max: known ? job.total : undefined, indeterminate: !known }),
+                ui.text(known ? I18n.T("chosen", { on: I18n.Number(job.done), total: I18n.Number(job.total) }) : I18n.T("preparing"), Object.assign({}, MUTED, { w: undefined, wrap: false, tabular: true })),
+            ])]),
         ]);
     }
 
+    function endedSection(job) {
+        const failed = job.failed.map((item) => `${item.name} (${reasonText(item.error)})`);
+        const lines = [
+            job.missing.length > 0 ? I18n.T("doneMissing", { list: listed(job.missing) }) : null,
+            job.failed.length > 0 ? I18n.T(`${job.type}DoneFailed`, { count: I18n.Number(failed.length), list: listed(failed) }) : null,
+            job.skipped > 0 ? I18n.T(`${job.type}DoneSkipped`, { count: I18n.Number(job.skipped) }) : null,
+        ].concat(job.backups.map((path) => I18n.T("doneBackup", { path }))).filter(Boolean);
+        const done = job.status === "done";
+        const summary = !done ? reasonText(job.error || "") : job.type === "export" ? job.path : failed.length === 0 ? I18n.T("importDoneDesc") : null;
+        return section("backup-done", I18n.T(done ? `${job.type}Done` : `${job.type}Failed`), summary, [
+            lines.length > 0 ? ui.settingsList({ key: "backup-done-list" }, lines.map((line, i) => plainRow(`backup-done-${i}`, [ui.text(line, MUTED)]))) : null,
+            ui.row({ key: "backup-done-actions", w: "full", justify: "end", gap: 8 }, [
+                done && job.path && native() ? ui.button({ key: "backup-done-reveal", text: I18n.T("reveal"), variant: "neutral", onPress: () => System.Reveal(job.path) }) : null,
+                ui.button({
+                    key: "backup-done-close",
+                    text: I18n.T("close"),
+                    variant: "contrast",
+                    onPress: () => {
+                        store.job = null;
+                        task.spawn(load);
+                    },
+                }),
+            ]),
+        ]);
+    }
+
+    // One thing at a time: while a file is open, or something runs, the page is about it.
     function body() {
-        if (store.file && store.file.done) {
-            return doneSection(store.file.done);
+        if (store.job) {
+            return store.job.status === "running" ? runningSection(store.job) : endedSection(store.job);
         }
-        // One thing at a time: while a file is open, the page is about it.
-        return ui.col({ key: "backup-sections", w: "full", gap: 32 }, store.file ? [importSection()] : [exportSection(), importSection()]);
+        return store.file ? fileSection(store.file) : ui.col({ key: "backup-sections", w: "full", gap: 32 }, [exportSection(), chooseSection()]);
     }
 
     ctx.AddSettingsPage({
@@ -428,21 +478,21 @@ module.exports = plugin.defineWindow((ctx) => {
         title: I18n.T("title"),
         description: I18n.T("description"),
         entries: [
-            { id: "backup-export", title: I18n.T("exportTitle"), keywords: "export backup save config settings skills agents mcp exporter sauvegarde configuration réglages" },
-            { id: "backup-import", title: I18n.T("importTitle"), keywords: "import restore config settings skills agents mcp importer restaurer configuration réglages" },
+            { id: "backup-export", title: I18n.T("exportTitle"), keywords: "export backup save config settings project session conversation exporter sauvegarde configuration réglages projet" },
+            { id: "backup-import", title: I18n.T("importTitle"), keywords: "import restore config settings project session conversation importer restaurer configuration réglages projet" },
         ],
         render: (view) => {
             if (store.phase === "idle") {
                 task.spawn(load);
             }
-            return view.Memo("backup-page", `${changed.Version()}:${I18n.Locale().id}`, body);
+            return view.Memo("backup-page", `${changed.Version()}:${address.Version()}:${I18n.Locale().id}`, body);
         },
     });
 
     ctx.AddCommand({
         id: "backup.open",
         title: I18n.T("cmdOpen"),
-        keywords: "import export backup config settings importer exporter sauvegarde configuration",
+        keywords: "import export backup config settings project session conversation importer exporter sauvegarde configuration projet",
         group: I18n.T("title"),
         run: () => Layout.OpenSettings("backup"),
     });
