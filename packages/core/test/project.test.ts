@@ -321,7 +321,13 @@ describe("Project.remove", () => {
         .run()
       yield* db
         .insert(SessionTable)
-        .values({ id: SessionID.make("ses_remove"), project_id: busy, directory: abs("/opencode-remove-busy"), slug: "remove", version: "test" })
+        .values({
+          id: SessionID.make("ses_remove"),
+          project_id: busy,
+          directory: abs("/opencode-remove-busy"),
+          slug: "remove",
+          version: "test",
+        })
         .run()
 
       const refused = yield* project.remove(busy).pipe(Effect.flip)
@@ -422,6 +428,58 @@ describe("Project.resolve", () => {
       expect(repository.id).not.toBe(child.id)
       expect(repository.directory).toBe(yield* real(tmp.path))
       expect(repository.vcs?.type).toBe("git")
+    }),
+  )
+
+  it.live("a folder that becomes a repository goes on as the same project", () =>
+    Effect.gen(function* () {
+      const tmp = yield* tmpdirScoped()
+      const project = yield* Project.Service
+      const folder = yield* project.resolve(abs(tmp.path))
+      yield* project.update({
+        projectID: folder.id,
+        name: "Shop",
+        icon: { color: "pink" },
+        commands: { start: "bun dev" },
+      })
+
+      yield* Effect.promise(() => initRepo(tmp.path, { commit: true }))
+      const repository = yield* project.resolve(abs(tmp.path))
+      const listed = yield* project.list()
+      expect(listed.map((item) => item.id)).toEqual([repository.id])
+      expect(listed[0]).toMatchObject({ name: "Shop", icon: { color: "pink" }, commands: { start: "bun dev" } })
+
+      // What is cleared later doesn't come back.
+      yield* project.update({ projectID: repository.id, name: "" })
+      yield* project.resolve(abs(tmp.path))
+      expect((yield* project.list())[0].name).toBeUndefined()
+    }),
+  )
+
+  it.live("keeps a project of the same folder that still holds a session", () =>
+    Effect.gen(function* () {
+      const tmp = yield* tmpdirScoped()
+      const db = (yield* Database.Service).db
+      const project = yield* Project.Service
+      const folder = yield* project.resolve(abs(tmp.path))
+      yield* project.update({ projectID: folder.id, icon: { color: "pink" } })
+      yield* db
+        .insert(SessionTable)
+        .values({
+          id: SessionID.make("ses_twin"),
+          project_id: folder.id,
+          directory: folder.directory,
+          slug: "twin",
+          version: "test",
+        })
+        .run()
+
+      yield* Effect.promise(() => initRepo(tmp.path, { commit: true }))
+      const repository = yield* project.resolve(abs(tmp.path))
+
+      const listed = yield* project.list()
+      expect(listed.map((item) => item.id).toSorted()).toEqual([folder.id, repository.id].toSorted())
+      expect(listed.map((item) => item.icon?.color)).toEqual(["pink", "pink"])
     }),
   )
 

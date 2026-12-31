@@ -19,7 +19,7 @@ import { tmpdirScoped } from "./fixture/tmpdir"
 import { testEffect } from "./lib/effect"
 
 const it = testEffect(
-  AppNodeBuilder.build(LayerNode.group([Database.node, Bus.node, Project.node, LocationServiceMap.node]), [
+  AppNodeBuilder.build(LayerNode.group([Database.node, Bus.node, Global.node, Project.node, LocationServiceMap.node]), [
     Global.node.replace(tempGlobalLayer),
     offlineModels,
   ]),
@@ -28,10 +28,7 @@ const it = testEffect(
 const load = (directory: AbsolutePath) =>
   Effect.gen(function* () {
     const locations = yield* LocationServiceMap.Service
-    return yield* Location.Service.pipe(
-      Effect.provide(locations.get(Location.Ref.make({ directory }))),
-      Effect.scoped,
-    )
+    return yield* Location.Service.pipe(Effect.provide(locations.get(Location.Ref.make({ directory }))), Effect.scoped)
   })
 
 describe("Location missing project persistence", () => {
@@ -48,6 +45,17 @@ describe("Location missing project persistence", () => {
       const resolved = yield* load(missing)
       expect(resolved.project.canonical).toBe(missing)
       expect((yield* projects.list({ archived: true })).some((item) => item.id === resolved.project.id)).toBe(true)
+    }),
+  )
+
+  it.live("does not list the server's own config folder as a project", () =>
+    Effect.gen(function* () {
+      const config = AbsolutePath.make((yield* Global.Service).config)
+      yield* Effect.promise(() => fs.mkdir(config, { recursive: true }))
+      const projects = yield* Project.Service
+
+      const resolved = yield* load(config)
+      expect((yield* projects.list({ archived: true })).some((item) => item.id === resolved.project.id)).toBe(false)
     }),
   )
 

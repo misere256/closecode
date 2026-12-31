@@ -174,6 +174,78 @@ const layer = Layer.effect(
     const scratchRoot = path.join(yield* fs.resolve(global.data), "scratch")
 
     const directoryID = (directory: AbsolutePath) => ID.make(Hash.fast(`directory:${directory}`))
+    // Fork (see FORK.md): a folder that becomes a repository, or gets a remote, resolves to a new Project. It goes on as
+    // the old one: what the user set on it is carried over, and the old one leaves the lists once its sessions moved.
+    // Archived rather than deleted: a running Location may still save permissions or secrets under it.
+    const replaceTwins = Effect.fnUntraced(function* (project: Resolved, created: boolean) {
+      const known = yield* db
+        .select({ id: ProjectTable.id, worktree: ProjectTable.worktree })
+        .from(ProjectTable)
+        .where(and(visibleProject, ne(ProjectTable.id, ID.global), isNull(ProjectTable.time_archived)))
+        .all()
+        .pipe(Effect.orDie)
+      const folder = folderKey(project.canonical)
+      const same = known.filter((row) => folderKey(row.worktree) === folder).map((row) => row.id)
+      // Without itself, it's another clone: the first one keeps the canonical directory.
+      if (same.length < 2 || !same.includes(project.id)) return
+      const rows = yield* db
+        .select()
+        .from(ProjectTable)
+        .where(inArray(ProjectTable.id, same))
+        .orderBy(desc(ProjectTable.time_active))
+        .all()
+        .pipe(Effect.orDie)
+      const current = rows.find((row) => row.id === project.id)
+      if (!current) return
+      const twins = rows.filter((row) => row.id !== project.id)
+      const used = yield* db
+        .selectDistinct({ id: SessionTable.project_id })
+        .from(SessionTable)
+        .where(
+          inArray(
+            SessionTable.project_id,
+            twins.map((row) => row.id),
+          ),
+        )
+        .all()
+        .pipe(Effect.orDie)
+      const replaced = twins.filter((row) => !used.some((item) => item.id === row.id))
+      const from = created ? twins : replaced
+      if (from.length === 0) return
+      const first = <A>(pick: (row: (typeof rows)[number]) => A | null) =>
+        pick(current) ?? from.map(pick).find((value) => value !== null) ?? null
+      const updated = yield* db
+        .update(ProjectTable)
+        .set({
+          name: first((row) => row.name),
+          icon_url_override: first((row) => row.icon_url_override),
+          icon_color: first((row) => row.icon_color),
+          commands: first((row) => row.commands),
+          time_updated: sql`${ProjectTable.time_updated}`,
+        })
+        .where(eq(ProjectTable.id, project.id))
+        .returning()
+        .get()
+        .pipe(Effect.orDie)
+      if (updated) yield* bus.publish(ProjectSchema.Event.Updated, fromRow(updated))
+      if (replaced.length === 0) return
+      const archived = yield* db
+        .update(ProjectTable)
+        .set({ time_archived: Date.now(), time_updated: sql`${ProjectTable.time_updated}` })
+        .where(
+          inArray(
+            ProjectTable.id,
+            replaced.map((row) => row.id),
+          ),
+        )
+        .returning()
+        .all()
+        .pipe(Effect.orDie)
+      yield* Effect.forEach(archived, (row) => bus.publish(ProjectSchema.Event.Updated, fromRow(row)), {
+        discard: true,
+      })
+    })
+
     const announcing = new Set<string>()
     const refreshingIcons = new Set<ID>()
     const persist = Effect.fnUntraced(function* (project: Resolved, local = true) {
@@ -290,6 +362,7 @@ const layer = Layer.effect(
           )
         }).pipe(Effect.ensuring(Effect.sync(() => announcing.delete(key))))
       }
+      if (local) yield* replaceTwins(project, previous === undefined)
       return project
     })
 
@@ -570,32 +643,39 @@ const layer = Layer.effect(
 
     const remove = Effect.fn("Project.remove")(function* (projectID: ID) {
       if (projectID === ID.global) return yield* new NotFoundError({ projectID })
-      return yield* db.transaction((tx) =>
-        Effect.gen(function* () {
-          const row = yield* tx
-            .select()
-            .from(ProjectTable)
-            .where(and(visibleProject, eq(ProjectTable.id, projectID)))
-            .get()
-            .pipe(Effect.orDie)
-          if (!row) return yield* new NotFoundError({ projectID })
-          // Every Project of the same folder goes with it: clients show one entry per folder, and one left behind
-          // would come back as soon as they list the projects again.
-          const ids = (yield* tx.select({ id: ProjectTable.id, worktree: ProjectTable.worktree }).from(ProjectTable).where(visibleProject).all().pipe(Effect.orDie))
-            .filter((item) => item.id === projectID || folderKey(item.worktree) === folderKey(row.worktree))
-            .map((item) => item.id)
-          const used = yield* tx
-            .select({ count: sql<number>`count(*)` })
-            .from(SessionTable)
-            .where(inArray(SessionTable.project_id, ids))
-            .get()
-            .pipe(Effect.orDie)
-          if (used && used.count > 0) return yield* new InUseError({ projectID, sessions: used.count })
-          // Their worktrees, directories, permissions and secrets go with them (ON DELETE CASCADE).
-          yield* tx.delete(ProjectTable).where(inArray(ProjectTable.id, ids)).run().pipe(Effect.orDie)
-          return fromRow(row)
-        }),
-      ).pipe(Effect.catchTag("SqlError", Effect.die))
+      return yield* db
+        .transaction((tx) =>
+          Effect.gen(function* () {
+            const row = yield* tx
+              .select()
+              .from(ProjectTable)
+              .where(and(visibleProject, eq(ProjectTable.id, projectID)))
+              .get()
+              .pipe(Effect.orDie)
+            if (!row) return yield* new NotFoundError({ projectID })
+            // Every Project of the same folder goes with it: clients show one entry per folder, and one left behind
+            // would come back as soon as they list the projects again.
+            const ids = (yield* tx
+              .select({ id: ProjectTable.id, worktree: ProjectTable.worktree })
+              .from(ProjectTable)
+              .where(visibleProject)
+              .all()
+              .pipe(Effect.orDie))
+              .filter((item) => item.id === projectID || folderKey(item.worktree) === folderKey(row.worktree))
+              .map((item) => item.id)
+            const used = yield* tx
+              .select({ count: sql<number>`count(*)` })
+              .from(SessionTable)
+              .where(inArray(SessionTable.project_id, ids))
+              .get()
+              .pipe(Effect.orDie)
+            if (used && used.count > 0) return yield* new InUseError({ projectID, sessions: used.count })
+            // Their worktrees, directories, permissions and secrets go with them (ON DELETE CASCADE).
+            yield* tx.delete(ProjectTable).where(inArray(ProjectTable.id, ids)).run().pipe(Effect.orDie)
+            return fromRow(row)
+          }),
+        )
+        .pipe(Effect.catchTag("SqlError", Effect.die))
     })
 
     return Service.of({ list, update, activate, resolve, sweep, remove })
