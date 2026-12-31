@@ -4269,7 +4269,12 @@ describe("SessionRunnerLLM", () => {
     expect(JSON.stringify(s.requests[2].messages)).toContain("recovered-window")
     expect(JSON.stringify(s.requests[2].messages)).not.toContain('"encrypted":"native-window"')
     expect(yield* s.context).toMatchObject([
-      { type: "compaction", status: "completed", credentialID: s.credentialID, native: { messages: expect.any(Array) } },
+      {
+        type: "compaction",
+        status: "completed",
+        credentialID: s.credentialID,
+        native: { messages: expect.any(Array) },
+      },
       { type: "assistant" },
     ])
   })
@@ -5123,6 +5128,52 @@ describe("SessionRunnerLLM", () => {
     yield* s.llm.push([])
     yield* s.resume
     expect(s.requests[1]?.messages[1]?.content).toEqual([{ type: "reasoning", text: "Encrypted thought" }])
+  })
+
+  // Fork (see FORK.md): what a switch of accounts after a used-up quota sends to the next account.
+  scenario("goes on with the ready summary when another account takes over a refused step", function* (s) {
+    s.credentialID = Credential.ID.make("cred_first")
+    const answer = (text: string, id: string, inputTokens: number) =>
+      Stream.fromIterable([
+        StreamEvent.textStart({ id }),
+        StreamEvent.textDelta({ id, text }),
+        StreamEvent.textEnd({ id }),
+        StreamEvent.finish({
+          reason: "stop",
+          usage: { inputTokens, nonCachedInputTokens: inputTokens, outputTokens: 10 },
+        }),
+      ])
+    yield* s.llm.push(answer("First answer", "a1", 20_000))
+    yield* s.runPrompt("First question")
+    // Close to the window, but not past the point where compaction is due: the summary is written and held.
+    yield* s.llm.push(answer("Second answer", "a2", 150_000), TestLLM.text("## Objective\n- held summary", "summary"))
+    yield* s.runPrompt("Second question")
+    yield* TestClock.adjust(1)
+    expect(s.requests).toHaveLength(3)
+
+    yield* s.admit("Third question")
+    yield* s.llm.push(Stream.fail(rateLimited(1_000)), TestLLM.text("Third answer", "a3"))
+    const scheduled = yield* subscribeRetries(s)
+    const run = yield* s.resume.pipe(Effect.forkChild)
+    yield* Queue.take(scheduled)
+    s.credentialID = Credential.ID.make("cred_second")
+    yield* TestClock.adjust("1 minute")
+    yield* Fiber.join(run)
+
+    // No other request than the refused one and the one that answers.
+    expect(s.requests).toHaveLength(5)
+    expect(JSON.stringify(s.requests[3]?.messages)).toContain("First question")
+    const sent = JSON.stringify(s.requests[4]?.messages)
+    expect(sent).toContain("held summary")
+    expect(sent).toContain("Second answer")
+    expect(sent).toContain("Third question")
+    expect(sent).not.toContain("First answer")
+    expect((yield* s.context).at(-1)).toMatchObject({ type: "assistant", credentialID: "cred_second", finish: "stop" })
+    // The refused step leaves neither an open message nor an error behind.
+    const { db } = yield* Database.Service
+    const rows = yield* db.select().from(SessionMessageTable).all().pipe(Effect.orDie)
+    const answers = rows.filter((row) => row.type === "assistant").map((row) => row.data as Record<string, any>)
+    expect(answers.every((data) => data.time.completed !== undefined && !data.error && !data.retry)).toBe(true)
   })
 
   scenario("keeps one durable reasoning part when reasoning closes after text", function* (s) {
@@ -8824,9 +8875,7 @@ describe("SessionRunnerLLM", () => {
     expect(
       input.some(
         (item) =>
-          item.type === "message" &&
-          item.role === "user" &&
-          JSON.stringify(item.content).includes("web_search_call"),
+          item.type === "message" && item.role === "user" && JSON.stringify(item.content).includes("web_search_call"),
       ),
     ).toBe(false)
   })

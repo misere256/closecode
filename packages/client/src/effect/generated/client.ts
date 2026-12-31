@@ -2700,6 +2700,7 @@ const EndpointExperimentalRotationUpdate =
           entries: input?.["entries"],
           agents: input?.["agents"],
           spread: input?.["spread"],
+          handoff: input?.["handoff"],
           hidden: input?.["hidden"],
         },
       }).pipe(Effect.mapError(mapClientError)),

@@ -3,6 +3,7 @@ import { expect, test } from "bun:test"
 import { AIError, StreamEvent, Message, ToolDefinition, type LLMRequest } from "@opencode/ai/effect"
 import { ChatCompletions } from "@opencode/ai/apis"
 import { Google } from "@opencode/ai/providers/google"
+import { Credential } from "@opencode/core/credential"
 import { Database } from "@opencode/core/database/database"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
 import { aiClient } from "@opencode/core/effect/app-node-platform"
@@ -26,6 +27,7 @@ import { PluginHooks } from "@opencode/core/plugin/hooks"
 import { Token } from "@opencode/core/util/token"
 import { SessionProjector } from "@opencode/core/session/projector"
 import { SessionRecentText } from "@opencode/core/session/recent-text"
+import { SessionAccountSwitch } from "@opencode/core/session/runner/account-switch"
 import { SessionRunnerModel } from "@opencode/core/session/runner/model"
 import { toLLMMessages } from "@opencode/core/session/runner/to-llm-message"
 import { SessionMessageTable, SessionTable } from "@opencode/core/session/sql"
@@ -104,22 +106,36 @@ const resolved = SessionRunnerModel.resolved(model, {
   cost,
   limit: { context: 200_000, output: 32_000 },
 })
-const layer = AppNodeBuilder.build(
-  LayerNode.group([
-    Database.node,
-    Bus.node,
-    Job.node,
-    SessionProjector.node,
-    SessionStore.node,
-    SessionCompaction.node,
-    SessionModelRequest.node,
-    PluginHooks.node,
-  ]),
-  [
-    Bus.node.replace(Bus.configured({ persist: true })),
-    aiClient.replace(client),
-    Location.node.replace(Location.boundNode({ directory: AbsolutePath.make("/project") })),
-  ],
+const layerWith = (...replacements: LayerNode.Replacements) =>
+  AppNodeBuilder.build(
+    LayerNode.group([
+      Database.node,
+      Bus.node,
+      Job.node,
+      SessionProjector.node,
+      SessionStore.node,
+      SessionCompaction.node,
+      SessionModelRequest.node,
+      PluginHooks.node,
+    ]),
+    [
+      Bus.node.replace(Bus.configured({ persist: true })),
+      aiClient.replace(client),
+      Location.node.replace(Location.boundNode({ directory: AbsolutePath.make("/project") })),
+      ...replacements,
+    ],
+  )
+const layer = layerWith()
+// Fork (see FORK.md): the account serving the Session is about to reach its limit.
+const nearing = testEffect(
+  layerWith(
+    SessionAccountSwitch.node.replace(
+      Layer.mock(SessionAccountSwitch.Service, {
+        nearing: () => Effect.succeed(true),
+        refused: () => ({ rotate: Effect.succeed(false), choose: { lasting: false, ask: Effect.succeed(undefined) } }),
+      }),
+    ),
+  ),
 )
 // Tests channels keep flags off; the subagent tests turn theirs on.
 const it = testEffect(layer)
@@ -1593,6 +1609,107 @@ it.effect("automatic compaction swaps in the background summary without another 
         Bus.versionedType(SessionEvent.Compaction.Ended.type, 1),
       ].toSorted(),
     )
+  }),
+)
+
+const accountA = Credential.ID.make("cred_a")
+const accountB = Credential.ID.make("cred_b")
+/** The conversation of `precomputeHistory` before it is due, answered by account A and about to go on with `next`. */
+const handedOver = Effect.fnUntraced(function* (id: string, next: Credential.ID, last = textUser("Third question")) {
+  requests = []
+  const compaction = yield* SessionCompaction.Service
+  const session = yield* insertSession(Session.ID.make(id))
+  const history = precomputeHistory()
+  const near = history.near.map((message) =>
+    message.type === "assistant" ? { ...message, credentialID: accountA } : message,
+  )
+  const messages = [...near, last]
+  yield* storeMessages(session.id, messages)
+  const on = (credentialID: Credential.ID, list: readonly SessionMessage.Info[]) => ({
+    ...loaded(session, list),
+    model: { ...resolved, credentialID },
+  })
+  return {
+    anchor: history.anchor,
+    sessionID: session.id,
+    precompute: compaction.precompute(Effect.succeed(on(accountA, near))),
+    compact: compaction.compact({ reason: "auto", context: on(next, messages) }),
+  }
+})
+
+it.effect("another account takes over with the summary that is ready, before compaction is due", () =>
+  Effect.gen(function* () {
+    const store = yield* SessionStore.Service
+    const test = yield* handedOver("ses_handoff", accountB)
+    yield* test.precompute
+    yield* Effect.yieldNow
+    yield* TestClock.adjust(1)
+    expect(yield* test.compact).toEqual({ status: "completed" })
+    expect(requests).toHaveLength(1)
+    expect(yield* store.context(test.sessionID)).toMatchObject([
+      {
+        type: "compaction",
+        reason: "auto",
+        summary: "## Objective\n- manual summary",
+        metadata: { keepID: test.anchor.id, recent: "[Assistant]: Second answer\n\n[User]: Third question" },
+      },
+    ])
+  }),
+)
+
+it.effect("the same account, or one without a ready summary, goes on with the whole history", () =>
+  Effect.gen(function* () {
+    const same = yield* handedOver("ses_handoff_same", accountA)
+    yield* same.precompute
+    yield* TestClock.adjust(1)
+    expect(yield* same.compact).toEqual({ status: "skipped" })
+
+    const none = yield* handedOver("ses_handoff_none", accountB)
+    expect(yield* none.compact).toEqual({ status: "skipped" })
+    expect(requests).toHaveLength(0)
+
+    const release = yield* Deferred.make<void>()
+    beforeResponse = Deferred.await(release)
+    const pending = yield* handedOver("ses_handoff_pending", accountB)
+    yield* pending.precompute
+    yield* TestClock.adjust(1)
+    expect(yield* pending.compact).toEqual({ status: "skipped" })
+    yield* Deferred.succeed(release, undefined)
+  }).pipe(Effect.ensuring(Effect.sync(() => (beforeResponse = Effect.void)))),
+)
+
+it.effect("an image sent since the summary keeps the whole history for the next account", () =>
+  Effect.gen(function* () {
+    const image = Schema.decodeUnknownSync(SessionMessage.User)({
+      id: SessionMessage.ID.create(),
+      type: "user",
+      text: "Look at this",
+      files: [{ data: "aGk=", mime: "image/png", source: { type: "inline" } }],
+      time: { created: 0 },
+    })
+    const test = yield* handedOver("ses_handoff_image", accountB, image)
+    yield* test.precompute
+    yield* TestClock.adjust(1)
+    expect(yield* test.compact).toEqual({ status: "skipped" })
+  }),
+)
+
+nearing.effect("summarizes a long conversation ahead of its account's limit, and not a short one", () =>
+  Effect.gen(function* () {
+    requests = []
+    const compaction = yield* SessionCompaction.Service
+    const run = Effect.fnUntraced(function* (id: string, tokens: number) {
+      const session = yield* insertSession(Session.ID.make(id))
+      const messages = [textUser("Question"), measured("First", 10), textUser("More"), measured("Answer", tokens)]
+      const context = loaded(session, messages)
+      const model = { ...resolved, credentialID: accountA, limit: { context: 1_000_000, output: 32_000 } }
+      yield* compaction.precompute(Effect.succeed({ ...context, model }))
+      yield* TestClock.adjust(1)
+    })
+    yield* run("ses_nearing_short", 60_000)
+    expect(requests).toHaveLength(0)
+    yield* run("ses_nearing_long", 300_000)
+    expect(requests).toHaveLength(1)
   }),
 )
 

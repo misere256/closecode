@@ -2650,6 +2650,7 @@ export function make(options: ClientOptions) {
                 entries: input?.["entries"],
                 agents: input?.["agents"],
                 spread: input?.["spread"],
+                handoff: input?.["handoff"],
                 hidden: input?.["hidden"],
               },
               successStatus: 200,

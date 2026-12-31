@@ -23,6 +23,16 @@ export function cacheTTL(usage: Usage | undefined, key: string) {
   if (typeof writes.ttl_12h_tokens === "number" && writes.ttl_12h_tokens > 0) return "12h"
 }
 
+/** Prompt caches expire this long after their last use unless the provider or the model says otherwise. */
+export const CACHE_LIFETIME = 5 * 60_000
+const DURATION_UNITS = { ms: 1, s: 1_000, m: 60_000, h: 3_600_000, d: 86_400_000 }
+
+/** Milliseconds a prompt cache entry lives, from a lifetime such as "5m" or "1h". */
+export const cacheLifetime = (ttl: string | undefined) => {
+  const match = ttl?.match(/^(\d+)(ms|s|m|h|d)$/)
+  return match ? Number(match[1]) * DURATION_UNITS[match[2] as keyof typeof DURATION_UNITS] : CACHE_LIFETIME
+}
+
 const finite = (value: number) => (Number.isFinite(value) ? value : 0)
 const safe = (value: number | undefined) => Math.max(0, finite(value ?? 0))
 

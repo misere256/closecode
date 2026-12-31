@@ -108,9 +108,9 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
     `GET` / `PUT /api/experimental/rotation` ; un compte ajouté plus tard se place en fin de liste, actif. `PUT` ne
     change que ce qu'il reçoit : les comptes absents de la liste sont gardés à la suite, et `agents` se fusionne agent
     par agent (`null` oublie un agent) ;
-  - l'épinglage de la session n'est pas modifié : si le relais est d'un autre fournisseur, son compte la sert de nouveau
-    dès qu'il est libre ; entre comptes d'un même fournisseur, après cinq minutes au plus. Il reprend aussi la main si le
-    relais atteint sa limite à son tour ;
+  - l'épinglage de la session n'est pas modifié : si le relais est d'un autre fournisseur, il finit le tour en cours, puis
+    le compte de la session la sert de nouveau s'il est libre ; entre comptes d'un même fournisseur, il la sert de nouveau
+    quand le cache du relais a expiré. Il reprend aussi la main si le relais atteint sa limite à son tour ;
   - une limite est levée avant l'heure quand un appel réussit sur le compte, ou quand vous actualisez son usage et qu'il
     reste de la place ;
   - quand aucun autre compte n'est libre, la question ci-dessous est posée ; une limite par minute est attendue ;
@@ -128,9 +128,16 @@ compte de toutes les sessions. Le fork ajoute un choix de compte **par session**
     autorisations d'applications sont conservées, et la souris et Échap sont rendus pendant une question ;
   - les limites sont partagées par tous les dossiers et gardées d'un démarrage à l'autre : une limite hebdomadaire n'est
     pas redécouverte par un refus à chaque lancement ;
-  - entre comptes d'un même fournisseur, ou dans la liste d'un agent, un compte qui a servi une session la garde cinq
-    minutes, le temps que dure le cache du fournisseur : revenir plus
-    tôt sur le compte d'origine ferait relire toute la conversation au prix fort ;
+  - entre comptes d'un même fournisseur, ou dans la liste d'un agent, un compte qui a servi une session la garde le temps
+    que dure le cache du fournisseur : la durée qu'il annonce dans ses réponses (`AccountLimits.Served.ttl`), une heure au
+    plus, sinon cinq minutes. Revenir plus tôt sur le compte d'origine ferait relire toute la conversation au prix fort ;
+  - le cache appartient à un compte : le suivant relit l'historique une fois, au prix fort. Si le résumé préparé en
+    arrière-plan à l'approche de la compaction est prêt, le nouveau compte part de lui et des derniers messages
+    (`handOver` dans `compaction.ts`), que le changement vienne d'une limite ou de l'utilisateur. Aucun résumé n'est
+    demandé ni attendu à ce moment-là, et l'historique entier est gardé si une image a été envoyée depuis ;
+  - « Résumer avant de changer de compte » (`handoff`, désactivé par défaut) prépare ce résumé plus tôt : dès 100 000
+    tokens de contexte, quand le compte a utilisé 90 % d'une limite d'au moins une heure et qu'un autre peut prendre le
+    relais (`AccountRotation.nearing`). L'ancien compte l'écrit pendant que la conversation est encore dans son cache ;
   - en changeant de fournisseur, le raisonnement chiffré et les signatures d'un fournisseur ne sont pas rejoués à
     l'autre, et le cache de prompt repart de zéro ; l'historique et le contexte sont conservés ;
   - les appels isolés (titre de session, génération de texte) passent aussi au compte suivant, une fois par compte. Ceux

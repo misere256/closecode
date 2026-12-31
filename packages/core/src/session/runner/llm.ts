@@ -464,6 +464,12 @@ const layer = Layer.effect(
         const completed = yield* SessionStep.Outcome.$match(outcome, {
           Completed: Effect.fnUntraced(function* (outcome) {
             yield* lift
+            yield* accounts.settled({
+              sessionID,
+              credentialID: loaded.model.credentialID,
+              ttl: outcome.cache?.ttl,
+              done: !outcome.needsContinuation,
+            })
             // The Session is about to go idle, which leaves the background summary time to finish.
             if (!outcome.needsContinuation)
               yield* compaction.precompute(

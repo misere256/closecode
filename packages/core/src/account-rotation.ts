@@ -3,8 +3,7 @@ export * as AccountRotation from "./account-rotation.js"
 // Fork (see FORK.md): which stored account takes over a Session whose account reached a limit. Every stored account
 // of a provider that serves models takes part, whatever its provider, in the order the user saved (an account the
 // user never placed comes after, in the order its provider lists it), unless the user switched it off. An account
-// set aside for a limit, waiting for a new sign-in, or with no model to serve is skipped, and so is an OpenAI account
-// that signs in otherwise than the default one (see `endpoint`). The account that takes over
+// set aside for a limit, waiting for a new sign-in, or with no model to serve is skipped. The account that takes over
 // keeps the Session's model when it belongs to the same provider, and otherwise serves the model chosen for it in
 // the rotation settings, or its provider's first model that the user did not hide.
 //
@@ -12,6 +11,7 @@ export * as AccountRotation from "./account-rotation.js"
 // and the user is asked once they are all used up (`SessionAccountSwitch`). Agents working for another are shared out
 // over the free accounts of the same kind, so several at once don't drain one. Whatever is picked stays for as long as
 // the provider keeps the conversation cached: going back and forth between accounts would bill the whole history again.
+// For the same reason another provider's account finishes the turn it took over, and gives way at the next one.
 
 import { AccountRotation as Schema } from "@opencode/schema/account-rotation"
 import { makeLocationNode } from "@opencode/util/effect/app-node"
@@ -118,12 +118,24 @@ export interface Interface {
   ) => Effect.Effect<boolean>
   /** Whether an account can take over from `from` on its own now. */
   readonly ready: (from: Credential.ID, needs?: Needs) => Effect.Effect<boolean>
+  /**
+   * Whether the account is about to reach a limit that takes hours to lift and another one can take over, so that a
+   * summary of a long conversation is worth writing while this account still has it cached. Off unless switched on.
+   */
+  readonly nearing: (from: Credential.ID, needs?: Needs) => Effect.Effect<boolean>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/AccountRotation") {}
 
-/** How long providers keep a conversation cached between two steps. */
+/** How long providers keep a conversation cached between two steps, unless they say otherwise. */
 const CACHE_MS = 5 * 60 * 1000
+/** The longest a Session stays off its own account for the sake of the cache. */
+const CACHE_MAX_MS = 60 * 60 * 1000
+const cacheOf = (served: AccountLimits.Served) => Math.min(served.ttl ?? CACHE_MS, CACHE_MAX_MS)
+/** The used share, in percent, past which an account is about to reach its limit. */
+const NEARING_PERCENT = 90
+/** A shorter window, such as a per-minute one, refills on its own before a summary is even written. */
+const NEARING_WINDOW_MINUTES = 60
 /** An account that served a step this recently is taken to be at work. */
 const BUSY_MS = 2 * 60 * 1000
 /** How much a Session at work on an account weighs against what the account has used, in percent of its limit. */
@@ -216,6 +228,7 @@ export const layer = Layer.effect(
         agents: settings.agents ?? {},
         project,
         spread: settings.spread ?? true,
+        handoff: settings.handoff ?? false,
         hidden: settings.hidden ?? [],
         models: Object.fromEntries(
           [...byIntegration].map(([integrationID, list]) => [
@@ -337,8 +350,11 @@ export const layer = Layer.effect(
           const served = serving(byIntegration.get(account.integrationID) ?? [], account.model, step)
           return served ? [{ credentialID: account.credentialID, integrationID: account.integrationID, ...served }] : []
         })
-      // The user chose the Session's model: another provider's gives way to it as soon as its account is free.
-      const kept = offers.find((item) => isLast(item) && (!freeNow || item.integrationID === mine.integrationID))
+      // The user chose the Session's model: another provider's gives way to it once its account is free, but not in the
+      // middle of a turn, where each move bills the whole history again.
+      const kept = offers.find(
+        (item) => isLast(item) && (!freeNow || item.integrationID === mine.integrationID || last?.done !== true),
+      )
       if (kept) return kept
       if (!freeNow) return settings.enabled ? (offers[0] ?? (yield* relief)) : undefined
       if (!shares) return undefined
@@ -354,18 +370,21 @@ export const layer = Layer.effect(
       const now = yield* Clock.currentTimeMillis
       const basis = `${step.agent ?? ""} ${step.credentialID ?? ""} ${key(step)}`
       const last = limits.served.get(step.sessionID)
-      const found = yield* find(step, last && last.basis === basis && now - last.at < CACHE_MS ? last : undefined)
+      const found = yield* find(step, last && last.basis === basis && now - last.at < cacheOf(last) ? last : undefined)
       const credentialID = found?.credentialID ?? step.credentialID
       if (credentialID === undefined) return undefined
+      const model = key(found ?? step)
+      const same = last?.credentialID === credentialID && last.model === model
       limits.served.set(step.sessionID, {
         credentialID,
         ...(step.credentialID === undefined ? {} : { own: step.credentialID }),
-        model: key(found ?? step),
+        model,
         basis,
         at: now,
+        ...(same && last.ttl !== undefined ? { ttl: last.ttl } : {}),
       })
       // Only the last minutes matter, so records of Sessions gone quiet are dropped as others come in.
-      for (const [id, item] of limits.served) if (now - item.at >= CACHE_MS) limits.served.delete(id)
+      for (const [id, item] of limits.served) if (now - item.at >= cacheOf(item)) limits.served.delete(id)
       return found && (found.credentialID !== step.credentialID || key(found) !== key(step)) ? found : undefined
     })
 
@@ -451,6 +470,18 @@ export const layer = Layer.effect(
       return (yield* Effect.filter(able, free)).length > 0
     })
 
+    const nearing = Effect.fn("AccountRotation.nearing")(function* (from: Credential.ID, needs?: Needs) {
+      if ((yield* limits.settings()).handoff !== true) return false
+      const known = (yield* usage.list()).find((item) => item.credentialID === from)
+      const full = known?.windows.some(
+        (window) =>
+          window.model === undefined &&
+          window.usedPercent >= NEARING_PERCENT &&
+          (window.windowMinutes ?? 0) >= NEARING_WINDOW_MINUTES,
+      )
+      return full === true && (yield* ready(from, needs))
+    })
+
     return Service.of({
       info,
       update: Effect.fn("AccountRotation.update")(function* (settings) {
@@ -484,6 +515,7 @@ export const layer = Layer.effect(
         return yield* ready(credentialID, needs)
       }),
       ready,
+      nearing,
     })
   }),
 )

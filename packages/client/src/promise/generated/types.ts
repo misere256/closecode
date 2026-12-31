@@ -2987,6 +2987,7 @@ export type AccountRotationInfo = {
   agents: { [x: string]: Array<AccountRotationAgentChoice> }
   project: string
   spread: boolean
+  handoff: boolean
   hidden: Array<ModelRef>
   models: { [x: string]: Array<AccountRotationModelChoice> }
 }
@@ -6176,6 +6177,7 @@ export type ExperimentalRotationUpdateInput = {
       }
     | undefined
   readonly spread?: boolean | undefined
+  readonly handoff?: boolean | undefined
   readonly hidden?:
     | ReadonlyArray<{ readonly id: string; readonly providerID: string; readonly variant?: string }>
     | undefined

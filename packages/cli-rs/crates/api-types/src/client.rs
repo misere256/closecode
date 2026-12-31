@@ -2667,6 +2667,9 @@ pub fn experimental_rotation_update(input: &ExperimentalRotationUpdateInput) -> 
     if let Some(value) = &input.spread {
         call.field("spread", value);
     }
+    if let Some(value) = &input.handoff {
+        call.field("handoff", value);
+    }
     if let Some(value) = &input.hidden {
         call.field("hidden", value);
     }
@@ -4404,6 +4407,7 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
                 entries: field(input, "entries")?,
                 agents: field(input, "agents")?,
                 spread: field(input, "spread")?,
+                handoff: field(input, "handoff")?,
                 hidden: field(input, "hidden")?,
             })
             .cast())

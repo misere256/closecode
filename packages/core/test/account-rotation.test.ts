@@ -69,6 +69,7 @@ const rotationLayer = (
   used: Record<string, number> = {},
   resetsAt?: number,
   signIns: Record<string, Credential.Value> = {},
+  windowMinutes?: number,
 ) => {
   const credentials = stored.flatMap((item) =>
     item.connections.map((connection) =>
@@ -110,7 +111,14 @@ const rotationLayer = (
                 credentialID: id(value),
                 integrationID: "anthropic",
                 source: "subscription" as const,
-                windows: [{ kind: "primary", usedPercent, ...(resetsAt === undefined ? {} : { resetsAt }) }],
+                windows: [
+                  {
+                    kind: "primary",
+                    usedPercent,
+                    ...(resetsAt === undefined ? {} : { resetsAt }),
+                    ...(windowMinutes === undefined ? {} : { windowMinutes }),
+                  },
+                ],
                 updatedAt: 0,
               })),
             ),
@@ -140,10 +148,18 @@ describe("AccountRotation", () => {
   it.effect("hands a Session down a hundred Claude subscriptions, one after another", () => {
     const limits = AccountLimits.make()
     const names = Array.from({ length: 100 }, (_, index) => `claude_${index + 1}`)
-    const stored = [integration("anthropic", names.map((name) => [name, "oauth"] as const))]
+    const stored = [
+      integration(
+        "anthropic",
+        names.map((name) => [name, "oauth"] as const),
+      ),
+    ]
     return Effect.gen(function* () {
       const rotation = yield* AccountRotation.Service
-      yield* rotation.update({ enabled: true, entries: names.map((name) => ({ credentialID: id(name), enabled: true })) })
+      yield* rotation.update({
+        enabled: true,
+        entries: names.map((name) => ({ credentialID: id(name), enabled: true })),
+      })
       for (const [index, name] of names.entries()) {
         const last = index === names.length - 1
         expect(yield* rotation.rotate(id(name), limit)).toBe(!last)
@@ -653,7 +669,44 @@ describe("AccountRotation.order", () => {
     }).pipe(Effect.provide(rotationLayer(limits)))
   })
 
-  it.effect("leaves another provider's account as soon as the Session's own is free", () => {
+  it.effect("stays an hour at most where the provider keeps the conversation cached that long", () => {
+    const limits = AccountLimits.make()
+    return Effect.gen(function* () {
+      const rotation = yield* AccountRotation.Service
+      const next = takeOver(rotation, id("claude_1"), claude).pipe(Effect.map(served))
+      yield* limits.mark(id("claude_1"), new AIError.RateLimit({ message: "slow down", retryAfterMs: 1 }))
+      expect(yield* next).toBe("claude_2 opus")
+      limits.served.set("ses_1", { ...limits.served.get("ses_1")!, ttl: 60 * 60 * 1000 })
+      yield* TestClock.adjust(Duration.minutes(40))
+      expect(yield* next).toBe("claude_2 opus")
+      // What the provider said holds for the next steps too.
+      yield* TestClock.adjust(Duration.minutes(50))
+      expect(yield* next).toBe("claude_2 opus")
+      limits.served.set("ses_1", { ...limits.served.get("ses_1")!, ttl: 12 * 60 * 60 * 1000 })
+      yield* TestClock.adjust(Duration.minutes(61))
+      expect(yield* next).toBeUndefined()
+    }).pipe(Effect.provide(rotationLayer(limits)))
+  })
+
+  it.effect("tells an account is about to reach a limit only when switched on and another can take over", () => {
+    const limits = AccountLimits.make()
+    const check = (used: Record<string, number>, minutes?: number) =>
+      AccountRotation.Service.use((rotation) => rotation.nearing(id("claude_1"))).pipe(
+        Effect.provide(rotationLayer(limits, integrations, catalog, used, undefined, {}, minutes)),
+      )
+    return Effect.gen(function* () {
+      expect(yield* check({ claude_1: 95 }, 300)).toBe(false)
+      yield* limits.save({ enabled: true, entries: [], handoff: true })
+      expect(yield* check({ claude_1: 95 }, 300)).toBe(true)
+      expect(yield* check({ claude_1: 80 }, 300)).toBe(false)
+      // A per-minute window refills on its own.
+      expect(yield* check({ claude_1: 95 }, 1)).toBe(false)
+      yield* limits.save({ enabled: false, entries: [], handoff: true })
+      expect(yield* check({ claude_1: 95 }, 300)).toBe(false)
+    })
+  })
+
+  it.effect("lets another provider's account finish the turn, then gives the Session back to its own", () => {
     const limits = AccountLimits.make()
     const stored = [integration("anthropic", [["claude_1", "oauth"]]), integration("openai", [["chatgpt_1", "oauth"]])]
     return Effect.gen(function* () {
@@ -663,7 +716,16 @@ describe("AccountRotation.order", () => {
       expect(yield* next).toBe("chatgpt_1 gpt")
       yield* TestClock.adjust(Duration.minutes(4))
       expect(yield* next).toBe("chatgpt_1 gpt")
+      // The Session's own is free again, in the middle of the turn.
       yield* TestClock.adjust(Duration.minutes(2))
+      expect(yield* next).toBe("chatgpt_1 gpt")
+      limits.served.set("ses_1", { ...limits.served.get("ses_1")!, done: true })
+      expect(yield* next).toBeUndefined()
+
+      // Nor does it stay once nothing is cached there any more.
+      yield* rotation.rotate(id("claude_1"), limit)
+      expect(yield* next).toBe("chatgpt_1 gpt")
+      yield* TestClock.adjust(Duration.minutes(6))
       expect(yield* next).toBeUndefined()
 
       // The one standing in is refused in turn while the Session's own, switched off here, is free again.

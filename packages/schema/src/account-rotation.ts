@@ -42,6 +42,11 @@ export const Settings = Schema.Struct({
   agents: optional(Agents),
   /** Whether agents working for another share the work out over the free accounts. On when unset. */
   spread: optional(Schema.Boolean),
+  /**
+   * Whether a long conversation is summarized shortly before its account's limit, so that the next account reads the
+   * summary and the latest messages instead of the whole history. Off when unset.
+   */
+  handoff: optional(Schema.Boolean),
   /** The models the user hid from the model menus. An account serves with one only when it was chosen for it. */
   hidden: optional(Schema.Array(Ref)),
 }).annotate({ identifier: "AccountRotation.Settings" })
@@ -58,6 +63,7 @@ export const Update = Schema.Struct({
    */
   agents: optional(Schema.Record(Schema.String, Schema.NullOr(Schema.Array(AgentChoice)))),
   spread: optional(Schema.Boolean),
+  handoff: optional(Schema.Boolean),
   hidden: optional(Schema.Array(Ref)),
 }).annotate({ identifier: "AccountRotation.Update" })
 
@@ -99,6 +105,7 @@ export const Info = Schema.Struct({
   /** What stands for the open project in the keys of `agents`. */
   project: Schema.String,
   spread: Schema.Boolean,
+  handoff: Schema.Boolean,
   hidden: Schema.Array(Ref),
   /** The models each provider's accounts can serve with, per integration ID. */
   models: Schema.Record(Schema.String, Schema.Array(ModelChoice)),

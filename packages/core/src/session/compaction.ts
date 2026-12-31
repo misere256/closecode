@@ -191,8 +191,7 @@ const AUDIO_BASE64_PER_TOKEN = 650
  * reads arrive together. How far ahead to start depends on that growth, not on the window, so the lead is fixed.
  */
 const PRECOMPUTE_LEAD = 60_000
-/** Prompt caches expire this long after their last use unless the model sets `cache.ttl`. */
-const CACHE_LIFETIME = 5 * 60_000
+
 /** A background summary starts only while this much of the latest response's cache lifetime is left. */
 const CACHE_MARGIN = 30_000
 /**
@@ -202,6 +201,12 @@ const CACHE_MARGIN = 30_000
  * next cycle keeps room; a longer tail makes compaction summarize from scratch instead.
  */
 const PRECOMPUTED_TAIL_SHARE = 0.4
+/**
+ * Fork (see FORK.md): the least prompt worth summarizing ahead of an account's limit, and the longest tail kept beside
+ * that summary before a newer one replaces it. The next account reads both at full price.
+ */
+const HANDOFF_MIN = 100_000
+const HANDOFF_TAIL = 50_000
 /** Failed background summaries after which no new one starts until the next compaction. */
 const PRECOMPUTE_MAX_FAILURES = 2
 
@@ -363,7 +368,6 @@ export const layer = Layer.effect(
       load: Effect.Effect<SessionContext.Loaded, E>,
     ) {
       yield* FiberMap.remove(timers, sessionID)
-      const settings = state.get()
       // A cold resume is opportunistic. Never wait or pay for a fallback.
       const held = precomputed.get(sessionID)
       if (!held?.idle || (yield* Clock.currentTimeMillis) < held.idle.expires) return false
@@ -372,7 +376,13 @@ export const layer = Layer.effect(
       const context = yield* load
       if ((yield* idleAnchor(context)) !== held.idle.id) return false
 
-      const model = yield* selectModel(context, settings.buffer, false)
+      return yield* swapIn(context, held)
+    })
+
+    /** Applies a summary that is ready, and never pays for another one in its place. */
+    const swapIn = Effect.fnUntraced(function* (context: SessionContext.Loaded, held: Precomputed) {
+      const sessionID = context.session.id
+      const model = yield* selectModel(context, state.get().buffer, false)
       const trigger = { reason: "auto" as const, context: model.context }
       precomputed.delete(sessionID)
       const result = yield* usePrecomputed(trigger, held, model.cap, false)
@@ -382,6 +392,22 @@ export const layer = Layer.effect(
         yield* publish(trigger, result)
       }).pipe(Effect.uninterruptible, Effect.ensuring(Effect.sync(() => spent.delete(sessionID))))
       return true
+    })
+
+    /**
+     * Fork (see FORK.md): another account serves the Session from here on, after a limit or the user's choice. It has
+     * none of the conversation cached, so a summary that is ready spares it from reading the whole history at full
+     * price. Only a ready one is used, and not when what is kept beside it holds images, which it would drop.
+     */
+    const handOver = Effect.fnUntraced(function* (context: SessionContext.Loaded) {
+      const held = precomputed.get(context.session.id)
+      if (!held || context.model.compaction?.type === "native" || !changedAccount(context)) return false
+      const ready = held.fiber.pollUnsafe()
+      if (!ready || Exit.isFailure(ready)) return false
+      const index = heldIndex(held, context)
+      if (index < 0 || context.messages.slice(index).some(hasMedia)) return false
+      yield* Effect.logInfo("another account takes over with the summary", { sessionID: context.session.id })
+      return yield* swapIn(context, held)
     })
 
     const compact = Effect.fn("SessionCompaction.compact")(function* (trigger: Trigger): Effect.fn.Return<Outcome> {
@@ -395,7 +421,7 @@ export const layer = Layer.effect(
         trigger.reason === "auto" &&
         !due(context, calculateCeiling(context.model.limit, settings.buffer), trigger.estimate)
       )
-        return { status: "skipped" }
+        return { status: (yield* handOver(context)) ? "completed" : "skipped" }
       const held = precomputed.get(context.session.id)
       precomputed.delete(context.session.id)
       return yield* attempt(trigger, held, true)
@@ -480,6 +506,15 @@ export const layer = Layer.effect(
       const window = options?.idle ? yield* idleWindow(context, options.idle) : undefined
       if (total(estimate) >= ceiling - Math.min(PRECOMPUTE_LEAD, (ceiling - cycleStart) / 2))
         return yield* startSummary(context, window)
+      if (
+        total(estimate) >= HANDOFF_MIN &&
+        (yield* accounts.nearing({
+          sessionID: context.session.id,
+          credentialID: context.model.credentialID,
+          agent: context.agent.id,
+        }))
+      )
+        return yield* startSummary(context, window, false, HANDOFF_TAIL)
       if (!window) return
       // Reload history when the timer fires rather than holding hundreds of thousands of tokens in memory.
       yield* FiberMap.run(timers, context.session.id, prepareIdle({ ...context, messages: [] }, window))
@@ -491,7 +526,7 @@ export const layer = Layer.effect(
     ) {
       const lifetime = request.ttl ?? context.model.cache?.ttl
       // With no cache signal, time inactivity instead. Don't change the normal background cache-age guard.
-      const ttl = cacheLifetime(lifetime ?? "1h")
+      const ttl = SessionUsage.cacheLifetime(lifetime ?? "1h")
       if (ttl < 30 * 60_000) return
       const id = yield* idleAnchor(context)
       if (!id) return
@@ -518,6 +553,7 @@ export const layer = Layer.effect(
       context: SessionContext.Loaded,
       window?: IdleWindow,
       idle = false,
+      tail = Number.POSITIVE_INFINITY,
     ) {
       const settings = state.get()
       const anchorIndex = context.messages.findLastIndex((message) => hasMeasuredPrompt(message, context.model.ref))
@@ -531,7 +567,7 @@ export const layer = Layer.effect(
       const failures = (existing?.failures ?? 0) + (failed ? 1 : 0)
       if (existing) {
         const index = heldIndex(existing, context)
-        if (index >= 0 && !failed && tailTokens(context, index) <= existing.tailLimit) {
+        if (index >= 0 && !failed && tailTokens(context, index) <= Math.min(existing.tailLimit, tail)) {
           if (window) existing.idle = window
           return
         }
@@ -555,7 +591,8 @@ export const layer = Layer.effect(
       // The same once the latest response is older than the cache lifetime, as when the user comes back from a
       // break: the summary would write the whole prefix again, at the same time as the next request.
       const expires =
-        window?.expires ?? DateTime.toEpochMillis(anchor.time.created) + cacheLifetime(context.model.cache?.ttl)
+        window?.expires ??
+        DateTime.toEpochMillis(anchor.time.created) + SessionUsage.cacheLifetime(context.model.cache?.ttl)
       if ((yield* Clock.currentTimeMillis) > expires - CACHE_MARGIN) return
 
       const model = yield* selectModel(context, settings.buffer, false)
@@ -1212,18 +1249,32 @@ const heldIndex = (held: Precomputed, context: SessionContext.Loaded) => {
 const tailTokens = (context: SessionContext.Loaded, index: number) =>
   Token.estimate(context.messages.slice(index).map(SessionRecentText.messageToText).filter(Boolean).join("\n\n"))
 
+/** Whether the account about to serve the conversation is not the one that gave its latest answer. */
+const changedAccount = (context: SessionContext.Loaded) => {
+  const last = context.messages.findLast(
+    (message) => message.type === "assistant" && message.tokens !== undefined && promptTokens(message.tokens) > 0,
+  )
+  if (last?.type !== "assistant") return false
+  return (
+    last.model.providerID !== context.model.ref.providerID ||
+    !SessionHistory.sameCredential(last.credentialID, context.model.credentialID)
+  )
+}
+
+const hasMedia = (message: SessionMessage.Info) =>
+  (message.type === "user" && (message.files?.length ?? 0) > 0) ||
+  (message.type === "assistant" &&
+    message.content.some(
+      (part) =>
+        part.type === "tool" &&
+        part.state.status === "completed" &&
+        part.state.content.some((item) => item.type === "file"),
+    ))
+
 const tailLimit = (budget: number) => Math.floor(budget * PRECOMPUTED_TAIL_SHARE)
 
 export const promptTokens = (tokens: { input: number; cache: { read: number; write: number } }) =>
   tokens.input + tokens.cache.read + tokens.cache.write
-
-const DURATION_UNITS = { ms: 1, s: 1_000, m: 60_000, h: 3_600_000, d: 86_400_000 }
-
-/** Milliseconds a prompt cache entry lives, from a `cache.ttl` such as "5m" or "1h". */
-const cacheLifetime = (ttl: string | undefined) => {
-  const match = ttl?.match(/^(\d+)(ms|s|m|h|d)$/)
-  return match ? Number(match[1]) * DURATION_UNITS[match[2] as keyof typeof DURATION_UNITS] : CACHE_LIFETIME
-}
 
 /** History loads from the latest completed compaction, so a previous one is always the first message. */
 const previousCompaction = (messages: ReadonlyArray<SessionMessage.Info>) => {

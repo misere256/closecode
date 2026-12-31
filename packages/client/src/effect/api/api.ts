@@ -3490,6 +3490,7 @@ export type ExperimentalRotationGetOutput = {
     }
     readonly project: string
     readonly spread: boolean
+    readonly handoff: boolean
     readonly hidden: ReadonlyArray<Model.Ref>
     readonly models: {
       readonly [x: string]: ReadonlyArray<{
@@ -3520,6 +3521,7 @@ export type ExperimentalRotationUpdateInput = {
       }
     | undefined
   readonly spread?: boolean | undefined
+  readonly handoff?: boolean | undefined
   readonly hidden?: ReadonlyArray<Model.Ref> | undefined
 }
 export type ExperimentalRotationUpdateOutput = {
@@ -3543,6 +3545,7 @@ export type ExperimentalRotationUpdateOutput = {
     }
     readonly project: string
     readonly spread: boolean
+    readonly handoff: boolean
     readonly hidden: ReadonlyArray<Model.Ref>
     readonly models: {
       readonly [x: string]: ReadonlyArray<{

@@ -53,6 +53,10 @@ export interface Served {
   /** What the Session asked for then: another model or account picked since makes this record void. */
   readonly basis: string
   readonly at: number
+  /** How long the provider said it keeps the conversation cached, in ms; unset until it says so. */
+  readonly ttl?: number
+  /** The turn the step belonged to is over. */
+  readonly done?: boolean
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/AccountLimits") {}

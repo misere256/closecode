@@ -14237,6 +14237,7 @@ pub struct AccountRotationInfo {
     pub agents: IndexMap<String, Vec<AccountRotationAgentChoice>>,
     pub project: String,
     pub spread: bool,
+    pub handoff: bool,
     pub hidden: Vec<ModelRef>,
     pub models: IndexMap<String, Vec<AccountRotationModelChoice>>,
 }
@@ -14264,6 +14265,7 @@ pub struct ExperimentalRotationUpdateInput {
     pub entries: Option<Vec<AccountRotationSetting>>,
     pub agents: Option<IndexMap<String, Option<Vec<AccountRotationAgentChoice>>>>,
     pub spread: Option<bool>,
+    pub handoff: Option<bool>,
     pub hidden: Option<Vec<ModelRef>>,
 }
 

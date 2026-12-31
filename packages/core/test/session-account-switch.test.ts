@@ -327,6 +327,22 @@ describe("SessionAccountSwitch", () => {
     }).pipe(Effect.provide(test.layer))
   })
 
+  it.effect("notes how long the conversation stays cached, and that the turn is over", () => {
+    const test = setup()
+    return Effect.gen(function* () {
+      const accounts = yield* SessionAccountSwitch.Service
+      const sessionID = ses("root")
+      test.limits.served.set(sessionID, { credentialID: id("claude_2"), model: "m", basis: "b", at: 0 })
+      yield* accounts.settled({ sessionID, credentialID: id("claude_2"), ttl: "1h", done: false })
+      expect(test.limits.served.get(sessionID)).toMatchObject({ ttl: HOUR, done: false })
+      // An answer that only read the cache says nothing of its lifetime: the one known stays.
+      yield* accounts.settled({ sessionID, credentialID: id("claude_2"), ttl: undefined, done: true })
+      expect(test.limits.served.get(sessionID)).toMatchObject({ ttl: HOUR, done: true })
+      yield* accounts.settled({ sessionID, credentialID: id("claude_1"), ttl: "5m", done: false })
+      expect(test.limits.served.get(sessionID)).toMatchObject({ ttl: HOUR, done: true })
+    }).pipe(Effect.provide(test.layer))
+  })
+
   it.effect("clears a limit when a call succeeds, unless another refusal came meanwhile", () => {
     const test = setup()
     return Effect.gen(function* () {

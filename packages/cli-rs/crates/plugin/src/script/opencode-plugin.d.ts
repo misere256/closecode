@@ -1053,6 +1053,7 @@ declare module "opencode:plugin" {
     agents: Record<string, AccountRotationAgentChoice[]>
     project: string
     spread: boolean
+    handoff: boolean
     hidden: ModelRef[]
     models: Record<string, AccountRotationModelChoice[]>
   }
@@ -5833,6 +5834,7 @@ declare module "opencode:plugin" {
           entries?: AccountRotationSetting[]
           agents?: Record<string, AccountRotationAgentChoice[] | null>
           spread?: boolean
+          handoff?: boolean
           hidden?: ModelRef[]
         }) => Promise<{
           location: LocationPublicRef

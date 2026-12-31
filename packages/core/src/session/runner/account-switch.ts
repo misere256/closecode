@@ -26,6 +26,7 @@ import { SessionAccount } from "../account.js"
 import { SessionEvent } from "../event.js"
 import { SessionSchema } from "../schema.js"
 import { SessionStore } from "../store.js"
+import { SessionUsage } from "../usage.js"
 
 /** The Session goes on, once the `delay` is over, with the account the user chose. */
 export interface Pause {
@@ -65,6 +66,19 @@ export interface Interface {
   }) => Refused
   /** To run once a call on this account succeeded: the limit it had before the call is over. */
   readonly lift: (credentialID: Credential.ID | undefined) => Effect.Effect<Effect.Effect<void>>
+  /** Notes how a step ended: how long its provider keeps the conversation cached, and whether the turn is over. */
+  readonly settled: (input: {
+    readonly sessionID: SessionSchema.ID
+    readonly credentialID: Credential.ID | undefined
+    readonly ttl: string | undefined
+    readonly done: boolean
+  }) => Effect.Effect<void>
+  /** Whether the account is about to hand the Session over for a limit. See `AccountRotation.nearing`. */
+  readonly nearing: (input: {
+    readonly sessionID: SessionSchema.ID
+    readonly credentialID: Credential.ID | undefined
+    readonly agent: string
+  }) => Effect.Effect<boolean>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/SessionAccountSwitch") {}
@@ -303,6 +317,20 @@ export const layer = Layer.effect(
         const end = credentialID && (yield* limits.until(credentialID))
         return credentialID && end ? limits.clear(credentialID, end) : Effect.void
       }),
+      settled: ({ sessionID, credentialID, ttl, done }) =>
+        Effect.sync(() => {
+          const served = limits.served.get(sessionID)
+          if (!served || served.credentialID !== credentialID) return
+          limits.served.set(sessionID, {
+            ...served,
+            done,
+            ...(ttl === undefined ? {} : { ttl: SessionUsage.cacheLifetime(ttl) }),
+          })
+        }),
+      nearing: ({ sessionID, credentialID, agent }) =>
+        credentialID === undefined
+          ? Effect.succeed(false)
+          : rotation.nearing(credentialID, { images: limits.needImages.has(sessionID), agent }),
     })
   }),
 )
